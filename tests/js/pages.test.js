@@ -438,8 +438,9 @@ test('страницы: главная — без канала просит ка
   no(element(w, 'rules').open, 'правила сами не открываются');
   ok(element(w, 'settings').contains(element(w, 'reset')), 'сброс — в настройках');
   no(w.document.querySelector('.top').contains(element(w, 'reset')), 'а не в шапке');
-  ok(text(w, 'news').includes('Чатоборона Реборн') && text(w, 'news').includes('ни один стример'));
-  ok(text(w, 'news').includes('готовы пока только 4 класса: маг огня, стрелок, механик и лесник'), 'что готово в Реборне');
+  ok(text(w, 'news').includes('Чатоборона Реборн') && text(w, 'news').includes('впервые победили на стриме у Renozis'));
+  ok(text(w, 'news').includes('готовы основные классы') && text(w, 'news').includes('новая система гачи и навыков'),
+    'что готово в Реборне');
   eq(w.document.querySelector('#news a').getAttribute('href'), 'reborn/', 'ссылка на Реборн');
   element(w, 'news-close').click();
   no(element(w, 'news').open, '«Понятно» закрывает новости');
