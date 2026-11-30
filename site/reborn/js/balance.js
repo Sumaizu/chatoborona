@@ -197,7 +197,7 @@ export const BOSSES = [
 ];
 
 export const DIABLO = { id: 'diablo', name: 'Диабло', title: 'Последний босс', power: 'doom', glow: '#dc2626',
-  hp: 4, fatal: true, pace: 2 / 3, nettable: true };
+  hp: 5, fatal: true, pace: 2 / 3, nettable: true };
 
 export const LOOKS = {
   normal: [{ id: 'zombie', name: 'Зомби', undead: true },

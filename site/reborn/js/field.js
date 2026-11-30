@@ -7,6 +7,7 @@ const STEPS_MAX = 36;
 const BUDGET = 4000;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const FORK = { min: 3, good: 5, max: 9 };
+const PIER = { grid: 7, most: 3.49, bare: 0.35, curve: 1.4, jitter: 0.6, smooth: 1, pool: 5, pools: [1, 3], size: [5, 9], open: 3 };
 const RIVER = { chance: 0.65, bridge: 6, length: 10, bridges: 3 };
 const TERRAIN = { ridge: { length: [6, 10], turn: 0.3, wide: 0.35 },
   watchGap: 3, spots: 120, wet: [4, 9] };
@@ -26,7 +27,7 @@ const SHAPES = {
     hills: [4, 7, 2, 5] },
   cave: { tunnel: 1, mountains: [6, 9, 5, 10], ridges: [1, 2], lakes: [0, 2, 3, 5], rivers: 0 },
   ruins: { ruins: [[6, 9], 3, 6], relics: [5, 8], craters: [0.6, 1, 3], lakes: [0, 2, 3, 6], rivers: [0, 1] },
-  sea: { sea: true, spots: 80 },
+  sea: { sea: true, twin: true, tunnel: 0, spots: 80 },
   sky: { islands: [9, 13, 4, 10], mountains: NONE, lakes: NONE, rivers: 0, ridges: 0, foothills: [0, 0, 0],
     ruins: [0, 0, 0], craters: [0, 0, 0], relics: 0, hills: [1, 3, 2, 4], spots: 60 },
 };
@@ -127,16 +128,16 @@ function turner(random) {
   });
 }
 
-function forkOf(nodes, random) {
+function forkOf(nodes, random, near = null) {
   const key = ([x, y]) => y * NODES + x, used = new Set(nodes.map(key));
   const from = Math.floor(nodes.length * 0.35), to = Math.floor(nodes.length * 0.6);
   for (const at of shuffled(Array.from({ length: to - from + 1 }, (_, i) => from + i), random)) {
     const start = nodes[at], parent = new Map([[key(start), null]]), queue = [start], ends = [];
     while (queue.length) {
       const node = queue.shift(), depth = node[2] || 0;
-      if (depth >= FORK.min && (node[0] === 0 || node[1] === 0 || node[1] === NODES - 1) && node[0] < NODES - 1) {
-        ends.push(node);
-      }
+      const edge = near ? node[0] === 0 && Math.abs(node[1] - near[1]) <= 2
+        : node[0] === 0 || node[1] === 0 || node[1] === NODES - 1;
+      if (depth >= FORK.min && edge && node[0] < NODES - 1) ends.push(node);
       if (depth >= FORK.max) continue;
       for (const [dx, dy] of shuffled(DIRS, random)) {
         const next = [node[0] + dx, node[1] + dy, depth + 1], k = key(next);
@@ -293,20 +294,72 @@ function count(spec, random) {
   return spec[0] + Math.floor(random() * (spec[1] - spec[0] + 1));
 }
 
-function piers(tiles, road, random) {
-  for (const at of road) {
+function piers(tiles, road, random, keep) {
+  const n = PIER.grid, step = SIZE / (n - 1);
+  const knot = () => (random() < PIER.bare ? -1 : Math.pow(random(), PIER.curve) * PIER.most);
+  const knots = Array.from({ length: n * n }, knot);
+  const reach = (x, y) => {
+    const ix = Math.min(n - 2, Math.floor(x / step)), iy = Math.min(n - 2, Math.floor(y / step));
+    const tx = x / step - ix, ty = y / step - iy, at = (i, j) => knots[j * n + i];
+    return Math.round(at(ix, iy) * (1 - tx) * (1 - ty) + at(ix + 1, iy) * tx * (1 - ty)
+      + at(ix, iy + 1) * (1 - tx) * ty + at(ix + 1, iy + 1) * tx * ty + (random() - 0.5) * 2 * PIER.jitter);
+  };
+  const gap = new Array(SIZE * SIZE).fill(Infinity), queue = [];
+  road.forEach((at) => {
+    gap[at] = 0;
+    queue.push(at);
+  });
+  for (let k = 0; k < queue.length; k++) {
+    const at = queue[k], x = at % SIZE, y = Math.floor(at / SIZE);
     for (const [dx, dy] of DIRS) {
-      let x = at % SIZE, y = Math.floor(at / SIZE);
-      for (let k = 1 + Math.floor(random() * 3); k > 0; k--) {
-        x += dx;
-        y += dy;
-        const next = y * SIZE + x;
-        if (!inside(x, y) || road.has(next) || tiles[next] && tiles[next] !== 'pier') break;
-        tiles[next] = 'pier';
-      }
+      const next = (y + dy) * SIZE + x + dx;
+      if (!inside(x + dx, y + dy) || gap[next] <= gap[at] + 1) continue;
+      gap[next] = gap[at] + 1;
+      queue.push(next);
     }
   }
-  for (let at = 0; at < SIZE * SIZE; at++) if (!road.has(at) && !tiles[at]) tiles[at] = 'lake';
+  const wet = (at) => !road.has(at) && !tiles[at];
+  for (let at = 0; at < SIZE * SIZE; at++) {
+    if (wet(at) && !keep.has(at) && gap[at] <= reach(at % SIZE, Math.floor(at / SIZE))) tiles[at] = 'pier';
+  }
+  for (let pass = 0; pass < PIER.smooth; pass++) {
+    const fill = [];
+    for (let at = 0; at < SIZE * SIZE; at++) {
+      if (!wet(at) || keep.has(at)) continue;
+      const x = at % SIZE, y = Math.floor(at / SIZE);
+      const dry = DIRS.filter(([dx, dy]) => inside(x + dx, y + dy) && !wet((y + dy) * SIZE + x + dx)).length;
+      if (dry >= 3) fill.push(at);
+    }
+    for (const at of fill) tiles[at] = 'pier';
+  }
+  const seen = new Set();
+  for (let at = 0; at < SIZE * SIZE; at++) {
+    if (!wet(at) || seen.has(at)) continue;
+    const pool = [at];
+    seen.add(at);
+    for (let k = 0; k < pool.length; k++) {
+      const x = pool[k] % SIZE, y = Math.floor(pool[k] / SIZE);
+      for (const [dx, dy] of DIRS) {
+        const next = (y + dy) * SIZE + x + dx;
+        if (inside(x + dx, y + dy) && wet(next) && !seen.has(next)) {
+          seen.add(next);
+          pool.push(next);
+        }
+      }
+    }
+    if (pool.length < PIER.pool) for (const cell of pool) tiles[cell] = 'pier';
+  }
+  const inland = (at) => tiles[at] === 'pier' && gap[at] >= 2 && !keep.has(at);
+  for (let n = count(PIER.pools, random), tries = 0; n > 0 && tries < 20; tries++) {
+    const seeds = [];
+    for (let at = 0; at < SIZE * SIZE; at++) if (inland(at)) seeds.push(at);
+    if (!seeds.length) break;
+    const size = count(PIER.size, random), grown = grow(tiles, seeds[Math.floor(random() * seeds.length)], size, '',
+      inland, random);
+    if (grown.length >= PIER.pool) n--;
+    else for (const at of grown) tiles[at] = 'pier';
+  }
+  for (let at = 0; at < SIZE * SIZE; at++) if (wet(at)) tiles[at] = 'lake';
 }
 
 function terrain(path, branch, merge, random, biome) {
@@ -333,8 +386,25 @@ function terrain(path, branch, merge, random, biome) {
     const i = straight[Math.floor(random() * straight.length)];
     tunnel(path.slice(i - 1, i + 2));
   }
+  const keep = new Set();
+  if (shape.twin) {
+    const lo = Math.min(path[0][1], branch[0][1]) - 1, hi = Math.max(path[0][1], branch[0][1]) + 1;
+    for (let y = Math.max(0, lo); y <= Math.min(SIZE - 1, hi); y++) {
+      for (let x = 0; x < 2; x++) if (!road.has(y * SIZE + x)) tiles[y * SIZE + x] = 'mountain';
+    }
+    for (let y = lo - PIER.open; y <= hi + PIER.open; y++) {
+      if (y >= lo && y <= hi || y < 0 || y >= SIZE) continue;
+      for (let x = 0; x <= 2; x++) if (!road.has(y * SIZE + x) && !tiles[y * SIZE + x]) keep.add(y * SIZE + x);
+    }
+  }
   if (shape.sea) {
-    piers(tiles, road, random);
+    for (let at = 0; at < SIZE * SIZE; at++) {
+      if (tiles[at] !== 'mountain') continue;
+      const x = at % SIZE, y = Math.floor(at / SIZE);
+      if (DIRS.some(([dx, dy]) => road.has((y + dy) * SIZE + x + dx) && tiles[(y + dy) * SIZE + x + dx] !== 'tunnel'
+        && inside(x + dx, y + dy))) tiles[at] = '';
+    }
+    piers(tiles, road, random, keep);
     return { tiles, rivers: [] };
   }
   const free = () => {
@@ -430,15 +500,24 @@ function terrain(path, branch, merge, random, biome) {
   return { tiles, rivers };
 }
 
+function twinned(path, branch) {
+  if ([path, branch].some((route) => route[0][0] !== 0 || route[1][0] !== 1 || route[2][0] !== 2)) return false;
+  const lo = Math.min(path[0][1], branch[0][1]) - 1, hi = Math.max(path[0][1], branch[0][1]) + 1;
+  const exits = new Set([path[0], path[1], branch[0], branch[1]].map(([x, y]) => y * SIZE + x));
+  return path.concat(branch).every(([x, y]) => x > 1 || y < lo || y > hi || exits.has(y * SIZE + x));
+}
+
 export function makeMap(random = Math.random, wanted = null) {
   const biome = BIOMES.includes(wanted) ? wanted : BIOMES[Math.floor(random() * BIOMES.length)];
   for (;;) {
     const nodes = walk(random);
-    const fork = nodes && forkOf(nodes, random);
+    const fork = nodes && forkOf(nodes, random, SHAPES[biome].twin ? nodes[0] : null);
     if (!fork) continue;
     const path = expand(nodes), mergeCell = [nodes[fork.at][0] * 2 + 1, nodes[fork.at][1] * 2 + 1];
     const merge = path.findIndex(([x, y]) => x === mergeCell[0] && y === mergeCell[1]);
-    const branch = forkCells(fork, nodes[fork.at]), { tiles, rivers } = terrain(path, branch, merge, random, biome);
+    const branch = forkCells(fork, nodes[fork.at]);
+    if (SHAPES[biome].twin && !twinned(path, branch)) continue;
+    const { tiles, rivers } = terrain(path, branch, merge, random, biome);
     const spots = new Set();
     const road = new Set(path.concat(branch).map(([x, y]) => y * SIZE + x));
     const stand = (tile) => !tile || tile === 'hill' || tile === 'watch' || tile === 'pier' || biome === 'snow'

@@ -5,11 +5,14 @@ import { BOSSES, ELITES, LEVEL_MAX, TICK, xpForLevel } from '../../site/reborn/j
 import { HERO_SIZE, MOB_KINDS, coinUrl, heroSprite, heroUrl, mobSprite, prizeUrl } from '../../site/reborn/js/sprites.js';
 import { PAGES } from '../../site/reborn/js/guide.js';
 import { DEFAULTS } from '../../site/reborn/js/config.js';
-import { SIZE } from '../../site/reborn/js/field.js';
+import { SIZE, makeMap } from '../../site/reborn/js/field.js';
 import { RARITIES, ascend, makeWeapon } from '../../site/reborn/js/gacha.js';
 import { eq, no, ok, test } from './harness.js';
 import { Scene } from '../../site/reborn/js/draw.js';
-import { CELL, EDGE } from '../../site/reborn/js/terrain.js';
+import { CELL, EDGE, mouthsOf, paintGround, paintRoof } from '../../site/reborn/js/terrain.js';
+import { Battle } from '../../site/reborn/js/battle.js';
+import { seeded } from './fixtures.js';
+import { seaRelief } from '../../site/reborn/js/sea.js';
 import { makeBattle, player } from './fixtures.js';
 
 const SITE = '/site/reborn/';
@@ -747,6 +750,36 @@ test('страницы: главная — без канала просит ка
   element(w, 'play').click();
   no(api.live);
   frame.remove();
+});
+
+test('море: вода, мостки и корабли на выходах рисуются в разрешении экрана', () => {
+  const battle = new Battle(makeMap(seeded(3), 'sea'), { random: seeded(4), tempo: 1 }), k = 2;
+  const layer = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.round((EDGE * 2 + CELL * SIZE) * k);
+    const g = canvas.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0);
+    return { canvas, g };
+  };
+  const ground = layer(), roof = layer();
+  paintGround(ground.g, battle);
+  paintRoof(roof.g, battle);
+  const pixel = ({ g }, x, y) => Array.from(g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data);
+  const far = battle.tiles.findIndex((tile, cell) => tile === 'lake' && [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => {
+    const x = cell % SIZE + dx, y = Math.floor(cell / SIZE) + dy;
+    return x < 0 || y < 0 || x >= SIZE || y >= SIZE || battle.tiles[y * SIZE + x] === 'lake';
+  })));
+  ok(far >= 0, 'есть открытая вода');
+  const [r, g, b] = pixel(ground, EDGE + (far % SIZE + 0.5) * CELL, EDGE + (Math.floor(far / SIZE) + 0.5) * CELL);
+  ok(b > r + 40 && b > g, 'вода синяя');
+  eq(seaRelief(ground.g, battle).high.width, CELL * SIZE * k, 'скалы — в разрешении экрана');
+  const spawns = mouthsOf(battle).filter((mouth) => mouth.spawn);
+  ok(spawns.length >= 1, 'выход есть');
+  for (const mouth of spawns) {
+    const back = [mouth.x - Math.cos(mouth.angle) * CELL * 1.4, mouth.y - Math.sin(mouth.angle) * CELL * 1.4];
+    const hull = pixel(roof, back[0], back[1]);
+    ok(hull[3] > 200 && hull[0] > hull[2], 'над выходом — деревянный корабль');
+  }
 });
 
 test('звуки: каждый слышно и ни один не хрипит, у каждого звука боя есть передышка', async () => {

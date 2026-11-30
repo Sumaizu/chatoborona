@@ -3,7 +3,7 @@ import { CLASS_BY_ID, CLASSES } from './classes.js';
 export const PRICE = 100;
 export const UPGRADE_PRICE = 100;
 export const FARM = { part: 0.75, damage: 0.4, killer: 0.4, squad: 0.4, coins: 2.4, boost: 0.5, helpCoins: 1.5,
-  helpXp: 0.15 };
+  helpXp: 0.15, cap: 2, grow: 1.1, over: 0.5 };
 export const SLOTS = 4;
 export const SPIN_TIME = 2;
 export const SHOW_TIME = 7;

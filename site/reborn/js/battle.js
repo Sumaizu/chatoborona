@@ -33,7 +33,7 @@ const COOLDOWNS = ['nextActive', 'nextBlaze',
   'nextEmp', 'nextNuke', 'nextStorm', 'nextTsunami',
   'nextWall', 'nextWave', 'nextHail', 'nextHoly', 'nextBeam', 'nextRain', 'nextSiren', 'nextDirge',
   'nextGlobe', 'nextTempest', 'nextMeteor', 'nextQuake', 'nextStones', 'nextBubble', 'nextVortex', 'nextInk',
-  'nextRoar', 'nextIceWall'];
+  'nextRoar', 'nextIceWall', 'nextSpark'];
 const WARD_AURA = 0.25;
 const FIREBALL_FLIGHT = 0.3;
 const ZONE_PULSE = 0.5;
@@ -55,6 +55,7 @@ export const REACTIONS = {
 const PAIRS = [['fire', 'water', 'steam'], ['fire', 'lightning', 'blast'], ['fire', 'poison', 'corrosion'],
   ['water', 'earth', 'mud'], ['water', 'lightning', 'discharge'], ['earth', 'poison', 'disease']];
 const BLUE_REACT = 1.5;
+export const REACT_GAP = 1;
 export const FIRE = { styled: 1.5, giant: 1.5, splash: 1, wide: 1.5, breath: 0.6, cone: 0.35, coneWide: 1.6,
   ignite: 0.06, igniteMul: 1.2, smolder: 0.3, burn: 3, blue: 1.3, blueBurn: 1.5, crit: 0.15, twin: 1,
   rain: { every: 8, count: 6, radius: 3, gap: 0.15 }, vent: { every: 3, reach: 5 }, idle: 3, soar: 7,
@@ -84,7 +85,7 @@ export const MECH = { turret: { range: -1.5, interval: 1, mul: 0.39, count: 3, g
 const DAMAGE_UP = { pyro: 1.25, thunder: 1.25, sorceress: 1.25 };
 const DRONE_KINDS = [['droneAttack', 'attack'], ['droneLaser', 'laser'], ['droneAir', 'air']];
 export const WOOD = { bow: { reload: 0.8 }, grace: { radius: 2.5, haste: 0.15 }, hunter: { range: 2, interval: 0.4, mul: 3.4, reload: 2.4 },
-  witch: { range: 0, interval: 1.8, mul: 1.75, flight: FIREBALL_FLIGHT }, bird: { every: 0.9, mul: 0.45, speed: 5, orbit: 0.7 },
+  witch: { range: 0, interval: 1.8, mul: 1.5, flight: FIREBALL_FLIGHT }, bird: { every: 0.9, mul: 0.45, speed: 5, orbit: 0.7 },
   hawk: { every: 1.4, mul: 1.6, speed: 5.5, poison: 0.5, orbit: 0.95 }, flock: { birds: [1, 2, 4], poison: 0.5 },
   roots: { cells: 5, reach: 0.7, slow: 0.4, mul: 0.15 }, snare: { chance: 0.15, time: 2.5, gap: 3 },
   catcher: { chance: 0.3, time: 2.5, dps: 0.25 }, trophy: { radius: 4.5, bonus: 0.25 },
@@ -110,7 +111,7 @@ export const STORM = { orb: 5, caller: { reach: 3.5, interval: 1, mul: 1.2 }, ra
   thor: { reach: 4, interval: 1.6, mul: 2.8, out: 0.55, back: 0.55, bend: 0.35, touch: 0.6, steps: 10 },
   quake: { every: 10, cells: 4, step: 0.1, touch: 0.75, stun: 1 }, god: { damage: 0.01, per: 10, haste: 0.02, stage: 12.5 },
   son: { damage: 0.05, haste: 0.05, kin: ['thunder'] },
-  frenzy: { time: 3, haste: 2 }, spark: { mul: 4, reach: 2 },
+  frenzy: { time: 3, haste: 2 }, spark: { mul: 4, reach: 2, gap: 2 },
   chain: { reach: 2, sure: 2, chance: 0.5, gap: 0.08 }, fork: { chance: 0.5, reach: 3, mul: 0.5 },
   globe: { every: 6, speed: 1.2, mul: 4, touch: 0.7, zap: 1, reach: 1, bolts: 3 }, tempest: { every: 8, radius: 2, mul: 3, stun: 3 },
   rod: { chance: 0.02, gap: 1, radius: 3, wave: 5, link: 3, time: 1, touch: 0.5, spot: [0.84, 0.3] } };
@@ -135,10 +136,10 @@ export const WATER = { drop: 9,
   snow: { slow: [0.1, 0.15, 0.2, 0.25, 0.4], from: 3, freeze: 0.01, hold: 4, max: 5 } };
 export const ARM_SPOTS = [[0.5, 0.5], [0.22, 0.22], [0.78, 0.22], [0.22, 0.78], [0.78, 0.78]];
 export const ARM_REACH = 4;
-export const SONG = { every: 15, time: 3, back: 1, dirge: 0.5, anthem: 0.3, ultrasound: 0.2 };
+export const SONG = { every: 15, time: 3, choir: 2, back: 1, dirge: 0.5, anthem: 0.3, ultrasound: 0.2 };
 export const TOTEMS = { totemSlow: 'slow', totemPurge: 'purge', totemPower: 'power' };
 export const HELP = { assist: 1, control: 1, react: 2, heart: 10, heal: 10, save: 50 };
-export const EARN = { scope: { big: 3 }, marksman: { big: 1.6 }, hunter: { big: 1.6, coins: 0.9 },
+export const EARN = { scope: { big: 5 }, marksman: { big: 1.6 }, hunter: { big: 1.6, coins: 0.9 },
   cryo: { help: 2, coins: 1.15 }, kraken: { help: 1.5, coins: 1.5 }, angel: { help: 2, aura: 1.5 }, monk: { aura: 2 },
   shamaness: { aura: 2 }, minstrel: { aura: 2, help: 1.5 }, keeper: { help: 1.5, coins: 1.4 }, serpent: { help: 1.5, coins: 1.25 },
   geo: { help: 1.5 }, thor: { coins: 1.4 }, caller: { coins: 1.25 }, raiju: { coins: 1.25 }, hydro: { coins: 1.3 },
@@ -160,7 +161,7 @@ const ROAD_ROUND = 0.9;
 const DRONE_SHOTS = { attack: MECH.droneAttack, laser: MECH.droneLaser, air: MECH.droneAir, bird: WOOD.bird,
   hawk: WOOD.hawk };
 export const EARTH = { pile: { speed: 7 }, keeper: { mul: 1.2 }, serpent: { mul: 2.2, speed: 6 }, geo: { mul: 1.3, speed: 5 },
-  wall: { hold: 15, rebuild: 9, heal: 10, steel: 2, moved: 10 }, sharp: { mul: 1, every: 1 }, collapse: { radius: 1.5, stun: 2 },
+  wall: { hold: 15, heal: 10, steel: 2 }, sharp: { mul: 1, every: 1 }, collapse: { radius: 1.5, stun: 2 },
   barricade: { reach: 2 }, hydra: { heads: 2 }, spatter: { chance: 0.25, reach: 3, mul: 0.3 },
   pool: { radius: 0.6, time: 2, dot: 0.3 }, burn: 0.5,
   meteor: { every: 15, mul: 8, radius: 3, stun: 3, fall: 1, size: 24 }, shards: { count: 2, reach: 2, size: 5 },
@@ -314,6 +315,10 @@ export class Battle {
     this.maxLives = lives;
     this.time = 0;
     this.wave = 0;
+    this.between = true;
+    this.earned = new Map();
+    this.earnedAll = 0;
+    this.coinLimit = Infinity;
     this.towers = [];
     this.byCell = new Map();
     this.mobs = [];
@@ -345,6 +350,7 @@ export class Battle {
     this.left = [];
     this.catalyst = 0;
     this.sirenUntil = 0;
+    this.sirenBy = null;
     this.steeled = new Map();
     this.stood = new Set();
     this.shields = [];
@@ -499,7 +505,7 @@ export class Battle {
       web: 1,
       reloadUntil: 0, angle: this._homeAngle(x, y), aimMob: null, aimHold: 0,
       charge: null,
-      nextActive: 0, nextWall: 0, pull: null,
+      nextActive: 0, nextWall: 0, nextSpark: 0, wallSpent: false, pull: null,
       wardUntil: 0, lift: 1,
       ownRange: 0, boost: { rate: 0, range: 0, damage: 0, might: 0 },
       boostBy: new Set(), torch: null, torches: [],
@@ -631,14 +637,8 @@ export class Battle {
     tower.cx = x + 0.5;
     tower.cy = y + 0.5;
     this._stats(tower);
-    if (tower.style === 'keeper') {
-      this.walls = this.walls.filter((wall) => wall.tower !== tower);
-      tower.nextWall = this.time + EARTH.wall.moved;
-    }
-    for (const banner of this.banners) {
-      if (banner.tower !== tower || banner.kind !== 'power') continue;
-      Object.assign(banner, { cx: banner.cx - banner.x + x, cy: banner.cy - banner.y + y, x, y });
-    }
+    if (tower.style === 'keeper' && this.between) this._resetWall(tower);
+    else if (tower.style === 'keeper') tower.wallSpent = true;
   }
 
   refresh(tower) {
@@ -683,13 +683,8 @@ export class Battle {
     const [dx, dy] = STORM.rod.spot, taken = (x, y) => this.rods.some((rod) => rod.x === x && rod.y === y);
     let cell = taken(t.x, t.y) ? null : { x: t.x, y: t.y };
     if (!cell) {
-      const cells = [];
-      for (let y = t.y - 1; y <= t.y + 1; y++) {
-        for (let x = t.x - 1; x <= t.x + 1; x++) {
-          if (inside(x, y) && !this.blocked.has(y * SIZE + x) && !taken(x, y)) cells.push({ x, y });
-        }
-      }
-      cell = cells.length ? cells[Math.floor(this.random() * cells.length)] : null;
+      const spot = this._freeNear(t, (x, y) => !this.blocked.has(y * SIZE + x) && !taken(x, y));
+      cell = spot ? { x: spot[0], y: spot[1] } : null;
     }
     if (!cell) return false;
     this.rods.push({ tower: t, x: cell.x, y: cell.y, cx: cell.x + dx, cy: cell.y + dy, seed: this.random(), readyAt: 0 });
@@ -727,8 +722,9 @@ export class Battle {
   }
 
   _arc(mob, by) {
-    if (by.cls.id !== 'thunder' || !by.runes.has('spark')) return;
+    if (by.cls.id !== 'thunder' || !by.runes.has('spark') || this.time < by.nextSpark) return;
     const s = STORM.spark, x = mob.x, y = mob.y;
+    by.nextSpark = this.time + s.gap;
     this._event({ kind: 'skybolt', tower: by, x, y, mob, ground: true });
     this._hurt(mob, by.damage * s.mul, by, 'storm');
     for (const rod of this.rods.slice()) {
@@ -832,10 +828,15 @@ export class Battle {
 
   startWave(wave, players = this.towers.length) {
     this.wave = wave;
+    this.between = false;
     for (const t of this.towers) t.godThrows = 0;
     this.players = players;
     this.steel = 0;
     this.shields = [];
+    const earners = Math.max(1, this.earned.size);
+    this.coinLimit = this.earnedAll ? FARM.cap * FARM.grow * this.earnedAll / earners : Infinity;
+    this.earned = new Map();
+    this.earnedAll = 0;
     for (const t of this.towers) this._steelOf(t);
     const start = this.time, toughness = Math.max(FLOOR, 1 + this.foe.hp);
     const family = this.nextFamily || this.planFamily(wave);
@@ -924,6 +925,8 @@ export class Battle {
   }
 
   endWave() {
+    this.between = true;
+    for (const t of this.towers) if (t.style === 'keeper') this._resetWall(t);
     this.patches = [];
     this.clouds = [];
     this.puddles = [];
@@ -1037,7 +1040,7 @@ export class Battle {
       charge: null, rot: null,
       muteUntil: 0, purgeUntil: 0, exposed: false, netUntil: 0, rootAt: 0, rootUntil: 0, rootFree: 0, stuck: null, thicketUntil: 0,
       rollAt: this.time + ROLL_EVERY, sharpAt: 0, stoneUntil: 0, stoned: null, rage: 0, solid: false, resist: resistOf(this.wave), holdUntil: 0, holdFree: 0,
-      holdBy: '', pushed: 0, poison: null, burn: null, helpers: new Set(), dealt: new Map(), last: null, dead: false, biting: 0,
+      holdBy: '', pushed: 0, reactAt: 0, poison: null, burn: null, helpers: new Set(), support: new Set(), dealt: new Map(), last: null, dead: false, biting: 0,
       wall: null, fury: 0, sx: 0, sy: 0, placed: false,
     };
     this._locate(mob);
@@ -1442,12 +1445,14 @@ export class Battle {
     mob.holdUntil = Math.max(mob.holdUntil, this.time + time);
     mob.holdFree = mob.holdUntil + HOLD_GAP;
     if (tower && tower.run) this._help(tower, HELP.control);
+    if (tower) mob.support.add(tower);
     mob.holdBy = tower ? (tower.style === 'kraken' ? 'kraken' : tower.cls.id) : '';
     this._event({ kind: 'hold', mob, by: mob.holdBy });
   }
 
-  _slow(mob, amount, seconds, element = null) {
+  _slow(mob, amount, seconds, element = null, by = null) {
     if (immune(mob, element) || steady(mob, this.time)) return;
+    if (by) mob.support.add(by);
     amount *= this._weak(element) * (1 - this._resistOf(mob));
     if (mob.slowUntil <= this.time || amount > mob.slow) mob.slow = amount;
     mob.slowUntil = Math.max(mob.slowUntil, this.time + seconds);
@@ -1463,6 +1468,7 @@ export class Battle {
     mob.d -= shift;
     this._locate(mob);
     mob.helpers.add(tower);
+    mob.support.add(tower);
   }
 
   _vulnerable(mob, bonus, seconds) {
@@ -1555,7 +1561,7 @@ export class Battle {
     if (!stacks) return;
     for (const mob of this.mobs) {
       if (mob.dead || immune(mob, 'ice')) continue;
-      this._slow(mob, s.slow[stacks - 1], PULSE * 2, 'ice');
+      this._slow(mob, s.slow[stacks - 1], PULSE * 2, 'ice', snowers[0]);
       if (stacks >= s.from && this.random() < s.freeze) this._hold(mob, s.hold, snowers[0]);
     }
   }
@@ -1636,12 +1642,9 @@ export class Battle {
   }
 
   _plantSpring(t) {
-    const cells = [];
-    for (let y = t.y - 1; y <= t.y + 1; y++) {
-      for (let x = t.x - 1; x <= t.x + 1; x++) if ((x !== t.x || y !== t.y) && this.free(x, y)) cells.push({ x, y });
-    }
-    if (!cells.length) return;
-    const cell = cells[Math.floor(this.random() * cells.length)];
+    const spot = this._freeNear(t);
+    if (!spot) return;
+    const cell = { x: spot[0], y: spot[1] };
     this.springs.push({ tower: t, x: cell.x, y: cell.y, cx: cell.x + 0.5, cy: cell.y + 0.5 });
     this._event({ kind: 'spring', tower: t, x: cell.x + 0.5, y: cell.y + 0.5 });
   }
@@ -1691,13 +1694,14 @@ export class Battle {
       for (const [name, item] of mob.states) if (item.until <= now) mob.states.delete(name);
       if (!mob.states.size) mob.states = null;
     }
+    if (now < mob.reactAt) return;
     const count = (element) => (mob.marks && mob.marks.has(element) ? mob.marks.get(element).size : 0);
     const has = (name) => Boolean(this.state(mob, name));
+    const done = () => mob.dead || now < mob.reactAt;
     if (has('corrosion') && has('disease')) this._react(mob, 'epidemic', [], ['corrosion', 'disease']);
-    if (has('mud') && count('fire')) {
-      this._react(mob, 'lava', ['fire'], ['mud']);
-      if (count('water')) this._react(mob, 'steam', ['water'], []);
-    }
+    if (done()) return;
+    if (has('mud') && count('fire')) this._react(mob, 'lava', ['fire'], ['mud']);
+    if (done()) return;
     const options = [];
     for (const [a, b, name] of PAIRS) {
       if (count(a) && count(b)) options.push({ name, marks: [a, b], states: [], weight: count(a) + count(b) });
@@ -1717,11 +1721,8 @@ export class Battle {
         }
       }
       this._react(mob, pick.name, pick.marks, pick.states);
-      if (mob.dead) return;
-      const used = new Set(pick.marks.concat(pick.states));
-      for (let i = options.length - 1; i >= 0; i--) {
-        if (options[i].marks.concat(options[i].states).some((key) => used.has(key))) options.splice(i, 1);
-      }
+      if (done()) return;
+      options.splice(options.indexOf(pick), 1);
     }
   }
 
@@ -1735,6 +1736,7 @@ export class Battle {
       if (item) for (const t of item.by) if (this.towers.includes(t)) party.add(t);
     }
     if (!party.size) return;
+    mob.reactAt = this.time + REACT_GAP;
     let caster = null, latest = -Infinity;
     if (marks.includes('lightning') && mob.marks && mob.marks.has('lightning')) {
       for (const [t, until] of mob.marks.get('lightning')) if (until > latest) [caster, latest] = [t, until];
@@ -1816,7 +1818,7 @@ export class Battle {
       for (const mob of this._around(zone.x, zone.y, zone.radius)) {
         if (zone.kind === 'puddle') {
           if (!grounded(mob, now)) continue;
-          this._slow(mob, zone.slow, ZONE_PULSE);
+          this._slow(mob, zone.slow, ZONE_PULSE, null, zone.tower);
           if (zone.mark && pulse) this._mark(mob, 'water', zone.tower);
         } else if (zone.kind === 'sand') {
           if (grounded(mob, now)) this._slow(mob, zone.slow, ZONE_PULSE);
@@ -1885,7 +1887,12 @@ export class Battle {
       if (mob.rootUntil > now && !steady(mob, now)) continue;
       if (mob.stuck && mob.stuck.until > now && (!steady(mob, now) || mob.stuck.kind === 'net')) continue;
       let slow = steady(mob, now) || !(mob.slowUntil > now) ? 0 : mob.slow;
-      if (this.banners.length && !steady(mob, now)) slow = 1 - (1 - slow) * (1 - this._totems(mob, 'slow'));
+      if (this.banners.length && !steady(mob, now)) {
+        slow = 1 - (1 - slow) * (1 - this._totems(mob, 'slow'));
+        for (const banner of this.banners) {
+          if (banner.kind === 'slow' && near(mob, banner.cx, banner.cy, SPELL.totem.radius)) mob.support.add(banner.tower);
+        }
+      }
       if (mob.info.boss) slow *= BOSS_SLOW;
       let speed = mob.speed * (1 + mob.fury) * (1 + (mob.rage || 0))
         * (mob.rushUntil > now ? 1 + mob.rush : 1);
@@ -1893,6 +1900,7 @@ export class Battle {
       if (power && power.boost && power.time && mob.powerUntil > now) speed *= 1 + power.boost;
       if (power && power.id === 'rage') speed *= 1 + power.boost * (1 - mob.hp / mob.max);
       const back = this.sirenUntil > now && !mob.info.boss;
+      if (back && this.sirenBy) mob.support.add(this.sirenBy);
       let next = mob.d + speed * (1 - slow) * dt * (back ? -SONG.back : 1);
       if (back && !this._retreats(mob, next)) next = mob.d;
       if (grounded(mob, now) && this.walls.length) {
@@ -2033,7 +2041,7 @@ export class Battle {
       this._hurt(target, t.damage * shot.mul * lead, t);
       this._torchHit(t, target, t.damage * shot.mul * lead);
       if (!target.dead) {
-        this._slow(target, shot.slow, shot.time);
+        this._slow(target, shot.slow, shot.time, null, t);
         target.netUntil = Math.max(target.netUntil, now + shot.time);
       }
     }
@@ -2048,6 +2056,7 @@ export class Battle {
     mob.rootUntil = now + s.time * (1 - this._resistOf(mob));
     mob.rootFree = mob.rootUntil + s.gap;
     mob.helpers.add(t);
+    mob.support.add(t);
     this._event({ kind: 'snare', tower: t, mob });
   }
 
@@ -2064,6 +2073,7 @@ export class Battle {
       mob.iceBite = now + WATER.iceWall.bite;
       wall.hp -= 1 + (mob.rage || 0);
       wall.hitAt = now;
+      mob.support.add(wall.tower);
       if (wall.hp <= 0) this._melt(wall, now);
       return;
     }
@@ -2074,6 +2084,7 @@ export class Battle {
       w.hitAt = now;
     }
     mob.helpers.add(t);
+    mob.support.add(t);
     if (t.runes.has('sharp') && now >= mob.sharpAt) {
       mob.sharpAt = now + EARTH.sharp.every;
       this._event({ kind: 'thorns', tower: t, mob });
@@ -2086,7 +2097,7 @@ export class Battle {
   _crumble(wall, now) {
     const t = wall.tower;
     this.walls = this.walls.filter((known) => known !== wall);
-    t.nextWall = now + EARTH.wall.rebuild;
+    t.wallSpent = true;
     this._event({ kind: 'crumble', tower: t, x: wall.x, y: wall.y });
     if (!t.runes.has('collapse')) return;
     const s = EARTH.collapse;
@@ -2283,15 +2294,23 @@ export class Battle {
     });
   }
 
-  _openCauldron(t) {
-    const spots = [];
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if ((dx || dy) && this.free(t.x + dx, t.y + dy)) spots.push([t.x + dx, t.y + dy]);
+  _freeNear(t, open = (x, y) => this.free(x, y)) {
+    for (let r = 1; r < SIZE; r++) {
+      const spots = [];
+      for (let y = t.y - r; y <= t.y + r; y++) {
+        for (let x = t.x - r; x <= t.x + r; x++) {
+          if (Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) === r && inside(x, y) && open(x, y)) spots.push([x, y]);
+        }
       }
+      if (spots.length) return spots[Math.floor(this.random() * spots.length)];
     }
-    if (!spots.length) return;
-    const [x, y] = spots[Math.floor(this.random() * spots.length)];
+    return null;
+  }
+
+  _openCauldron(t) {
+    const spot = this._freeNear(t);
+    if (!spot) return;
+    const [x, y] = spot;
     this.cauldrons.push({ tower: t, x, y, cx: x + 0.5, cy: y + 0.5, next: this.time + WOOD.cauldron.every,
       born: this.time });
     this._event({ kind: 'cauldron', tower: t, x: x + 0.5, y: y + 0.5 });
@@ -2390,14 +2409,9 @@ export class Battle {
   }
 
   _openVent(t) {
-    const spots = [];
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if ((dx || dy) && this.free(t.x + dx, t.y + dy)) spots.push([t.x + dx, t.y + dy]);
-      }
-    }
-    if (!spots.length) return;
-    const [x, y] = spots[Math.floor(this.random() * spots.length)];
+    const spot = this._freeNear(t);
+    if (!spot) return;
+    const [x, y] = spot;
     this.vents.push({ tower: t, x, y, cx: x + 0.5, cy: y + 0.5, next: this.time + FIRE.vent.every, born: this.time });
     this._event({ kind: 'vent', tower: t, x: x + 0.5, y: y + 0.5 });
   }
@@ -2520,6 +2534,12 @@ export class Battle {
   _wallMax(t) {
     const steel = t.runes.has('steelWall') ? EARTH.wall.steel : 1;
     return this._wallUnit() * WALL_BITE * EARTH.wall.hold * t.might / MIGHT.base * steel * (this.rules.wall || 1);
+  }
+
+  _resetWall(t) {
+    this.walls = this.walls.filter((wall) => wall.tower !== t || wall.ice);
+    t.wallSpent = false;
+    this._raiseWall(t, this.time);
   }
 
   _raiseWall(t, now) {
@@ -2717,12 +2737,10 @@ export class Battle {
     const total = Array.from(mob.dealt.values()).reduce((sum, value) => sum + value, 0) || 1;
     for (const t of mob.helpers) {
       const earn = t.cls.earn || NO_EARN, profile = earnOf(t), big = mob.info.elite || mob.info.boss ? profile.big || 1 : 1;
-      const part = (FARM.part + FARM.damage * (mob.dealt.get(t) || 0) / total + (killers.has(t) ? FARM.killer : 0)) * big;
-      this._grant(t, mob.info.xp * earn.xp * prize * part);
-      const coins = FARM.coins * part * mob.info.coins * earn.coins * (profile.coins || 1) * purse
-        * Math.max(0, 1 + (t.mods.coins || 0)) * (1 + trophy);
-      t.player.coins += coins;
-      t.run.coins += coins;
+      const extra = FARM.damage * (mob.dealt.get(t) || 0) / total + (killers.has(t) ? FARM.killer : 0);
+      this._grant(t, mob.info.xp * earn.xp * prize * (FARM.part + extra) * big);
+      this._earn(t, FARM.coins * (FARM.squad + extra) * big * mob.info.coins * earn.coins * (profile.coins || 1) * purse
+        * Math.max(0, 1 + (t.mods.coins || 0)) * (1 + trophy));
       if (t === killer) {
         t.run.kills += 1;
         t.player.kills += 1;
@@ -2730,14 +2748,13 @@ export class Battle {
           t.frenzyUntil = this.time + STORM.frenzy.time;
           t.cooldown = Math.min(t.cooldown, this._intervalOf(t, this.time));
         }
-      } else this._help(t, HELP.assist, false);
+      }
     }
+    for (const t of mob.support) if (t !== killer && this.towers.includes(t)) this._help(t, HELP.assist, false);
     for (const t of this.towers) {
       if (mob.helpers.has(t)) continue;
-      const coins = FARM.coins * FARM.squad * mob.info.coins * (t.cls.earn || NO_EARN).coins * (earnOf(t).coins || 1) * purse
-        * Math.max(0, 1 + (t.mods.coins || 0));
-      t.player.coins += coins;
-      t.run.coins += coins;
+      this._earn(t, FARM.coins * FARM.squad * mob.info.coins * (t.cls.earn || NO_EARN).coins * (earnOf(t).coins || 1)
+        * purse * Math.max(0, 1 + (t.mods.coins || 0)));
     }
     this._event({ kind: 'kill', mob, by: killer });
     if (mob.stolen && killer) {
@@ -2812,10 +2829,18 @@ export class Battle {
     t.run.assists += points;
     t.player.assists += points;
     if (!paid || !points) return;
-    const pay = points * (earnOf(t).help || 1), coins = pay * FARM.helpCoins * Math.max(0, 1 + (t.mods.coins || 0));
-    t.player.coins += coins;
-    t.run.coins += coins;
+    const pay = points * (earnOf(t).help || 1);
+    this._earn(t, pay * FARM.helpCoins * Math.max(0, 1 + (t.mods.coins || 0)));
     this._grant(t, pay * FARM.helpXp);
+  }
+
+  _earn(t, coins) {
+    const had = this.earned.get(t.player) || 0, over = Math.max(0, had + coins - Math.max(this.coinLimit, had));
+    const paid = coins - over * (1 - FARM.over);
+    this.earned.set(t.player, had + paid);
+    this.earnedAll += paid;
+    t.player.coins += paid;
+    t.run.coins += paid;
   }
 
   _credit(mob, t, amount) {
@@ -2824,7 +2849,10 @@ export class Battle {
     for (const ally of party) mob.dealt.set(ally, (mob.dealt.get(ally) || 0) + amount / party.length);
     if (!t.boostBy || !t.boostBy.size) return;
     const cut = amount * FARM.boost / t.boostBy.size;
-    for (const by of t.boostBy) mob.dealt.set(by, (mob.dealt.get(by) || 0) + cut * (earnOf(by).aura || 1));
+    for (const by of t.boostBy) {
+      mob.dealt.set(by, (mob.dealt.get(by) || 0) + cut * (earnOf(by).aura || 1));
+      mob.support.add(by);
+    }
   }
 
   _plant(t) {
@@ -3395,7 +3423,7 @@ function frostRing(b, t, now) {
   for (const mob of b._around(t.cx, t.cy, t.frost)) {
     if (immune(mob, 'ice')) continue;
     b._hurt(mob, t.damage * s.mul * (1 + s.snow * b.snow), t, 'ice');
-    if (!mob.dead) b._slow(mob, s.slow, s.tick * 2, 'ice');
+    if (!mob.dead) b._slow(mob, s.slow, s.tick * 2, 'ice', t);
   }
 }
 
@@ -3416,7 +3444,7 @@ function spit(b, t, now) {
   b._later(flight, () => {
     if (prey.dead) return;
     prey.ink = { until: b.time + s.time, by: t };
-    b._slow(prey, prey.info.boss ? s.boss : s.slow, s.time);
+    b._slow(prey, prey.info.boss ? s.boss : s.slow, s.time, null, t);
     b._event({ kind: 'inked', tower: t, mob: prey });
   }, t);
 }
@@ -3642,15 +3670,29 @@ function holyGround(b, t, now) {
   }, t);
 }
 
+function chorus(b, t, now) {
+  const choir = b.towers.filter((o) => o === t || o.style === 'minstrel' && o.runes.has('siren') && !(o.songUntil > now));
+  const time = SONG.time + Math.min(SONG.choir, choir.length - 1);
+  for (const o of choir) {
+    Object.assign(o, { nextSiren: now + SONG.every, songUntil: now + time, song: 'siren', dirgeAt: now });
+    b._event({ kind: 'song', tower: o, song: 'siren', time });
+  }
+  b.sirenUntil = Math.max(b.sirenUntil, now + time);
+  b.sirenBy = t;
+}
+
 function sing(b, t, now, alive) {
   if (alive && !(t.songUntil > now)) {
     for (const [id, key] of [['siren', 'nextSiren'], ['dirge', 'nextDirge']]) {
       if (!t.runes.has(id) || now < (t[key] || 0)) continue;
+      if (id === 'siren') {
+        chorus(b, t, now);
+        break;
+      }
       t[key] = now + SONG.every;
       t.songUntil = now + SONG.time;
       t.song = id;
       t.dirgeAt = now;
-      if (id === 'siren') b.sirenUntil = Math.max(b.sirenUntil, t.songUntil);
       b._event({ kind: 'song', tower: t, song: id, time: SONG.time });
       break;
     }
@@ -4308,7 +4350,7 @@ const SKILLS = {
       const s = WOOD.roots, cells = b._blazeOf(t, s.cells).cells;
       for (const mob of b.mobs.slice()) {
         if (mob.dead || hidden(mob, now) || !cells.some((cell) => near(mob, cell.x, cell.y, s.reach))) continue;
-        b._slow(mob, s.slow, PULSE * 1.5);
+        b._slow(mob, s.slow, PULSE * 1.5, null, t);
         mob.thicketUntil = now + PULSE * 1.5;
         b._hurt(mob, t.damage * s.mul, t, 'poison', true);
         if (t.react && !mob.dead && !mob.undead) b._mark(mob, 'poison', t);
@@ -4560,7 +4602,7 @@ const SKILLS = {
     every(b, t, now, alive) {
       if (t.style === 'keeper') {
         const wall = b.walls.find((w) => w.tower === t), max = b._wallMax(t);
-        if (!wall && now >= t.nextWall) b._raiseWall(t, now);
+        if (!wall && now >= t.nextWall && !t.wallSpent) b._raiseWall(t, now);
         if (wall && wall.max !== max) {
           Object.assign(wall, { hp: wall.hp * max / wall.max, max, steel: t.runes.has('steelWall') });
         }

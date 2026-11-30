@@ -146,19 +146,44 @@ test('карты краёв: лава и болота — четверть ка�
   ok(share('snow', ['lake']) < share('grass', ['lake']) + 0.02 && share('snow', ['river']) === 0, 'в арктике редкие озёра');
 });
 
-test('карта моря: всё — вода, у каждой клетки дороги подмостки по 1–3 клетки в стороны', () => {
-  for (let seed = 1; seed <= 6; seed++) {
+test('карта моря: всё — вода; подмостки на 0–3 клетки от дороги; воды — куски не меньше 5 клеток; пещер нет', () => {
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let seed = 1; seed <= 12; seed++) {
     const { path, branch, tiles } = makeMap(seeded(seed), 'sea'), road = new Set(path.concat(branch).map(key));
     tiles.forEach((tile, at) => {
       if (!road.has(at)) ok(['lake', 'pier', 'mountain'].includes(tile), 'вода или подмостки: ' + tile);
     });
-    for (const [x, y] of path.concat(branch)) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= SIZE || ny >= SIZE || road.has(key([nx, ny]))) continue;
-        ok(['pier', 'mountain', 'tunnel'].includes(tiles[key([nx, ny])]), 'рядом с дорогой — подмостки');
+    eq(tiles.filter((tile) => tile === 'tunnel').length, branch.length ? 4 : 2, 'только выходы мобов, без пещер посреди дороги');
+    const gap = new Array(SIZE * SIZE).fill(Infinity), queue = Array.from(road);
+    for (const at of road) gap[at] = 0;
+    for (let k = 0; k < queue.length; k++) {
+      const at = queue[k], x = at % SIZE, y = Math.floor(at / SIZE);
+      for (const [dx, dy] of dirs) {
+        const next = (y + dy) * SIZE + x + dx;
+        if (x + dx < 0 || y + dy < 0 || x + dx >= SIZE || y + dy >= SIZE || gap[next] <= gap[at] + 1) continue;
+        gap[next] = gap[at] + 1;
+        queue.push(next);
       }
     }
+    const piers = tiles.map((tile, at) => (tile === 'pier' ? gap[at] : 0)).filter(Boolean);
+    ok(piers.filter((gap) => gap > 3).length <= piers.length * 0.1, 'подмостки — до 3 клеток от дороги');
+    ok(road.size + piers.length < SIZE * SIZE * 0.85, 'вода есть');
+    const seen = new Set();
+    tiles.forEach((tile, at) => {
+      if (tile !== 'lake' || seen.has(at)) return;
+      const pool = [at];
+      seen.add(at);
+      for (let k = 0; k < pool.length; k++) {
+        const x = pool[k] % SIZE, y = Math.floor(pool[k] / SIZE);
+        for (const [dx, dy] of dirs) {
+          const next = (y + dy) * SIZE + x + dx;
+          if (x + dx < 0 || y + dy < 0 || x + dx >= SIZE || y + dy >= SIZE || tiles[next] !== 'lake' || seen.has(next)) continue;
+          seen.add(next);
+          pool.push(next);
+        }
+      }
+      ok(pool.length >= 5, 'нет луж меньше 5 клеток: ' + pool.length);
+    });
   }
 });
 

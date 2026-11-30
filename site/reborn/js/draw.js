@@ -1,5 +1,6 @@
 import { LETTERS, SIZE } from './field.js';
 import { CELL, EDGE, MOUTH, mouthPath, mouthsOf, paintGround, paintPeaks, paintRoadMask, paintRoof, waterOf } from './terrain.js';
+import { paintSeaWaves } from './sea.js';
 import { FIRE, HOLY, MANTRAS, MECH, SPELL, STORM, WATER, WOLF, WOOD, bubbleAt, bubbleStage, flightAt, hammerAt, heavyGun,
   pullAt, roadCurve } from './battle.js';
 import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, bubbleSprite, lavaPoolSprite, orbSprite, puddleSprite, seaArmSprite, springSprite, bulletSprite, clodSprite,
@@ -520,7 +521,7 @@ const AMBIENT = { grass: 'butterflies', swamp: 'fireflies', snow: 'snow', desert
   graveyard: 'wisps', jungle: 'fireflies', canyon: 'dust', ruins: 'butterflies', sky: 'butterflies' };
 const GLINTS = { grass: { color: '#cfeaff' }, swamp: { color: '#9fbf5a', bubble: true }, snow: { color: '#ffffff' },
   desert: { color: '#d6fff6' }, volcano: { color: '#ffe08a', bubble: true }, graveyard: { color: '#8b5cf6' },
-  cave: { color: '#9fd4ff' }, sea: { color: '#ffffff' } };
+  cave: { color: '#9fd4ff' } };
 const NIGHT = { shade: 'rgba(4, 4, 10, .9)', clear: 0.7 };
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const ease = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -1178,6 +1179,10 @@ export class Scene {
 
   _glints(ctx, battle) {
     if (!battle.tiles) return;
+    if (battle.biome === 'sea') {
+      paintSeaWaves(ctx, battle, this.clock);
+      return;
+    }
     const look = GLINTS[battle.biome] || GLINTS.grass;
     battle.tiles.forEach((tile, cell) => {
       if (tile !== 'lake' && tile !== 'river') return;
@@ -1339,6 +1344,7 @@ export class Scene {
   }
 
   _gates(ctx, battle) {
+    if (battle.biome === 'sea') return;
     for (const mouth of mouthsOf(battle)) if (mouth.spawn) this._portal(ctx, mouth);
   }
 

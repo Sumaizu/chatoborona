@@ -1,5 +1,6 @@
 import { SIZE, inside } from './field.js';
 import { WATCH_TOP, drawRelic, drawRuin, drawWatch } from './props.js';
+import { paintSeaGround, paintSeaRoof, seaRelief } from './sea.js';
 
 export const CELL = 30;
 export const EDGE = 16;
@@ -97,7 +98,7 @@ const LOOKS = {
   sea: {
     ground: ['#6b5236', '#735a3c', '#634b31'], specks: ['#7d6343', '#5a4430', '#86704f'], tuft: null,
     bloom: ['#ffffff'], grid: 'rgba(0, 20, 40, .14)', road: 'boards', water: 'sea', worn: '#634b31',
-    rock: { color: '#6f7480', foot: '#2a6f9e' }, hill: { color: '#c9b27a', decor: 'ripples', tuft: '#a8915a' },
+    rock: { color: '#5a6573', foot: '#2a6f9e' }, hill: { color: '#c9b27a', decor: 'ripples', tuft: '#a8915a' },
     ruin: { stones: ['#8d877c', '#9a9284', '#7f786c'], gap: '#2a6f9e' },
     crater: { rim: '#6b6558', floor: '#4a463c', scorch: '#22261c' },
   },
@@ -1288,7 +1289,7 @@ function relief(battle, look) {
   return { hills: layer([paintHills], battle, look), low: layer([paintCraters, paintRuinFloors], battle, look), high };
 }
 
-function roadLines(battle) {
+export function roadLines(battle) {
   const main = battle.routes[0].slice(0, -1), [hx, hy] = main[main.length - 1], [px, py] = main[main.length - 2];
   main[main.length - 1] = [hx + (px - hx) * ROAD_SHORT, hy + (py - hy) * ROAD_SHORT];
   return [main].concat(battle.branch.length ? [battle.routes[1].slice(0, -1)] : []);
@@ -1351,7 +1352,8 @@ function bridge(g, battle, cell, look) {
 
 const reliefs = new WeakMap();
 
-function reliefOf(battle) {
+function reliefOf(battle, ctx) {
+  if (battle.biome === 'sea') return seaRelief(ctx, battle);
   const kept = reliefs.get(battle);
   if (kept && kept.liquid === battle.liquid) return kept;
   const fresh = Object.assign(relief(battle, lookOf(battle.biome)), { liquid: battle.liquid });
@@ -1371,6 +1373,10 @@ export function paintRoadMask(g, battle) {
 
 export function paintGround(ctx, battle) {
   const look = lookOf(battle.biome);
+  if (battle.tiles && battle.biome === 'sea') {
+    paintSeaGround(ctx, battle);
+    return;
+  }
   paintSoil(ctx, look);
   ctx.strokeStyle = look.grid;
   ctx.lineWidth = 1;
@@ -1383,15 +1389,15 @@ export function paintGround(ctx, battle) {
   }
   ctx.stroke();
   paintDecor(ctx, battle);
-  if (battle.tiles) ctx.drawImage(reliefOf(battle).hills, EDGE, EDGE);
+  if (battle.tiles) ctx.drawImage(reliefOf(battle, ctx).hills, EDGE, EDGE, SIDE, SIDE);
   if (battle.tiles) paintPiers(ctx, battle);
   paintRoad(ctx, battle, look);
   if (!battle.tiles) return;
   battle.tiles.forEach((tile, cell) => {
     if (tile === 'bridge') bridge(ctx, battle, cell, look);
   });
-  ctx.drawImage(reliefOf(battle).low, EDGE, EDGE);
-  ctx.drawImage(reliefOf(battle).high, EDGE, EDGE);
+  ctx.drawImage(reliefOf(battle, ctx).low, EDGE, EDGE, SIDE, SIDE);
+  ctx.drawImage(reliefOf(battle, ctx).high, EDGE, EDGE, SIDE, SIDE);
 }
 
 function paintPiers(ctx, battle) {
@@ -1436,8 +1442,8 @@ function paintWatches(ctx, battle) {
 
 export function paintPeaks(ctx, battle) {
   if (!battle.tiles) return;
-  ctx.drawImage(reliefOf(battle).high, EDGE, EDGE);
-  for (const mouth of mouthsOf(battle)) throat(ctx, mouth);
+  ctx.drawImage(reliefOf(battle, ctx).high, EDGE, EDGE, SIDE, SIDE);
+  if (battle.biome !== 'sea') for (const mouth of mouthsOf(battle)) throat(ctx, mouth);
   paintStructures(ctx, battle);
   paintWatches(ctx, battle);
 }
@@ -1547,14 +1553,15 @@ function arch(ctx, mouth, style) {
 
 export function paintRoof(ctx, battle) {
   if (!battle.tiles) return;
-  const image = reliefOf(battle).high, style = lookOf(battle.biome).rock;
+  const image = reliefOf(battle, ctx).high, style = lookOf(battle.biome).rock, sea = battle.biome === 'sea';
   ctx.save();
   ctx.beginPath();
   for (const [x, y] of cellsOf(battle, ['tunnel'])) ctx.rect(at(x) - 3, at(y) - 3, CELL + 6, CELL + 6);
   ctx.clip();
-  ctx.drawImage(image, EDGE, EDGE);
+  ctx.drawImage(image, EDGE, EDGE, SIDE, SIDE);
   ctx.restore();
   for (const mouth of mouthsOf(battle)) {
+    if (sea && mouth.spawn) continue;
     facing(ctx, mouth, () => {
       ctx.globalCompositeOperation = 'destination-out';
       mouthPath(ctx);
@@ -1570,4 +1577,5 @@ export function paintRoof(ctx, battle) {
       arch(ctx, mouth, style);
     });
   }
+  if (sea) paintSeaRoof(ctx, battle);
 }

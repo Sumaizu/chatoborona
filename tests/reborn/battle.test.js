@@ -1,7 +1,7 @@
 import { test, eq, ok, no } from './harness.js';
 import { STRAIGHT, makeBattle, player, runFor, seeded } from './fixtures.js';
 import { AIM, ARCANE, ARM_REACH, BITE_TIME, Battle, EARN, EARTH, RAGE, WOLF, flier, godStage, hammerAt, HELP, HOLY, SONG, SPELL, STORM, WATER, WOOD, GRENADE, MECH, MOVE_PAUSE, OVERTIME, FIRE,
-  PULSE, REACTIONS, ROT, SHOT, SPLIT_TIME }
+  PULSE, REACTIONS, REACT_GAP, ROT, SHOT, SPLIT_TIME }
   from '../../site/reborn/js/battle.js';
 import { SIZE } from '../../site/reborn/js/field.js';
 import { AFFIXES, BOSSES, DIABLO, ELITES, FAMILIES, FAMILY_BY_ID, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
@@ -51,22 +51,68 @@ test('бой: защитник у дороги убивает, получает 
   eq(hero.kills, count);
   const solo = FARM.part + FARM.damage + FARM.killer;
   ok(hero.xp >= xpForLevel(40) + count * solo * 0.99);
-  near(hero.coins, FARM.coins * solo * MOBS.normal.coins * earn.coins * count);
+  near(hero.coins, FARM.coins * (FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * earn.coins * count);
 });
 
-test('бой: награда за моба — каждому, кто бил, поровну за участие, остальное — по доле урона и добившему', () => {
+test('бой: монеты за моба — всем как доля отряда, остальное — по доле урона и добившему; удар — не помощь', () => {
   const battle = makeBattle(), a = level(20), b = level(20), earn = CLASS_BY_ID.get('frost').earn;
   const ta = battle.place(a, 'frost', 2, 4), tb = battle.place(b, 'frost', 2, 6);
   battle.startWave(1, 2);
+  battle.earnedAll = 1e9;
   finish(battle);
   const count = waveSpawns(1).length;
   eq(a.kills + b.kills, count);
-  eq(a.kills + a.assists, count);
-  eq(b.kills + b.assists, count);
-  near(a.coins + b.coins, FARM.coins * (2 * FARM.part + FARM.damage + FARM.killer) * MOBS.normal.coins * earn.coins * count,
-    'на двоих — участие обоим, урон делится, добившему сверху');
+  eq(a.assists + b.assists, 0, 'просто задел врага — очков помощи нет');
+  near(a.coins + b.coins, FARM.coins * (2 * FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * earn.coins * count,
+    'на двоих — доля отряда обоим, урон делится, добившему сверху');
   eq(ta.run.kills, a.kills);
-  eq(tb.run.assists, b.assists);
+  eq(FARM.part > FARM.squad, true, 'опыт за участие по-прежнему выше');
+});
+
+test('помощь: очки — за оглушение, замедление, отбрасывание, стену и ауру, если врага добил другой', () => {
+  const battle = makeBattle(), killer = battle.place(player(), 'pyro', 2, 4);
+  const helper = battle.place(player(), 'frost', 2, 6), aura = battle.place(player(), 'priest', 8, 2);
+  const kill = (prep) => {
+    const mob = battle._spawn({ type: 'normal', hp: 100 }, 3);
+    prep(mob);
+    battle._hurt(mob, 1e6, killer, null);
+    ok(mob.dead);
+  };
+  const before = () => helper.run.assists;
+  let was = before();
+  kill((mob) => battle._hold(mob, 1, helper));
+  ok(before() > was + HELP.control, 'оглушил — очко за убийство сверх контроля');
+  was = before();
+  kill((mob) => battle._slow(mob, 0.3, 1, null, helper));
+  eq(before(), was + HELP.assist, 'замедлил');
+  was = before();
+  kill((mob) => battle._push(mob, 0.5, helper));
+  eq(before(), was + HELP.assist, 'отбросил');
+  was = before();
+  kill((mob) => battle._hurt(mob, 1, helper, null));
+  eq(before(), was, 'просто ударил — ничего');
+  killer.boostBy = new Set([aura]);
+  const auraWas = aura.run.assists;
+  kill(() => {});
+  eq(aura.run.assists, auraWas + HELP.assist, 'аура усилила добившего');
+  eq(killer.run.assists, 0, 'добившему — убийство, не помощь');
+});
+
+test('монеты: сверх двойного среднего за прошлую волну — вполовину', () => {
+  const battle = makeBattle(), rich = battle.place(player(), 'pyro', 2, 4);
+  const poor = [16, 17, 18].map((x) => battle.place(player(), 'pyro', x, 2));
+  battle.startWave(1, 4);
+  for (const t of poor.concat([rich])) battle._earn(t, 10);
+  battle._earn(rich, 60);
+  near(rich.player.coins, 70, 'в первой волне потолка нет');
+  battle.startWave(2, 4);
+  const limit = FARM.cap * FARM.grow * 100 / 4;
+  near(battle.coinLimit, limit, 'потолок — двойное среднее прошлой волны с запасом');
+  const before = rich.player.coins;
+  battle._earn(poor[0], 10);
+  near(poor[0].player.coins, 20, 'ниже потолка — полностью');
+  battle._earn(rich, limit + 20);
+  near(rich.player.coins - before, limit + 20 * FARM.over, 'сверх потолка — вполовину');
 });
 
 test('бой: у каждого класса свой множитель опыта и монет за моба — так классы получают поровну', () => {
@@ -77,7 +123,8 @@ test('бой: у каждого класса свой множитель опы�
     ok(mob.dead, cls.id);
     const solo = FARM.part + FARM.damage + FARM.killer;
     near(hero.xp, MOBS.normal.xp * cls.earn.xp * solo, cls.id + ' опыт');
-    near(hero.coins, FARM.coins * solo * MOBS.normal.coins * cls.earn.coins, cls.id + ' монеты');
+    near(hero.coins, FARM.coins * (FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * cls.earn.coins,
+      cls.id + ' монеты');
   }
 });
 
@@ -85,19 +132,21 @@ test('награда: кто нанёс больше урона, тому бол
   const battle = makeBattle(), big = player(), small = player();
   const a = battle.place(big, 'pyro', 2, 4), b = battle.place(small, 'pyro', 2, 6);
   const mob = battle._spawn({ type: 'normal', hp: 100 }, 3);
+  battle.earnedAll = 1e9;
   battle._hurt(mob, 10, b, null);
   battle._hurt(mob, 1e6, a, null);
   ok(mob.dead);
   ok(big.coins > small.coins * 1.5, 'больше урона — больше монет: ' + big.coins + ' / ' + small.coins);
-  ok(small.coins >= FARM.coins * FARM.part * CLASS_BY_ID.get('pyro').earn.coins - 1e-9, 'за участие — всегда');
+  ok(small.coins >= FARM.coins * FARM.squad * CLASS_BY_ID.get('pyro').earn.coins - 1e-9, 'доля отряда — всегда');
   const field = makeBattle(), sniper = player(), gunner = player();
+  field.earnedAll = 1e9;
   const s = field.place(sniper, 'sniper', 2, 4, { runes: ['scope'] }), g = field.place(gunner, 'sniper', 2, 6, { runes: ['assault'] });
   const boss = put(field, special(field, 'boss', BOSSES[0].id, 1e6), 3);
   field._hurt(boss, 5e5, s, null);
   field._hurt(boss, 1e9, g, null);
   ok(boss.dead);
   ok(sniper.coins > gunner.coins * 1.5, 'снайпер за босса получает больше: ' + sniper.coins + ' / ' + gunner.coins);
-  eq(EARN.scope.big, 3);
+  eq(EARN.scope.big, 5);
 });
 
 test('награда: реакция не даёт ни монет, ни опыта сверх удара', () => {
@@ -144,7 +193,7 @@ test('награда: поддержка получает долю урона т
   const mob = battle._spawn({ type: 'normal', hp: 100 }, 3);
   battle._hurt(mob, 1e6, gun, null);
   ok(mob.dead);
-  ok(monkPlayer.coins > FARM.coins * FARM.part * CLASS_BY_ID.get('priest').earn.coins, 'монах получил больше, чем за участие');
+  ok(monkPlayer.coins > FARM.coins * FARM.squad * CLASS_BY_ID.get('priest').earn.coins, 'монах получил больше доли отряда');
 });
 
 test('мощь: от уровня не растёт; урон и способности — в мощь раз, скорость, крит и дальность — свои у класса', () => {
@@ -1090,6 +1139,7 @@ test('охотник, ловчий: сеть держит моба на мест
 test('охотник, трофей: за мобов, погибших в ауре, монет на 25% больше; две ауры — ещё вполовину', () => {
   const coins = (count, far) => {
     const battle = makeBattle(), gun = mechanic(battle, 3, 4, []);
+    battle.earnedAll = 1e9;
     for (let i = 0; i < count; i++) forester(battle, 10 + i, 3, ['hunter', 'trophy']);
     const mob = walker(battle, far ? 1 : 11, 10);
     still(mob);
@@ -1328,7 +1378,7 @@ test('баланс: урон снайперов, штурмовиков, мар�
     return t.damage / baseOf(t.cls).damage;
   };
   eq([SHOT.scope.mul, SHOT.assault.mul, SHOT.marksman.mul, HOLY.inquisitor.mul, MECH.turret.mul, WOOD.witch.mul],
-    [11.7, 0.61, 2.8, 3, 0.39, 1.75]);
+    [11.7, 0.61, 2.8, 3, 0.39, 1.5]);
   eq([MECH.droneAttack.mul, MECH.droneLaser.mul, MECH.droneAir.mul], [0.6, 1.7, 0.35]);
   near(damage('pyro', []), 1.25);
   near(damage('thunder', []), 1.25);
@@ -2211,6 +2261,23 @@ test('менестрель, песнь сирен: 3 секунды все вр�
   ok(mob.d > back, 'песня кончилась — снова вперёд');
 });
 
+test('менестрель, песнь сирен: все менестрели поют её разом, каждый следующий +1 с, не больше +2 с', () => {
+  const battle = makeBattle(), choir = [2, 4, 6, 8].map((x) => sorc(battle, x, 2, ['minstrel', 'siren']));
+  walker(battle, 10, 1e9);
+  choir[2].nextSiren = 1e9;
+  choir[3].nextSiren = 1e9;
+  battle.step(TICK);
+  const now = battle.time;
+  for (const t of choir) eq(t.song, 'siren', 'поют все, даже у кого песнь не готова');
+  near(battle.sirenUntil - now, SONG.time + SONG.choir, 'четверо — всё равно +2 с');
+  ok(choir.every((t) => Math.abs(t.nextSiren - choir[0].nextSiren) < 1e-9), 'перезарядка общая');
+  const pair = makeBattle(), two = [2, 4].map((x) => sorc(pair, x, 2, ['minstrel', 'siren']));
+  walker(pair, 10, 1e9);
+  pair.step(TICK);
+  near(pair.sirenUntil - pair.time, SONG.time + 1, 'двое — +1 с');
+  eq(two.map((t) => t.song), ['siren', 'siren']);
+});
+
 test('менестрель, песнь сирен: только что вышедшие не уходят назад в пещеру и за карту', () => {
   const battle = makeBattle();
   sorc(battle, 2, 2, ['minstrel', 'siren']);
@@ -2265,7 +2332,7 @@ test('шаманка, знамёна: на ближайшую клетку до�
   battle.step(TICK);
   near(ally.boost.damage, SPELL.totem.power, 'знамя силы');
   ok(battle.move(t, 14, 3));
-  eq(battle.banners.filter((b) => b.kind === 'power').map((b) => [b.x, b.y]), [[14, 3]], 'знамя силы переходит с ней');
+  eq(battle.banners.filter((b) => b.kind === 'power').map((b) => [b.x, b.y]), [[10, 4]], 'знамя силы остаётся, где поставлено');
   eq(battle.banners.filter((b) => b.kind !== 'power').length, 4, 'знамёна на дороге остаются');
 });
 
@@ -2656,7 +2723,7 @@ test('жрец, общие: благодать, божественная защ�
   ok(holy.runes.has('sanctity'));
 });
 
-test('Диабло: на 100-й волне выходит один, без мобов, крепче обычного босса вчетверо, в полтора раза медленнее, огонь и сети его берут', () => {
+test('Диабло: на 100-й волне выходит один, без мобов, крепче обычного босса впятеро, в полтора раза медленнее, огонь и сети его берут', () => {
   const battle = makeBattle();
   eq(battle.planFamily(99) === FINALE, false);
   eq(battle.planFamily(100), FINALE);
@@ -2665,7 +2732,7 @@ test('Диабло: на 100-й волне выходит один, без мо�
   const spawn = battle.spawns[0];
   eq([spawn.type, spawn.kind], ['boss', DIABLO]);
   near(spawn.hp, waveHp(100, 'boss', 10) * DIABLO.hp);
-  eq(DIABLO.hp, 4);
+  eq(DIABLO.hp, 5);
   const before = makeBattle();
   before.startWave(99, 10);
   const wave99 = before.spawns.reduce((sum, s) => sum + s.hp, 0);
@@ -3514,7 +3581,7 @@ test('реакции: стихию накладывают только «… р�
   ok(towers.fire2.run.assists >= HELP.react && towers.water.run.assists >= HELP.react, 'остальным — очки помощи');
 });
 
-test('реакции: шанс выше у стихии, наложенной чаще; несколько реакций сразу, если не мешают', () => {
+test('реакции: шанс выше у стихии, наложенной чаще; на одном враге — не чаще раза в секунду', () => {
   const { battle, towers } = lab();
   battle.random = seeded(5);
   let steam = 0, mud = 0;
@@ -3532,7 +3599,11 @@ test('реакции: шанс выше у стихии, наложенной ч
   still(both);
   for (const key of ['fire', 'water', 'earth', 'poison']) battle._mark(both, key, towers[key]);
   battle._pulse(battle.time);
-  ok(!both.marks, 'две реакции сразу');
+  ok(both.marks && both.marks.size === 2, 'сразу — одна реакция');
+  battle._pulse(battle.time + REACT_GAP / 2);
+  eq(both.marks.size, 2, 'через полсекунды — ещё нет');
+  battle._pulse(battle.time + REACT_GAP);
+  ok(!both.marks, 'через секунду — вторая');
 });
 
 test('реакции: гарантированные — лава, эпидемия, ядерный взрыв; газ из пара и яда', () => {
@@ -3544,7 +3615,7 @@ test('реакции: гарантированные — лава, эпидем�
   battle._pulse(battle.time);
   ok(battle.state(mud, 'mud'), 'грязь');
   battle._mark(mud, 'fire', towers.fire);
-  battle._pulse(battle.time);
+  battle._pulse(battle.time + REACT_GAP);
   ok(battle.zones.some((zone) => zone.kind === 'lava') && !battle.state(mud, 'mud'), 'лава');
 
   const sick = walker(battle, 8, 1e9);
@@ -3563,7 +3634,7 @@ test('реакции: гарантированные — лава, эпидем�
   ok(cloud, 'облако газа');
   battle._mark(gas, 'fire', towers.fire);
   battle._mark(gas, 'lightning', towers.lightning);
-  battle._pulse(battle.time);
+  battle._pulse(battle.time + REACT_GAP);
   ok(battle.events.some((e) => e.kind === 'react' && e.name === 'Ядерный взрыв'), 'взрыв в газе — ядерный');
   ok(!battle.zones.includes(cloud), 'облако сгорело');
 });
@@ -3759,7 +3830,7 @@ test('геомант: обломки ранят ещё двоих рядом т�
   ok(Math.abs(g.nextStones - EARTH.stones.every) < 0.2, 'раз в 10 с');
 });
 
-test('хранитель: прочность стены растёт с мощью; 10 секунд без атак — чинится целиком; сломанная встаёт через 9 секунд', () => {
+test('хранитель: прочность стены растёт с мощью; 10 секунд без атак — чинится целиком; сломанная встаёт после волны', () => {
   const battle = makeBattle(), weak = earth(battle, 10, 4, ['keeper']), strong = earth(battle, 4, 4, ['keeper']);
   battle.setMods(strong, { runes: ['keeper'], power: 100 });
   runFor(battle, 0.2);
@@ -3777,10 +3848,10 @@ test('хранитель: прочность стены растёт с мощь
   battle._batter(wall, walker(battle, 2, 100), 1e9, battle.time);
   no(own(weak), 'сломали');
   weak.busy = 0;
-  runFor(battle, EARTH.wall.rebuild - 0.5);
-  no(own(weak));
-  runFor(battle, 1);
-  ok(own(weak), 'встала снова');
+  runFor(battle, 30);
+  no(own(weak), 'в этой волне — больше нет');
+  battle.endWave();
+  ok(own(weak), 'после волны — встала снова');
 });
 
 test('хранитель: стальная стена вдвое прочнее; острый камень ранит грызущих; обвал оглушает всех вокруг, даже боссов', () => {
@@ -4728,17 +4799,23 @@ test('пещера: бить можно только тех, кто на све�
   ok(grass.lit(mob.x, mob.y), 'на других картах светло везде');
 });
 
-test('хранитель после перемещения 10 секунд не ставит стену', () => {
+test('хранитель: перешёл в волну — стена стоит до конца волны; после волны — заново у него; между волнами — сразу', () => {
   const battle = makeBattle(), t = battle.place(player(), 'earth', 10, 4, { runes: ['keeper'] });
+  const own = () => battle.walls.find((wall) => wall.tower === t);
   battle.startWave(5, 1);
   battle.step(TICK);
-  ok(battle.walls.some((wall) => wall.tower === t), 'стена стоит');
-  ok(battle.move(t, 14, 4));
-  no(battle.walls.some((wall) => wall.tower === t), 'старая стена ушла');
-  runFor(battle, EARTH.wall.moved - 0.5);
-  no(battle.walls.some((wall) => wall.tower === t), '10 секунд без стены');
-  runFor(battle, 1);
-  ok(battle.walls.some((wall) => wall.tower === t), 'потом ставит у новой клетки');
+  const first = own();
+  ok(first, 'стена стоит');
+  ok(battle.move(t, 16, 4));
+  runFor(battle, 2);
+  eq(own(), first, 'во время волны стена на прежнем месте');
+  battle.walls = battle.walls.filter((wall) => wall !== first);
+  runFor(battle, 15);
+  no(own(), 'до конца волны новой нет');
+  battle.endWave();
+  ok(own() && Math.abs(own().x - 16.5) <= 1, 'после волны — рядом с хранителем');
+  ok(battle.move(t, 4, 4));
+  ok(own() && Math.abs(own().x - 4.5) <= 1, 'между волнами — сразу к нему');
 });
 
 test('карта: мобы появляются у выхода из пещеры', () => {
