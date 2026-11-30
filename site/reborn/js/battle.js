@@ -2071,14 +2071,15 @@ export class Battle {
     if (wall.ice) {
       if (now < (mob.iceBite || 0)) return;
       mob.iceBite = now + WATER.iceWall.bite;
-      wall.hp -= 1 + (mob.rage || 0);
+      wall.hp -= mob.kind && mob.kind.smash ? wall.hp : 1 + (mob.rage || 0);
       wall.hitAt = now;
       mob.support.add(wall.tower);
       if (wall.hp <= 0) this._melt(wall, now);
       return;
     }
-    const bite = this._wallUnit() * mob.info.leak * WALL_BITE * dt * (1 + (mob.rage || 0));
     const t = wall.tower, group = this._barricade(wall), total = group.reduce((sum, w) => sum + Math.max(0, w.hp), 0);
+    let bite = this._wallUnit() * mob.info.leak * WALL_BITE * dt * (1 + (mob.rage || 0));
+    if (mob.kind && mob.kind.smash) bite = Math.max(bite, group.reduce((sum, w) => sum + w.max, 0) * dt / mob.kind.smash);
     for (const w of group) {
       w.hp -= total > 0 ? bite * Math.max(0, w.hp) / total : bite;
       w.hitAt = now;

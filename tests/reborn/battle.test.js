@@ -3854,6 +3854,26 @@ test('хранитель: прочность стены растёт с мощь
   ok(own(weak), 'после волны — встала снова');
 });
 
+test('Диабло: каменную стену любой прочности ломает за 2 секунды, ледяную — с одного удара', () => {
+  const battle = makeBattle(), keeper = earth(battle, 10, 4, ['keeper', 'steelWall']);
+  battle.setMods(keeper, { runes: ['keeper', 'steelWall'], power: 1000 });
+  runFor(battle, 0.2);
+  const wall = battle.walls.find((w) => w.tower === keeper);
+  ok(wall);
+  const devil = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 1);
+  keeper.busy = 1e9;
+  battle._batter(wall, devil, 1, battle.time);
+  near(wall.hp, wall.max / 2, 'за секунду — половина');
+  ok(battle.walls.includes(wall));
+  battle._batter(wall, devil, 1, battle.time);
+  no(battle.walls.includes(wall), 'за 2 секунды — сломал');
+  const cold = makeBattle(), cryo = water(cold, 10, 4, ['cryo', 'iceWall']);
+  const ice = { tower: cryo, i: 0, r: 0, d: 0.5, x: 1, y: 1, hp: 10, max: 10, hitAt: -1e9, ice: true, until: 1e9 };
+  cold.walls.push(ice);
+  cold._batter(ice, cold._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 1), TICK, cold.time);
+  no(cold.walls.includes(ice), 'ледяная — с одного удара');
+});
+
 test('хранитель: стальная стена вдвое прочнее; острый камень ранит грызущих; обвал оглушает всех вокруг, даже боссов', () => {
   const battle = makeBattle(), plain = earth(battle, 10, 4, ['keeper']), steel = earth(battle, 4, 4, ['keeper', 'steelWall']);
   runFor(battle, 0.2);

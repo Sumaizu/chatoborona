@@ -232,6 +232,65 @@ test('поле: стрелок заранее поворачивается к ц
   ok(aimed(pose, Math.atan2(mob.x - t.cx, -(mob.y - t.cy)), 0.05), 'смотрит на моба до выстрела: ' + pose.angle);
 });
 
+test('страницы: стиль выбирают двое в одной панели — обе плашки помещаются', async () => {
+  fresh();
+  const frame = await overlay('lobby=10&first_wave=5');
+  const w = frame.contentWindow, game = w.chatoborona.game;
+  await until(() => game.state === 'lobby', 'набор');
+  for (const name of ['Аня', 'Боря']) join(game, name);
+  game.next();
+  await until(() => game.state === 'placing', 'расстановка');
+  for (const login of ['аня', 'боря']) {
+    game.members.get(login).cls = 'forester';
+    game.choices.push({ id: 800 + game.choices.length, login, cls: 'forester', left: 30, span: 30 });
+  }
+  const mate = w.document.querySelector('#pick .mate');
+  await until(() => !element(w, 'pick').hidden && !mate.hidden, 'вторая плашка');
+  ok(text(w, 'pick-who').includes('Аня') && mate.querySelector('.who').textContent.includes('Боря'), 'оба ника');
+  eq(mate.querySelectorAll('.options li').length, 3, 'три стиля');
+  ok(/^\d+ с$/.test(mate.querySelector('.clock').textContent), 'свой отсчёт');
+  const box = element(w, 'pick').getBoundingClientRect(), last = mate.querySelector('.options li:last-child').getBoundingClientRect();
+  ok(last.bottom <= box.bottom, 'вторая плашка помещается целиком');
+  eq(game.feed('Боря', '2', { login: 'боря' }), 'skill');
+  await until(() => mate.hidden, 'выбрал — плашка ушла');
+  ok(!element(w, 'pick').hidden, 'первая осталась');
+  frame.remove();
+});
+
+test('страницы: без вебки и при очереди больше 3 человек — вторая панель выбора, события ниже и короче', async () => {
+  fresh();
+  const frame = await overlay('lobby=10&first_wave=5&webcam=none');
+  const w = frame.contentWindow, game = w.chatoborona.game;
+  await until(() => game.state === 'lobby', 'набор');
+  const names = ['Аня', 'Боря', 'Вика', 'Гоша', 'Даша'];
+  for (const name of names) join(game, name);
+  game.next();
+  await until(() => game.state === 'placing', 'расстановка');
+  for (const name of names) {
+    const member = game.members.get(name.toLowerCase());
+    member.skills = [CLASSES.find((cls) => cls.id === member.cls).styles[0].id];
+  }
+  const notes = () => element(w, 'notes').parentNode.getBoundingClientRect();
+  const before = notes();
+  names.slice(0, 4).forEach((name, i) => game.choices.push({ id: 700 + i, login: name.toLowerCase(),
+    cls: game.members.get(name.toLowerCase()).cls, left: 30, span: 30 }));
+  await until(() => !element(w, 'pick').hidden, 'первая панель');
+  ok(element(w, 'twin').hidden, 'в очереди трое — одна панель');
+  game.choices.push({ id: 704, login: 'даша', cls: game.members.get('даша').cls, left: 30, span: 30 });
+  await until(() => !element(w, 'twin').hidden, 'вторая панель');
+  const one = element(w, 'pick').getBoundingClientRect(), two = w.document.querySelector('#twin .pick').getBoundingClientRect();
+  eq([Math.round(two.width), Math.round(two.height)], [Math.round(one.width), Math.round(one.height)], 'того же размера');
+  ok(two.top >= one.bottom && two.left === one.left, 'под первой');
+  const after = notes();
+  ok(after.top >= two.bottom && after.height < before.height && Math.abs(after.bottom - before.bottom) < 1,
+    'события — ниже и короче, низ на месте');
+  ok(w.document.querySelector('#twin .who').textContent.includes('Боря'), 'во второй — следующий');
+  ok(text(w, 'pick-next').includes('Вика') && !w.document.querySelector('#twin .next').textContent, 'очередь — в первой');
+  eq(game.feed('Боря', '1', { login: 'боря' }), 'skill');
+  await until(() => element(w, 'twin').hidden, 'очередь меньше — вторая панель ушла');
+  frame.remove();
+});
+
 test('страницы: камень навыка — окно выбора по центру, игрок пишет цифру, навык в профиле', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
@@ -251,13 +310,36 @@ test('страницы: камень навыка — окно выбора по
   ok(element(w, 'side').contains(element(w, 'pick')), 'выбор — справа, а не поверх карты');
   const top = w.document.querySelector('.side .upper').getBoundingClientRect(), pick = element(w, 'pick').getBoundingClientRect();
   ok(pick.top >= top.top - 1 && pick.bottom <= element(w, 'notes').getBoundingClientRect().top, 'поверх эффектов, события открыты');
-  const desc = w.document.querySelector('#pick-options .desc');
-  ok(desc.scrollWidth <= desc.clientWidth + 1, 'описание навыка влезает целиком');
+  const desc = w.document.querySelector('#pick-options .desc'), shown = desc.textContent, long = [];
+  for (const cls of CLASSES) {
+    for (const skill of cls.styles.concat(cls.upgrades, cls.abilities)) {
+      desc.textContent = skill.brief[0].toUpperCase() + skill.brief.slice(1);
+      if (desc.scrollWidth > desc.clientWidth + 1) long.push(cls.name + ': ' + skill.name);
+    }
+  }
+  desc.textContent = shown;
+  eq(long, [], 'описание каждого навыка влезает целиком');
   ok(w.document.querySelector('#pick-options li').scrollWidth <= w.document.querySelector('#pick-options li').clientWidth + 1,
     'строка навыка влезает');
   const options = w.document.querySelectorAll('#pick-options li');
   eq(options.length, game.optionsOf(game.choice).length, 'все навыки набора, взятые — на своих местах');
   ok(text(w, 'pick-who').includes('Аня'));
+  eq(text(w, 'pick-title'), '', 'без надписи «Камень навыка»');
+  for (const name of ['Боря', 'Вика', 'Гоша', 'Даша']) {
+    join(game, name);
+    const login = name.toLowerCase();
+    game.members.get(login).cls = 'earth';
+    game.choices.push({ id: 900 + game.choices.length, kind: 'stone', login, cls: 'earth', left: 30, span: 30 });
+  }
+  await until(() => w.document.querySelector('#pick-next .names'), 'очередь');
+  eq([w.document.querySelector('#pick-next .names').textContent, w.document.querySelector('#pick-next .more').textContent],
+    ['Боря, Вика', 'и ещё 2'], 'двое по нику, остальные числом');
+  const head = w.document.querySelector('#pick h3').getBoundingClientRect();
+  ok(element(w, 'pick-next').getBoundingClientRect().left - head.left < 2, '«Дальше» — с начала строки');
+  const more = w.document.querySelector('#pick-next .more').getBoundingClientRect();
+  ok(more.width > 0 && more.right <= element(w, 'pick-clock').getBoundingClientRect().left, '«и ещё» видно целиком');
+  game.choices.splice(1);
+  await until(() => text(w, 'pick-next') === '', 'очередь пуста');
   ok(/^\d+ с$/.test(text(w, 'pick-clock')), 'секунды до конца выбора: ' + text(w, 'pick-clock'));
   no(text(w, 'status') === 'Выбор навыка', 'игра идёт — в строке состояния волна');
   const skill = game.optionsOf(game.choice)[1].skill, name = skill.name;
@@ -649,8 +731,8 @@ test('страницы: !чатоборона в оверлее — правил
   frame.remove();
 });
 
-test('страницы: в наборе две страницы — как играть и классы; правила и классы проходят ровно за набор', async () => {
-  eq(PAGES.map((page) => page.id), ['how', 'classes']);
+test('страницы: в наборе две страницы — карты и классы; проходят ровно за набор', async () => {
+  eq(PAGES.map((page) => page.id), ['maps', 'classes']);
   const cycle = PAGES.reduce((sum, page) => sum + page.time, 0);
   eq(DEFAULTS.lobby % cycle, 0, 'страницы кончаются вместе с набором');
   fresh();
@@ -658,12 +740,12 @@ test('страницы: в наборе две страницы — как иг�
   const w = frame.contentWindow, game = w.chatoborona.game;
   await until(() => game.state === 'lobby', 'набор');
   await until(() => w.document.querySelectorAll('#lobby-tabs span').length === 2, 'две вкладки');
-  ok(!element(w, 'lobby-guide').hidden && text(w, 'lobby-guide').includes('что угодно')
-    && text(w, 'lobby-guide').includes('гача'), 'сначала — как играть');
-  no(/%|сундук|руна/.test(text(w, 'lobby-guide')), 'без процентов и подробностей гачи');
+  await until(() => w.document.querySelectorAll('#map-list li').length === 12, 'двенадцать карт');
+  ok(!element(w, 'lobby-maps').hidden && text(w, 'lobby-maps').includes('номер карты'), 'сначала — карты');
+  ok(text(w, 'map-list').includes('11') && text(w, 'map-list').includes('Море'), 'под номерами');
   join(game, 'Аня');
   game.left = game.s.lobby - PAGES[0].time - 1;
-  await until(() => !element(w, 'lobby-classes').hidden && element(w, 'lobby-guide').hidden, 'классы');
+  await until(() => !element(w, 'lobby-classes').hidden && element(w, 'lobby-maps').hidden, 'классы');
   ok(text(w, 'legend').includes(CLASSES.find((cls) => cls.id === game.members.get('аня').cls).name), 'класс Ани');
   frame.remove();
 });
@@ -704,6 +786,30 @@ test('страницы: источник скрыли — пауза, показ
   frame.remove();
 });
 
+test('страницы: гайд — коротко, механики и каждый класс со всеми стилями и навыками', async () => {
+  const frame = await open('guide/', (w) => w.document.querySelectorAll('.class').length);
+  const w = frame.contentWindow, page = w.document.body.textContent;
+  no(page.includes('[object'), 'в тексте нет «[object …]»');
+  for (const id of ['start', 'commands', 'coins', 'stones', 'elements', 'mobs', 'maps', 'classes']) {
+    ok(element(w, id), 'раздел ' + id);
+    ok(w.document.querySelector('#toc a[href="#' + id + '"]'), 'в оглавлении ' + id);
+  }
+  eq(w.document.querySelectorAll('.class').length, CLASSES.length);
+  for (const cls of CLASSES) {
+    const box = element(w, 'class-' + cls.id);
+    ok(box && box.textContent.includes(cls.name), cls.name);
+    for (const skill of cls.styles.concat(cls.upgrades, cls.abilities)) {
+      ok(box.textContent.includes(skill.name), cls.name + ': ' + skill.name);
+    }
+  }
+  eq(w.document.querySelectorAll('#maps .map').length, 12);
+  ok(text(w, 'commands').includes('1 … ') && !text(w, 'commands').includes('1 … 0'), 'число навыков на выбор');
+  ok(Array.from(w.document.querySelectorAll('.guide img')).every((img) => img.src.startsWith('data:image/png')
+    && img.src.length > 200), 'у каждого героя и моба есть картинка');
+  eq(w.document.documentElement.scrollWidth, w.innerWidth, 'без прокрутки вбок');
+  frame.remove();
+});
+
 test('страницы: главная — без канала просит канал, с каналом играет, сброс в два нажатия', async () => {
   fresh();
   const frame = await open('index.html', (w) => w.document.getElementById('game')
@@ -718,6 +824,7 @@ test('страницы: главная — без канала просит ка
   ok(text(w, 'rules').includes('Ссылка для OBS') && text(w, 'rules').includes('!чатоборона-пауза'));
   no(text(w, 'rules').includes('[object'), 'в тексте нет «[object Object]»');
   ok(text(w, 'rules').includes('написать !чатоборона-дальше — ещё сто волн'));
+  eq(element(w, 'open-guide').getAttribute('href'), 'guide/', 'кнопка «Гайд»');
   element(w, 'rules-close').click();
   no(element(w, 'rules').open, 'кнопка «Закрыть» закрывает');
   w.document.getElementById('rules').showModal();

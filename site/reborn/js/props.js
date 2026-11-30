@@ -976,16 +976,6 @@ export function drawEmblem() {
   return m.paint();
 }
 
-export function drawCoinIcon() {
-  const m = new Model(32, 1);
-  m.egg(16, 16, 0, 14, 14, 3.5, '#b7791f', 0.3);
-  m.egg(16, 16, 2.5, 12, 12, 2.5, '#f2b632', 0.5);
-  m.egg(16, 16, 4.5, 7.5, 7.5, 1.5, '#fbd25a', 0.6);
-  around(14, 0, 16, 16, 12.6, 12.6, (x, y) => m.ball(x, y, 3.6, 0.9, '#d69e2e', 0.4));
-  m.ball(12.5, 12, 6.5, 1.7, '#fff4c2', 1);
-  return m.paint();
-}
-
 const HEART_GLINTS = new Set(['14,14', '13,14', '15,14', '14,13', '14,15', '14,12', '14,16', '12,14', '16,14',
   '31,12']);
 

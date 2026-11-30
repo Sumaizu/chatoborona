@@ -1,6 +1,6 @@
 import { test, eq, ok, no } from './harness.js';
 import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixtures.js';
-import { ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
+import { TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
   QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
 import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, TEMPO, TICK, waveReward, xpForLevel }
@@ -9,7 +9,7 @@ import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOT
   makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
 import { CLASSES, CLASS_BY_ID, STONE_CHANCE, poolOf } from '../../site/reborn/js/classes.js';
 import { ODDS, effectOf, rollEvent } from '../../site/reborn/js/events.js';
-import { SIZE, cellName } from '../../site/reborn/js/field.js';
+import { BIOMES, SIZE, cellName } from '../../site/reborn/js/field.js';
 
 const MOD = { mod: true };
 const say = (game, user, text, details = {}) => game.feed(user, text, Object.assign({ login: user.toLowerCase() },
@@ -185,6 +185,92 @@ test('игра: механик с гигантской турелью на др�
   game._refresh(member);
   eq(say(game, 'Гена', cellName(spot.x, spot.y)), 'move', 'маг огня с «Гигантским шаром» ходит как обычно');
   eq([member.tower.x, member.tower.y], [spot.x, spot.y]);
+});
+
+test('игра: в наборе стример пишет номер карты — она сразу начинается; другие номера ничего не выбирают', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  say(game, 'Анна', '11');
+  eq(game.state, 'lobby', 'не стример — не выбирает');
+  say(game, 'streamer', '13');
+  say(game, 'streamer', '0');
+  eq(game.state, 'lobby', 'нет такой карты');
+  say(game, 'streamer', '11');
+  eq(game.state, 'placing', 'сразу началась');
+  eq(game.battle.biome, BIOMES[10]);
+  ok(game.members.get('анна').tower && game.members.get('streamer').tower, 'все на поле');
+  say(game, 'streamer', '3');
+  eq(game.battle.biome, BIOMES[10], 'после набора номер карту не меняет');
+});
+
+test('камни навыков: без вебки и при очереди больше 3 человек выбирают сразу двое, у каждого свой отсчёт', () => {
+  const stones = (webcam, count) => {
+    const { game } = makeGame({ settings: { webcam, channel: 'streamer' } });
+    game.open();
+    const names = ['Аня', 'Боря', 'Вика', 'Гоша', 'Даша', 'Ева'].slice(0, count);
+    for (const name of names) say(game, name, 'привет');
+    runFor(game, PLAIN.lobby + 0.1);
+    for (const name of names) {
+      const login = name.toLowerCase(), member = game.members.get(login);
+      member.skills = [CLASS_BY_ID.get(member.cls).styles[0].id];
+      game.choices.push({ id: 500 + game.choices.length, login, cls: member.cls, left: PICK_TIME, span: PICK_TIME });
+    }
+    game.step(0.1);
+    return game;
+  };
+  eq(TWIN_QUEUE, 3);
+  eq(stones('none', TWIN_QUEUE + 1).picking.length, 1, 'в очереди трое — одна панель');
+  eq(stones('cam', TWIN_QUEUE + 2).picking.length, 1, 'с вебкой — одна панель');
+  const game = stones('none', TWIN_QUEUE + 2);
+  eq(game.picking.map((choice) => choice.login), ['аня', 'боря'], 'двое выбирают сразу');
+  runFor(game, 5);
+  ok(game.picking.every((choice) => Math.abs(choice.left - (PICK_TIME - 5.1)) < 0.06), 'у обоих идёт отсчёт');
+  eq(say(game, 'Вика', '1'), null, 'третий ещё ждёт');
+  eq(say(game, 'Боря', '1'), 'skill', 'второй выбирает, не дожидаясь первого');
+  eq(game.members.get('боря').skills.length, 2);
+  game.step(0.1);
+  eq(game.picking.map((choice) => choice.login), ['аня'], 'в очереди осталось трое — снова одна панель');
+  eq(say(game, 'streamer', '@вика 1'), null, 'за ждущего не выбрать');
+  eq(say(game, 'Аня', '1'), 'skill');
+  const late = stones('none', TWIN_QUEUE + 2);
+  runFor(late, PICK_TIME + 0.1);
+  eq(late.choices.slice(-2).map((choice) => choice.login), ['аня', 'боря'], 'не успели — оба в конец очереди');
+  eq(late.picking.map((choice) => choice.login), ['вика', 'гоша'], 'дальше — следующие двое');
+});
+
+test('камни навыков: стиль выбирают по двое в одной панели — с любым видом окна', () => {
+  const queue = (webcam, plan) => {
+    const { game } = makeGame({ settings: { webcam } });
+    game.open();
+    const names = ['Аня', 'Боря', 'Вика', 'Гоша', 'Даша', 'Ева'].slice(0, plan.length);
+    for (const name of names) say(game, name, 'привет');
+    runFor(game, PLAIN.lobby + 0.1);
+    names.forEach((name, i) => {
+      const login = name.toLowerCase(), member = game.members.get(login);
+      if (plan[i] === 'skill') member.skills = [CLASS_BY_ID.get(member.cls).styles[0].id];
+      game.choices.push({ id: 600 + i, login, cls: member.cls, left: PICK_TIME, span: PICK_TIME });
+    });
+    game.step(0.1);
+    return game;
+  };
+  const logins = (game) => game.panels.map((panel) => panel.map((choice) => choice.login));
+  for (const webcam of ['cam', 'vtuber', 'none']) {
+    eq(logins(queue(webcam, ['style', 'skill', 'style'])), [['аня', 'вика']], webcam + ': ждущий стиль — к первому');
+  }
+  eq(logins(queue('cam', ['skill', 'style', 'style'])), [['аня']], 'первый выбирает навык — один');
+  eq(logins(queue('cam', ['style', 'skill'])), [['аня']], 'больше никто стиль не ждёт — один');
+  const game = queue('cam', ['style', 'skill', 'style', 'style']);
+  eq(game.choices.map((choice) => choice.login), ['аня', 'вика', 'боря', 'гоша'], 'второй встал рядом с первым');
+  runFor(game, 5);
+  ok(game.picking.every((choice) => Math.abs(choice.left - (PICK_TIME - 5.1)) < 0.06), 'у обоих идёт отсчёт');
+  eq(say(game, 'Вика', '2'), 'skill', 'второй выбирает сам');
+  game.step(0.1);
+  eq(logins(game), [['аня', 'гоша']], 'на его место — следующий ждущий стиль');
+  eq(say(game, 'Аня', '1'), 'skill');
+  game.step(0.1);
+  eq(logins(game), [['гоша']], 'первый выбрал — ждущих стиль нет');
+  const twin = queue('none', ['style', 'skill', 'skill', 'skill', 'skill', 'style']);
+  eq(logins(twin), [['аня', 'ева'], ['боря']], 'без вебки — две панели, стиль парой');
 });
 
 test('игра: в лобби клетка ничего не двигает, но в отряд принимает', () => {
@@ -985,7 +1071,7 @@ test('камень навыка: опоздавший уходит в конец
   earth(game, 'Рина');
   earth(game, 'Лев');
   toWave(game);
-  for (const login of ['рина', 'лев']) game.members.get(login).xp = xpForLevel(50);
+  for (const login of ['рина', 'лев']) Object.assign(game.members.get(login), { xp: xpForLevel(50), skills: ['geo'] });
   stone(game, 'рина');
   stone(game, 'лев');
   eq(game.choices.map((c) => c.login), ['рина', 'лев']);

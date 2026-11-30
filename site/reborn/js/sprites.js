@@ -1,6 +1,6 @@
 import { HERO, HERO_IDS, drawHero, drawPhoenix, drawSeaArm } from './models.js';
 import { MOB_IDS, drawMelt, drawMob, drawSplit, gooColor } from './monsters.js';
-import { LAVA_POOL_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, drawIceWall, drawIcicle, drawLavaPool, drawPuddle, drawSpring, drawWaterOrb, drawCauldron, drawClod, drawBird, drawHawk, drawSnare, drawTrap, drawCoinIcon, drawDrone, drawEmblem, drawFireball, drawGrenade, drawHeart,
+import { LAVA_POOL_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, drawIceWall, drawIcicle, drawLavaPool, drawPuddle, drawSpring, drawWaterOrb, drawCauldron, drawClod, drawBird, drawHawk, drawSnare, drawTrap, drawDrone, drawEmblem, drawFireball, drawGrenade, drawHeart,
   drawBoulder, drawHillock, drawMound, drawNuke, drawVent, drawRocket, drawWall } from './props.js';
 
 const OUTLINE = '#15111d';
@@ -133,10 +133,6 @@ export const heroSprite = (id, reload = -1) => remember('hero:' + id + ':' + rel
 export const seaArmSprite = (look, stage) => remember('arm:' + look + ':' + stage, () => drawSeaArm(look, stage));
 
 export const emblemUrl = (size = 96) => remember('emblemUrl:' + size, () => fitted(drawEmblem(), size).toDataURL());
-export const coinIconUrl = (size = 80) => remember('coinIconUrl:' + size,
-  () => fitted(drawCoinIcon(), size).toDataURL());
-export const heartIconUrl = (size = 80) => remember('heartIconUrl:' + size,
-  () => fitted(heartSprite(), size).toDataURL());
 
 export const mobSprite = (id, frame = 0) => remember('mob:' + id + ':' + frame, () => drawMob(id, frame ? 1 : 0));
 

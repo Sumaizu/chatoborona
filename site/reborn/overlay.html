@@ -46,7 +46,11 @@
           <p class="call">Напиши что-нибудь в чат — получишь класс. Карта появится через <b id="lobby-clock"></b></p>
           <div class="tabs" id="lobby-tabs"></div>
           <div class="squad" id="lobby-classes" hidden><div class="legend" id="legend"></div></div>
-          <ul class="guide" id="lobby-guide" hidden></ul>
+          <div class="maps" id="lobby-maps" hidden>
+            <p class="maps-call">Стример пишет в чат номер карты — игра сразу начнётся на ней. Не выбрал — карта
+              случайная.</p>
+            <ol class="map-list" id="map-list"></ol>
+          </div>
           <ul class="commands" id="lobby-rules"></ul>
         </div>
         <div class="screen over" id="over" hidden>
@@ -74,13 +78,19 @@
       <div class="upper">
         <div class="list effects"><h3>Эффекты</h3><div id="effects"></div></div>
         <div class="list pick" id="pick" hidden>
-          <h3><span id="pick-title"></span><span class="next" id="pick-next"></span><span class="price"
-            id="pick-clock"></span></h3>
+          <h3><span class="title" id="pick-title"></span><span class="next" id="pick-next"></span><span
+            class="price clock" id="pick-clock"></span></h3>
           <p class="who" id="pick-who"></p>
-          <div class="pick-bar"><i id="pick-bar"></i></div>
+          <div class="pick-bar"><i class="bar" id="pick-bar"></i></div>
           <div class="window" id="pick-window"><ol class="options" id="pick-options"></ol></div>
+          <div class="mate" hidden>
+            <p class="who"><span class="whom"></span><span class="price clock"></span></p>
+            <div class="pick-bar"><i class="bar"></i></div>
+            <div class="window"><ol class="options"></ol></div>
+          </div>
         </div>
       </div>
+      <div class="upper twin" id="twin" hidden></div>
       <div class="list zone"><div class="notes" id="notes"></div></div>
       <div class="list zone"><div class="cards" id="cards"></div></div>
     </aside>

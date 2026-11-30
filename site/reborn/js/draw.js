@@ -1072,7 +1072,7 @@ export class Scene {
       image.height / this.k);
   }
 
-  draw(battle, dt, { names = null, highlight = null, still = false, ranges = null, pace = 1, choosing = null } = {}) {
+  draw(battle, dt, { names = null, highlight = null, still = false, ranges = null, pace = 1, choosing = [] } = {}) {
     const ctx = this.ctx;
     this.pace = pace;
     this.impacts = 0;
@@ -4537,11 +4537,11 @@ export class Scene {
 
   _names(ctx, battle, names, highlight, choosing) {
     const named = (t) => names !== true && names.has(t.player.login);
-    const lit = (t) => t.player.login === choosing || Boolean(highlight && highlight.has(t.player.login));
+    const lit = (t) => choosing.includes(t.player.login) || Boolean(highlight && highlight.has(t.player.login));
     const first = (t) => (lit(t) ? 0 : named(t) ? 1 : 2);
     const taken = [];
     for (const t of battle.towers.slice().sort((a, b) => first(a) - first(b))) {
-      const pose = this._pose(t), picking = t.player.login === choosing;
+      const pose = this._pose(t), picking = choosing.includes(t.player.login);
       const marked = picking || Boolean(highlight && highlight.has(t.player.login));
       const image = this._nameLabel(t, picking ? 'pick' : marked ? 'lit' : '');
       const w = image.width / this.k, h = image.height / this.k;

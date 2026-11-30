@@ -1,5 +1,5 @@
 import { Battle, flier } from './battle.js';
-import { makeMap, parseCell, parseMove } from './field.js';
+import { BIOMES, makeMap, parseCell, parseMove } from './field.js';
 import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, skillOf, skinOf, stonesAt } from './classes.js';
 import { FINALE, LEVEL_MAX, SLEEP_AFTER, TICK, levelOf, rollTempo, waveReward } from './balance.js';
 import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, UPGRADE_PRICE, boonMods,
@@ -54,6 +54,7 @@ export const QUICK_WAVE = 10;
 export const QUICK_PAUSE = 5;
 export const ASCEND_TIME = 16;
 export const PICK_TIME = 30;
+export const TWIN_QUEUE = 3;
 export const SKILL_TIME = 5;
 export const SKILLS_TIME = 10;
 export const HOLD_SHOW = 5;
@@ -335,15 +336,19 @@ export class Game {
     const asked = other ? ACTIONS.get((words[1] || '').replace(/^!/, '')) : null;
     const all = amount === 'все' || amount === 'всё', count = all ? Infinity : Math.max(1, Number(amount) || 1);
     const member = this.join(login, name, { color, cell: cell && this.movable ? cell : null });
-    const choice = this.choice && this.choice.kind !== 'skills' ? this.choice : null;
     const digit = words.length === 1 && /^\d{1,2}$/.test(word) ? Number(word) : 0;
-    const picked = !choice ? 0 : member && member.login === choice.login && digit ? digit
-      : other && other.login === choice.login && /^\d{1,2}$/.test(words[1] || '') ? Number(words[1]) : 0;
+    const stones = this.picking.filter((item) => item.kind !== 'skills');
+    const mine = member && digit ? stones.find((item) => item.login === member.login) : null;
+    const theirs = other && /^\d{1,2}$/.test(words[1] || '') ? stones.find((item) => item.login === other.login) : null;
+    const choice = mine || theirs || null, picked = mine ? digit : theirs ? Number(words[1]) : 0;
     if (member && (action || cell || control || asked || picked || move && owner)) {
       this._wake(member, cell && this.movable ? cell : null);
     }
     let done = null;
-    if (picked) {
+    if (this.state === 'lobby' && owner && digit >= 1 && digit <= BIOMES.length) {
+      this._placing(BIOMES[digit - 1]);
+      done = 'map';
+    } else if (picked) {
       done = this._choose(choice, picked - 1);
     } else if (control) {
       done = mod && this.s.chat_commands ? this._control(control) : null;
@@ -569,8 +574,8 @@ export class Game {
     this._emit('lobby');
   }
 
-  _placing() {
-    this.battle = new Battle(makeMap(this.random), { random: this.random, quiet: this.quiet,
+  _placing(biome = null) {
+    this.battle = new Battle(makeMap(this.random, biome), { random: this.random, quiet: this.quiet,
       tempo: rollTempo(this.random) });
     this.battle.foe = this.run.foe;
     this._shiftLives(this.run.lives);
@@ -805,6 +810,44 @@ export class Game {
     return this.choices[0] || null;
   }
 
+  get picking() {
+    return this.choices.filter((choice, i) => i === 0 || choice.shown);
+  }
+
+  get panels() {
+    const panels = [];
+    for (const choice of this.picking) {
+      const host = choice.mate ? panels.find((panel) => panel[0].id === choice.mate) : null;
+      if (host && host.length < 2) host.push(choice);
+      else panels.push([choice]);
+    }
+    return panels;
+  }
+
+  _styling(choice) {
+    return choice.kind !== 'skills' && this.optionsOf(choice).some((option) => option.skill.kind === 'style');
+  }
+
+  _showChoices() {
+    if (!this.choices.length) return;
+    const limit = this.s.webcam === 'none' ? 2 : 1;
+    this.choices[0].shown = true;
+    const hide = (choice) => Object.assign(choice, { shown: false, mate: null });
+    for (const panel of this.panels.slice(limit)) panel.forEach(hide);
+    for (const choice of this.picking) {
+      if (choice.mate && !this.panels.some((panel) => panel[0].id === choice.mate)) choice.mate = null;
+    }
+    const waiting = this.choices.length - this.picking.length;
+    if (this.panels.length < limit && waiting > TWIN_QUEUE) this.choices[this.picking.length].shown = true;
+    for (const panel of this.panels) {
+      if (panel.length > 1 || !this._styling(panel[0])) continue;
+      const mate = this.choices.find((choice) => !choice.shown && this._styling(choice));
+      if (!mate) continue;
+      this.choices.splice(this.choices.indexOf(mate), 1);
+      this.choices.splice(this.choices.indexOf(panel[0]) + 1, 0, Object.assign(mate, { shown: true, mate: panel[0].id }));
+    }
+  }
+
   _stoneDue(member) {
     const rolling = this.slots.filter((slot) => slot && slot.login === member.login && slot.phase === 'spin'
       && slot.outcome.kind === 'stone').length;
@@ -826,22 +869,26 @@ export class Game {
   }
 
   _waitChoice(dt) {
-    const choice = this.choices[0];
-    choice.left -= dt;
-    if (choice.left > 0) return;
-    if (choice.kind === 'skills') {
-      this.choices.shift();
-      return;
+    this._showChoices();
+    for (const choice of this.picking) {
+      choice.left -= dt;
+      if (choice.left > 0) continue;
+      const at = this.choices.indexOf(choice);
+      if (choice.kind === 'skills') {
+        this.choices.splice(at, 1);
+        continue;
+      }
+      if (!choice.late) {
+        Object.assign(choice, { late: true, left: PICK_TIME, shown: false, mate: null });
+        this.choices.push(this.choices.splice(at, 1)[0]);
+        this._emit('late', { login: choice.login });
+        continue;
+      }
+      const open = this.openOf(choice);
+      if (!open.length) this.choices.splice(at, 1);
+      else this._choose(choice, open[Math.floor(this.random() * open.length)], true);
     }
-    if (!choice.late) {
-      Object.assign(choice, { late: true, left: PICK_TIME });
-      this.choices.push(this.choices.shift());
-      this._emit('late', { login: choice.login });
-      return;
-    }
-    const open = this.openOf(choice);
-    if (!open.length) this.choices.shift();
-    else this._choose(choice, open[Math.floor(this.random() * open.length)], true);
+    this._showChoices();
   }
 
   _choose(choice, index, auto = false) {

@@ -1,23 +1,5 @@
-import { LIVES } from './balance.js';
-import { coinIconUrl, heartIconUrl, heroUrl, mobUrl } from './sprites.js';
-
-const bold = (text) => ({ text, bold: true });
-
 export const PAGES = [
-  {
-    id: 'how',
-    title: 'Как играть',
-    time: 45,
-    points: () => [
-      [heroUrl('forester', 80), ['Напиши в чат ', bold('что угодно'), ' — и ты в отряде: у тебя свой защитник на карте, '
-        + 'класс выпадает случайно.']],
-      [heroUrl('mechanic', 80), ['Защитник бьёт мобов ', bold('сам'), '. Хочешь на другую клетку — напиши её, например ',
-        bold('к7'), '.']],
-      [heartIconUrl(), ['Мобы идут по дороге к сердцу, у него ' + LIVES + ' жизней.']],
-      [coinIconUrl(), ['За мобов — монеты: ', bold('гача'), ' — оружие, ', bold('улучшить'), ' — оружие сильнее.']],
-      [mobUrl('zombie'), ['Волны бесконечные и всё сильнее. Цель — ', bold('новый рекорд канала'), '.']],
-    ],
-  },
+  { id: 'maps', title: 'Карта', time: 45 },
   { id: 'classes', title: 'Классы', time: 45 },
 ];
 

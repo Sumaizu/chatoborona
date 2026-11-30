@@ -7,7 +7,7 @@ import { OUTCOMES, SPIN_TIME, boonOf, gearColor,
 import { ASCEND_TIME } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LEVEL_MAX, LIVES, levelOf, resistOf } from './balance.js';
-import { cellName } from './field.js';
+import { BIOMES, cellName } from './field.js';
 import { SFX_GAPS, play } from './sound.js';
 import { PAGES, pageAt } from './guide.js';
 import { RULES_TITLE, renderRules } from './rules.js';
@@ -17,6 +17,7 @@ const PAINT_EVERY = 0.15;
 const NAME_TIME = 6;
 const RANGE_TIME = 30;
 const CHEER_TIME = 7;
+const NEXT_SHOWN = 2;
 const CONFETTI = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2', '#ffa94d', '#ffffff'];
 const GOLD = ['#ffcd38', '#fff2a8', '#ffe08a', '#ffffff', '#ff8fa3', '#f5b82e'];
 const ASCEND_CUES = [[0, 'summon'], [0.8, 'charge'], [2.4, 'merge'], [2.9, 'flash'], [3.3, 'flash'], [3.6, 'quake'],
@@ -104,13 +105,6 @@ function mightIcon() {
 function mightTag(value, sign = '') {
   const node = el('span', 'might');
   node.append(mightIcon(), el('b', '', sign + value));
-  return node;
-}
-
-function guidePart(part) {
-  if (typeof part === 'string') return part;
-  const node = el(part.bold ? 'b' : 'span', '', part.text);
-  if (part.color) node.style.color = part.color;
   return node;
 }
 
@@ -237,6 +231,17 @@ export class View {
     this._cards = new Map();
     this._log = [];
     this._cardTall = 0;
+    const twin = $('pick').cloneNode(true);
+    twin.removeAttribute('id');
+    for (const node of twin.querySelectorAll('[id]')) node.removeAttribute('id');
+    $('twin').append(twin);
+    const seat = (root, clock) => ({ who: root.querySelector(':scope > .who .whom') || root.querySelector(':scope > .who'),
+      clock, bar: root.querySelector(':scope > .pick-bar .bar'), window: root.querySelector(':scope > .window'),
+      options: root.querySelector(':scope > .window .options') });
+    this._picks = [$('pick'), twin].map((box) => {
+      const mate = box.querySelector('.mate');
+      return { box, mate, roll: null, seats: [seat(box, box.querySelector('h3 .clock')), seat(mate, mate.querySelector('.clock'))] };
+    });
     $('rules-board-title').textContent = RULES_TITLE;
     renderRules($('rules-text'));
     $('emblem-left').src = emblemUrl();
@@ -296,9 +301,9 @@ export class View {
       }
     }
     const showField = game.state !== 'lobby' && game.battle;
-    const choosing = game.paused || !game.choice ? null : game.choice.login;
+    const choosing = game.paused ? [] : game.picking.map((choice) => choice.login);
     const names = game.state === 'placing' ? true : this._namesShown(game);
-    if (choosing && names !== true) names.add(choosing);
+    if (names !== true) for (const login of choosing) names.add(login);
     const ranges = new Set(this._ranges.keys());
     for (const note of game.notes) if (note.kind === 'card') ranges.add(note.login);
     const pace = game.paused ? 1 : game.speed;
@@ -312,7 +317,7 @@ export class View {
     this._paintConfetti(dt);
     this._turnReels(game);
     this._slidePlayers();
-    if (this._pickRoll) this._rollPick();
+    this._rollPicks();
     this._paintIn -= dt;
     if (this._paintIn <= 0 || still) {
       this._paintIn = PAINT_EVERY;
@@ -662,7 +667,7 @@ export class View {
       const giant = battle.mobs.concat(battle.spawns).find((m) => m.kind && m.type === 'boss');
       text = giant ? giant.kind.name : 'Босс!';
     }
-    const choice = game.paused ? null : game.choice;
+    const panels = game.paused ? [] : game.panels;
     if (game.paused) text = 'Пауза';
     status.textContent = text;
     const speed = $('speed');
@@ -687,8 +692,12 @@ export class View {
     const rules = state === 'paused' && game.rulesShown;
     $('pause').hidden = state !== 'paused' || rules;
     $('rules-board').hidden = !rules;
-    $('pick').hidden = !choice;
-    if (choice) this._paintPick(game, choice);
+    this._picks.forEach((slot, i) => {
+      slot.box.hidden = !panels[i];
+      if (panels[i]) this._paintPanel(game, panels[i], slot, i);
+    });
+    $('twin').hidden = !panels[1];
+    $('side').classList.toggle('twinned', Boolean(panels[1]));
     if (game.state === 'lobby') this._paintLobby(game, still);
     if (game.state === 'over' || game.state === 'summit') this._paintOver(game);
     if (state === 'paused' && !rules) this._paintPause(game);
@@ -698,19 +707,37 @@ export class View {
     this._paintCards(game, still);
   }
 
-  _paintPick(game, choice) {
+  _paintPanel(game, panel, slot, at) {
+    const [head, mate] = panel, box = slot.box, active = game.picking, showing = head.kind === 'skills';
+    const queue = at ? [] : game.choices.filter((next) => !active.includes(next))
+      .map((next) => (game.members.get(next.login) || { name: next.login }).name);
+    this._once('pickHead' + at, head.id + ':' + queue.join(), () => {
+      box.classList.toggle('skills', showing);
+      box.querySelector('.title').textContent = showing ? 'Навыки игрока' : '';
+      slot.roll = this._newRoll();
+      const next = box.querySelector('.next');
+      next.textContent = '';
+      if (queue.length) {
+        const names = el('span', 'names');
+        queue.slice(0, NEXT_SHOWN).forEach((name, i) => names.append(i ? ', ' : '', el('b', '', name)));
+        next.append('Дальше: ', names);
+        if (queue.length > NEXT_SHOWN) next.append(el('span', 'more', 'и ещё ' + (queue.length - NEXT_SHOWN)));
+      }
+    });
+    box.classList.toggle('paired', Boolean(mate));
+    slot.mate.hidden = !mate;
+    this._paintSeat(game, head, slot.seats[0], 'pick' + at, showing);
+    if (mate) this._paintSeat(game, mate, slot.seats[1], 'mate' + at, false);
+    this._rollPicks();
+  }
+
+  _paintSeat(game, choice, seat, key, showing) {
     const member = game.members.get(choice.login), cls = CLASS_BY_ID.get(choice.cls);
     const taken = member ? member.skills : [], options = game.optionsOf(choice);
-    const styling = options.some((option) => option.skill.kind === 'style');
-    const queue = game.choices.slice(1).map((next) => (game.members.get(next.login) || { name: next.login }).name);
-    const showing = choice.kind === 'skills';
-    this._once('pick', choice.id + ':' + taken.join() + ':' + queue.join(), () => {
+    this._once(key, choice.id + ':' + taken.join(), () => {
       const style = styleOf(choice.cls, taken), title = el('b', 'cls', cls.name);
       title.style.color = cls.color;
-      $('pick').classList.toggle('skills', showing);
-      $('pick-title').textContent = showing ? 'Навыки игрока' : styling ? 'Выбор стиля' : 'Камень навыка';
-      this._pickRoll = this._newRoll();
-      const who = $('pick-who');
+      const who = seat.who;
       who.textContent = '';
       who.append(image(heroUrl(skinOf(choice.cls, taken), 64), 'face'),
         member ? this._starName(member.name, member.star, member.color, 'nick') : el('b', 'nick', choice.login),
@@ -720,7 +747,7 @@ export class View {
         sub.style.color = cls.color;
         who.append(' · ', sub);
       }
-      const list = $('pick-options');
+      const list = seat.options;
       list.textContent = '';
       if (showing) {
         const learned = describe(choice.cls, taken).skills.filter((skill) => skill.kind !== 'style');
@@ -741,19 +768,18 @@ export class View {
         item.append(el('i', 'digit', state === 'open' ? String(i + 1) : '✓'), text);
         list.append(item);
       });
-      const next = $('pick-next');
-      next.textContent = '';
-      if (queue.length) next.append('Дальше: ', el('b', '', queue.join(', ')));
     });
-    $('pick-bar').style.width = (Math.max(0, choice.left) / choice.span * 100).toFixed(1) + '%';
-    $('pick-clock').textContent = Math.max(0, Math.ceil(choice.left)) + ' с';
-    this._rollPick();
+    seat.bar.style.width = (Math.max(0, choice.left) / choice.span * 100).toFixed(1) + '%';
+    seat.clock.textContent = Math.max(0, Math.ceil(choice.left)) + ' с';
   }
 
-  _rollPick() {
-    const list = $('pick-options'), showing = $('pick').classList.contains('skills') && !$('pick').hidden;
-    const y = showing ? this._roll(this._pickRoll, list.offsetHeight - $('pick-window').clientHeight, true) : 0;
-    list.style.transform = y ? 'translateY(' + (-y).toFixed(1) + 'px)' : '';
+  _rollPicks() {
+    for (const { box, roll, seats } of this._picks) {
+      if (!roll) continue;
+      const list = seats[0].options, showing = box.classList.contains('skills') && !box.hidden;
+      const y = showing ? this._roll(roll, list.offsetHeight - seats[0].window.clientHeight, true) : 0;
+      list.style.transform = y ? 'translateY(' + (-y).toFixed(1) + 'px)' : '';
+    }
   }
 
   _starName(name, star, color, className = 'name') {
@@ -811,16 +837,15 @@ export class View {
     const fill = $('lobby-tabs').querySelector('i');
     if (fill) fill.style.width = (part * 100).toFixed(1) + '%';
     $('lobby-classes').hidden = page.id !== 'classes';
-    $('lobby-guide').hidden = !page.points;
-    if (!page.points) return;
-    this._once('guide', page.id, () => {
-      const box = $('lobby-guide');
+    $('lobby-maps').hidden = page.id !== 'maps';
+    if (page.id !== 'maps') return;
+    this._once('maps', page.id, () => {
+      const box = $('map-list');
       box.textContent = '';
-      page.points().forEach(([icon, parts], i) => {
-        const item = el('li', still ? '' : 'pop'), text = el('span');
-        item.style.animationDelay = (i * 0.08).toFixed(2) + 's';
-        for (const part of parts) text.append(guidePart(part));
-        item.append(image(icon), text);
+      BIOMES.forEach((biome, i) => {
+        const item = el('li', still ? '' : 'pop');
+        item.style.animationDelay = (i * 0.04).toFixed(2) + 's';
+        item.append(el('i', '', String(i + 1)), el('b', '', BIOME_RULES[biome].name));
         box.append(item);
       });
     });
