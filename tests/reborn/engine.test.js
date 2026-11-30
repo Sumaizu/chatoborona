@@ -1075,6 +1075,7 @@ test('камень навыка: опоздавший уходит в конец
   stone(game, 'рина');
   stone(game, 'лев');
   eq(game.choices.map((c) => c.login), ['рина', 'лев']);
+  eq(PICK_TIME, 20, 'на выбор — 20 секунд');
   runFor(game, PICK_TIME + 0.1);
   eq(game.choices.map((c) => c.login), ['лев', 'рина'], 'Рина — в конец, теперь выбирает Лев');
   eq(say(game, 'Лев', '1'), 'skill');

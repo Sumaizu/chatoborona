@@ -1,6 +1,7 @@
 import { SLEEP_AFTER } from './balance.js';
 import { PRICE, QUEUE_CAP } from './gacha.js';
 import { CLASSES, STONE_CHANCE, STONES, choiceOf } from './classes.js';
+import { PICK_TIME } from './engine.js';
 
 const POOL = Math.max(...CLASSES.flatMap((cls) => cls.styles.map((style) => choiceOf(cls.id, [style.id]).length)));
 
@@ -54,7 +55,7 @@ export const RULES = [
         + STONES.slice(1, -1).join(', ') + ' и ' + STONES[STONES.length - 1] + ' уровне: усиления своего '
         + 'стиля или способности; первый после стиля — с шансом ' + Math.round(STONE_CHANCE.second * 100) + '%, остальные — '
         + Math.round(STONE_CHANCE.next * 100) + '%. Игра идёт дальше: справа наверху — навыки, игрок пишет в чат '
-        + 'цифру. Навык — до конца игры. На выбор 30 секунд: не успел — в конец очереди, не успел второй раз — выпадет '
+        + 'цифру. Навык — до конца игры. На выбор ' + PICK_TIME + ' секунд: не успел — в конец очереди, не успел второй раз — выпадет '
         + 'случайный.'],
       [b('Тик и стихии.'), ' Тик — полсекунды. Способности «… реакция» накладывают на мобов свою стихию: огонь, воду, '
         + 'землю, воздух, молнию или яд. Раз в тик две стихии на одном мобе дают реакцию — пар, взрыв, грязь, мороз, '
