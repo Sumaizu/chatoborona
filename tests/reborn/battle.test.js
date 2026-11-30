@@ -4450,11 +4450,17 @@ test('кракен: встаёт в озеро или реку; щупальце
   ok(cells(battle.arms).includes('8,2'), 'ровно 4 клетки — есть');
   no(cells(battle.arms).includes('8,3'), 'дальше 4 клеток — нет');
   no(cells(battle.arms).includes('15,1'), 'другое озеро — нет');
+  const mine = cells(battle.arms);
   const other = battle.place(player(), 'frost', 3, 1, { runes: ['kraken'] });
   battle.step(TICK);
-  eq(battle.arms.length, close(4, 2) - 2 + close(3, 1) - 2, 'второй кракен — тоже на 4 клетки вокруг себя, кроме голов');
-  const spots = battle.arms.map((arm) => arm.x + ',' + arm.y);
-  eq(new Set(spots).size, spots.length, 'в одной клетке щупальца разных кракенов — в разных местах');
+  const all = cells(battle.arms);
+  eq(new Set(all).size, all.length, 'в клетке — не больше одного щупальца');
+  eq(cells(battle.arms.filter((arm) => arm.tower === t)), mine.filter((cell) => cell !== '3,1'),
+    'клетки первого остались за ним (кроме той, где встала голова второго)');
+  const reach = (x0, y0) => lake.concat(river).filter(([x, y]) => Math.hypot(x - x0, y - y0) <= ARM_REACH)
+    .map(([x, y]) => x + ',' + y);
+  eq(all, Array.from(new Set(reach(4, 2).concat(reach(3, 1)))).filter((cell) => cell !== '4,2' && cell !== '3,1').sort(),
+    'второму — только свободные клетки');
   const mob = walker(battle, 9, 1e6), far = walker(battle, 19, 1e6);
   still(mob, far);
   t.cooldown = 1e9;
@@ -4469,6 +4475,13 @@ test('кракен: встаёт в озеро или реку; щупальце
   battle.step(TICK);
   no(battle.swims(t));
   no(battle.arms.some((arm) => arm.tower === t), 'на суше щупалец в воде нет');
+  eq(cells(battle.arms.filter((arm) => arm.tower === other)), reach(3, 1).filter((cell) => cell !== '3,1').sort(),
+    'первый ушёл — его клетки взял второй');
+  t.busy = 0;
+  ok(battle.move(t, 4, 2), 'вернулся в воду');
+  battle.step(TICK);
+  eq(cells(battle.arms.filter((arm) => arm.tower === other)), reach(3, 1).filter((cell) => cell !== '3,1' && cell !== '4,2')
+    .sort(), 'теперь клетки держит второй — он встал раньше');
 });
 
 test('снег замораживает озёра и реки — по льду ходят, кракен там как на суше; дождь и снег остужают лаву в камень', () => {

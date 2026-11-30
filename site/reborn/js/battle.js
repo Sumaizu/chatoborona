@@ -279,6 +279,7 @@ export class Battle {
     this.seaCells = [];
     this.arms = [];
     this.armKey = '';
+    this.armOrder = 0;
     this.frozen = false;
     this.cooled = false;
     this.liquid = null;
@@ -424,15 +425,17 @@ export class Battle {
     if (key === this.armKey) return;
     this.armKey = key;
     this.arms = [];
-    const used = new Map();
-    for (const t of wet) {
-      if (t.style !== 'kraken') continue;
+    for (const t of this.towers) {
+      const spot = wet.includes(t) && t.style === 'kraken' ? t.x + ',' + t.y : null;
+      if (spot !== t.armSpot) Object.assign(t, { armSpot: spot, armSince: ++this.armOrder });
+    }
+    const used = new Set(), krakens = wet.filter((t) => t.style === 'kraken').sort((a, b) => a.armSince - b.armSince);
+    for (const t of krakens) {
       for (const at of this.seaCells[this.sea(t.x, t.y)]) {
-        if (this.byCell.has(at) || Math.hypot(at % SIZE - t.x, Math.floor(at / SIZE) - t.y) > ARM_REACH + 1e-9) continue;
-        const taken = used.get(at) || [], open = ARM_SPOTS.map((spot, i) => i).filter((i) => !taken.includes(i));
-        if (!open.length) continue;
-        const pick = open[Math.floor(this.random() * open.length)], x = at % SIZE, y = (at - x) / SIZE;
-        used.set(at, taken.concat(pick));
+        if (used.has(at) || this.byCell.has(at) || Math.hypot(at % SIZE - t.x, Math.floor(at / SIZE) - t.y)
+          > ARM_REACH + 1e-9) continue;
+        const pick = Math.floor(this.random() * ARM_SPOTS.length), x = at % SIZE, y = (at - x) / SIZE;
+        used.add(at);
         this.arms.push({ tower: t, x: x + ARM_SPOTS[pick][0], y: y + ARM_SPOTS[pick][1], seed: this.random() });
       }
     }
