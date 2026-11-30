@@ -2091,7 +2091,7 @@ export class Battle {
       this._event({ kind: 'thorns', tower: t, mob });
       this._hurt(mob, t.damage * EARTH.sharp.mul, t, 'earth');
     }
-    if (total - bite > 0) return;
+    if (total - bite > total * 1e-9) return;
     for (const w of group) this._crumble(w, now);
   }
 

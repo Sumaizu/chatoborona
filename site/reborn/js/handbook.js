@@ -1,5 +1,5 @@
 import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, LEVEL_MAX, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
-  SILVER, SLEEP_AFTER, STAT, TERRAIN } from './balance.js';
+  SILVER, SLEEP_AFTER, TERRAIN } from './balance.js';
 import { REACTIONS, REACT_GAP } from './battle.js';
 import { CLASSES, STONES, STONE_CHANCE, skinOf } from './classes.js';
 import { PICK_TIME } from './engine.js';
@@ -62,8 +62,6 @@ function richParts(parts) {
   return parts.map((part) => (typeof part === 'string' ? part : part.b ? b(part.b) : c(part.code)));
 }
 
-const STAT_NAMES = { str: 'Сила', agi: 'Ловкость', int: 'Интеллект' };
-const GRADES = { low: 'низкая', mid: 'средняя', high: 'высокая' };
 const KINDS = { normal: 'Обычные', fast: 'Быстрые', tough: 'Крепкие', swarm: 'Стаи', elite: 'Элитные', boss: 'Боссы' };
 const KIND_TEXT = { normal: 'основа любой волны', fast: 'бегут быстро, но хрупкие', tough: 'медленные и крепкие',
   swarm: 'хрупкие, но идут толпой', elite: 'у каждого своя особенность', boss: 'каждая 10-я волна' };
@@ -110,19 +108,13 @@ function commands() {
 }
 
 function hero() {
-  const grade = (id) => STAT.grades.high * STAT[id];
   return section('hero', 'Защитник',
-    p('У каждого класса три характеристики — сила, ловкость и интеллект, каждая низкая, средняя или высокая:'),
-    list([
-      [b('Сила'), ' — урон (до +' + pct(grade('damage')) + ') и сила крита.'],
-      [b('Ловкость'), ' — скорость атаки (до +' + pct(grade('speed')) + ') и шанс крита.'],
-      [b('Интеллект'), ' — дальность (до +' + num(STAT.grades.high * STAT.reach) + ' клетки), а у магов ещё и урон '
-        + 'стихией.'],
-      [b('Главная характеристика'), ' класса делает сильнее его способности.'],
-    ]),
     p(b('Мощь'), ' — общая сила защитника. У всех она начинается со ' + MIGHT.base + ', растёт от оружия и парагона. '
-      + 'Каждые 100 мощи сверх ' + MIGHT.base + ' дают +' + pct(MIGHT.damage) + ' урона, а многие навыки от мощи '
-      + 'бьют сильнее, дольше или дальше.'),
+      + 'Ступенек нет: каждая единица мощи сверх ' + MIGHT.base + ' — ещё +' + pct(MIGHT.damage / 100) + ' урона.'),
+    table(['Мощь', 'Урон'], [0, 1, 50, 99, 100, 200].map((extra) => [String(MIGHT.base + extra),
+      '×' + String(Math.round((1 + extra / 100 * MIGHT.damage) * 1000) / 1000).replace('.', ',')])),
+    p('Навыки, которые зависят от мощи, тоже растут плавно: каждая единица — ещё +' + String(MIGHT.lift).replace('.', ',') + '%'
+      + ' к их силе, длительности или дальности.'),
     h('h3', '', 'Местность'),
     list([
       [b('Холм'), ' — бьёшь на ' + num(TERRAIN.hill) + ' клетки дальше и поверх руин.'],
@@ -244,7 +236,7 @@ function mobs() {
     h('div', 'cards wide', card(picture(mobUrl(DIABLO.id)), DIABLO.name + ' — ' + DIABLO.title.toLowerCase(),
       h('p', 'when', 'каждая 100-я волна'),
       p('Выходит один. Огонь его не берёт; не замедляется, не оглушается и не отбрасывается. Каменную стену ломает за '
-        + DIABLO.smash + ' секунды, ледяную — с одного удара. Дойдёт до сердца — разобьёт его одним ударом, ни щит, ни '
+        + DIABLO.smash + ' с, ледяную — с одного удара. Дойдёт до сердца — разобьёт его одним ударом, ни щит, ни '
         + 'второй шанс не спасают. Победили — ещё сто волн, если стример захочет.'))),
     h('h3', '', 'События перед волной'),
     p('Перед волной может выпасть событие — его видно слева в «Эффектах»:'),
@@ -278,30 +270,33 @@ function levels() {
     ]));
 }
 
+function skillRow(skills) {
+  const row = h('ul', 'skills', skills.map(skillItem));
+  row.style.setProperty('--cols', String(skills.length));
+  return row;
+}
+
 function skillItem(skill) {
   const many = skill.max > 1 ? h('span', 'max', 'до ' + skill.max + ' раз') : null;
   return h('li', 'skill', h('div', 'skill-head', b(skill.name), many), p(capital(skill.text) + '.'));
 }
 
 function classCard(cls) {
-  const stats = Object.keys(STAT_NAMES).map((id) => h('span', 'stat' + (cls.primary === id ? ' main' : ''),
-    STAT_NAMES[id] + ': ' + GRADES[cls.stats[id]] + (cls.primary === id ? ' · главная' : '')));
   const own = (style) => (skill) => (skill.styles ? skill.styles.includes(style.id) : skill.style === style.id);
   const common = cls.abilities.filter((skill) => !skill.style && !skill.styles);
   const node = h('article', 'class', h('header', 'class-head', picture(heroUrl(skinOf(cls.id), 128), 'face'),
-    h('div', '', h('h3', '', cls.name), p(cls.summary + '.'), h('div', 'stats', stats))),
+    h('div', '', h('h3', '', cls.name), p(cls.summary + '.'))),
   p(b('До стиля: '), capital(cls.main(cls.base)) + '.'),
   cls.styles.map((style) => {
     const skills = cls.upgrades.filter(own(style)).concat(cls.abilities.filter(own(style)));
     const master = cls.master && cls.master.style === style.id ? cls.master : null;
     return h('div', 'style', h('div', 'style-head', picture(heroUrl(skinOf(cls.id, [style.id]), 112), 'face'),
       h('div', '', h('h4', '', style.name), p(capital(style.text) + '.'))),
-    h('ul', 'skills', skills.map(skillItem)),
+    skillRow(skills),
     master ? p(b(master.name + ': '), 'если взять «' + master.parts.map((id) => (cls.upgrades.concat(cls.abilities)
       .find((skill) => skill.id === id) || {}).name).join('», «') + '», они сливаются: ' + master.text + '.') : null);
   }),
-  common.length ? h('div', 'style', h('h4', '', 'Способности для любого стиля'), h('ul', 'skills',
-    common.map(skillItem))) : null);
+  common.length ? h('div', 'style', h('h4', '', 'Способности для любого стиля'), skillRow(common)) : null);
   node.id = 'class-' + cls.id;
   node.style.setProperty('--tone', cls.color);
   return node;

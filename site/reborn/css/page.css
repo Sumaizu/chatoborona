@@ -109,6 +109,8 @@ button.armed { border-color: var(--warn); color: var(--warn); }
 .news-list { margin: 0; padding-left: 22px; display: grid; gap: 12px; font-size: 16px; line-height: 1.45; }
 .news-list b { color: var(--ink); }
 .news-list .alpha-word { color: #ff5a5a; }
+.news-list .hot, .news-list .hot b, .news-list .hot a { color: #ff5a5a; }
+.news-list .hot::marker { color: #ff5a5a; }
 @media (max-width: 560px) {
   .rules-commands { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .rules-commands dd { margin-bottom: 6px; }

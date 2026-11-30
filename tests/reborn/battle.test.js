@@ -209,9 +209,9 @@ test('мощь: от уровня не растёт; урон и способн�
   const strong = battle.place(player(), 'mechanic', 6, 4);
   battle.setMods(strong, { power: 50 });
   eq(strong.might, 150);
-  near(strong.damage, young.damage * (1 + 0.5 * MIGHT.damage), '+50 мощи — урон +75%: влияние мощи на 50% сильнее');
+  near(strong.damage, young.damage * (1 + 0.5 * MIGHT.damage), '+50 мощи — урон +50%');
   near(strong.skill, young.skill * (1 + 0.5 * MIGHT.damage), 'способности — тоже');
-  eq(MIGHT.damage, 1.5);
+  eq(MIGHT.damage, 1);
   eq([strong.interval, strong.critChance, strong.critMul, strong.range], [young.interval, young.critChance,
     young.critMul, young.range], 'скорость, крит и дальность от оружия не меняются');
   battle.setMods(strong, { power: 50, paragon: 2 });
@@ -3854,7 +3854,7 @@ test('хранитель: прочность стены растёт с мощь
   ok(own(weak), 'после волны — встала снова');
 });
 
-test('Диабло: каменную стену любой прочности ломает за 2 секунды, ледяную — с одного удара', () => {
+test('Диабло: каменную стену любой прочности ломает за 5 секунд, ледяную — с одного удара', () => {
   const battle = makeBattle(), keeper = earth(battle, 10, 4, ['keeper', 'steelWall']);
   battle.setMods(keeper, { runes: ['keeper', 'steelWall'], power: 1000 });
   runFor(battle, 0.2);
@@ -3862,11 +3862,12 @@ test('Диабло: каменную стену любой прочности л
   ok(wall);
   const devil = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 1);
   keeper.busy = 1e9;
-  battle._batter(wall, devil, 1, battle.time);
-  near(wall.hp, wall.max / 2, 'за секунду — половина');
+  eq(DIABLO.smash, 5);
+  battle._batter(wall, devil, 4, battle.time);
+  near(wall.hp, wall.max / 5, 'за 4 секунды — четыре пятых');
   ok(battle.walls.includes(wall));
   battle._batter(wall, devil, 1, battle.time);
-  no(battle.walls.includes(wall), 'за 2 секунды — сломал');
+  no(battle.walls.includes(wall), 'за 5 секунд — сломал');
   const cold = makeBattle(), cryo = water(cold, 10, 4, ['cryo', 'iceWall']);
   const ice = { tower: cryo, i: 0, r: 0, d: 0.5, x: 1, y: 1, hp: 10, max: 10, hitAt: -1e9, ice: true, until: 1e9 };
   cold.walls.push(ice);

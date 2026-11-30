@@ -426,6 +426,9 @@ test('страницы: Реборн — своё хранилище и метк
   ok(pw.document.getElementById('news').textContent.includes('Готовы основные классы'));
   ok(pw.document.getElementById('news').textContent.includes('новой системой карт'));
   ok(pw.document.getElementById('news').textContent.includes('Лимиты на реролл сняты'));
+  const hot = pw.document.querySelector('#news .hot');
+  ok(hot.textContent.includes('кнопка «Гайд»') && hot.querySelector('a').getAttribute('href') === 'guide/', 'новость о гайде');
+  eq(pw.getComputedStyle(hot).color, 'rgb(255, 90, 90)', 'красным');
   ok(pw.document.getElementById('settings').contains(pw.document.getElementById('reset')), 'сброс — в настройках');
   no(pw.document.querySelector('.top').contains(pw.document.getElementById('reset')), 'а не в шапке');
   ok(pw.document.querySelector('.edition .alpha').textContent === 'Альфа');
