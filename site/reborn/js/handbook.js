@@ -1,7 +1,7 @@
 import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, LEVEL_MAX, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
   SILVER, SLEEP_AFTER, TERRAIN } from './balance.js';
 import { REACTIONS, REACT_GAP } from './battle.js';
-import { CLASSES, STONES, STONE_CHANCE, skinOf } from './classes.js';
+import { CLASSES, STONES, STONE_CHANCE, choiceOf, skinOf } from './classes.js';
 import { PICK_TIME } from './engine.js';
 import { BLESSINGS, BUFFS, CURSES, DEBUFFS, ODDS } from './events.js';
 import { BIOMES } from './field.js';
@@ -235,7 +235,8 @@ function mobs() {
       fromWave(boss.from)), p(...mobPower(boss.power), boss.skill ? ['; ', ...mobPower(boss.skill)] : [], '.')))),
     h('div', 'cards wide', card(picture(mobUrl(DIABLO.id)), DIABLO.name + ' — ' + DIABLO.title.toLowerCase(),
       h('p', 'when', 'каждая 100-я волна'),
-      p('Выходит один. Огонь его не берёт; не замедляется, не оглушается и не отбрасывается. Каменную стену ломает за '
+      p('Выходит один. Огонь его не берёт; не замедляется, не оглушается и не отбрасывается; сеть охотника держит его, но '
+        + 'после неё ' + DIABLO.netGap + ' с не берёт. Каменную стену ломает за '
         + DIABLO.smash + ' с, ледяную — с одного удара. Дойдёт до сердца — разобьёт его одним ударом, ни щит, ни '
         + 'второй шанс не спасают. Победили — ещё сто волн, если стример захочет.'))),
     h('h3', '', 'События перед волной'),
@@ -270,33 +271,40 @@ function levels() {
     ]));
 }
 
-function skillRow(skills) {
-  const row = h('ul', 'skills', skills.map(skillItem));
+function skillRow(skills, numberOf) {
+  const row = h('ul', 'skills', skills.slice().sort((a, b) => numberOf(a) - numberOf(b))
+    .map((skill) => skillItem(skill, numberOf(skill))));
   row.style.setProperty('--cols', String(skills.length));
   return row;
 }
 
-function skillItem(skill) {
+function skillItem(skill, number) {
   const many = skill.max > 1 ? h('span', 'max', 'до ' + skill.max + ' раз') : null;
-  return h('li', 'skill', h('div', 'skill-head', b(skill.name), many), p(capital(skill.text) + '.'));
+  return h('li', 'skill', h('div', 'skill-head', h('i', 'num', String(number)), b(skill.name), many),
+    p(capital(skill.text) + '.'));
 }
 
 function classCard(cls) {
   const own = (style) => (skill) => (skill.styles ? skill.styles.includes(style.id) : skill.style === style.id);
   const common = cls.abilities.filter((skill) => !skill.style && !skill.styles);
+  const numbers = (style) => {
+    const order = choiceOf(cls.id, [style.id]).map((option) => option.skill.id);
+    return (skill) => order.indexOf(skill.id) + 1;
+  };
   const node = h('article', 'class', h('header', 'class-head', picture(heroUrl(skinOf(cls.id), 128), 'face'),
     h('div', '', h('h3', '', cls.name), p(cls.summary + '.'))),
   p(b('До стиля: '), capital(cls.main(cls.base)) + '.'),
-  cls.styles.map((style) => {
+  cls.styles.map((style, i) => {
     const skills = cls.upgrades.filter(own(style)).concat(cls.abilities.filter(own(style)));
     const master = cls.master && cls.master.style === style.id ? cls.master : null;
     return h('div', 'style', h('div', 'style-head', picture(heroUrl(skinOf(cls.id, [style.id]), 112), 'face'),
-      h('div', '', h('h4', '', style.name), p(capital(style.text) + '.'))),
-    skillRow(skills),
+      h('div', '', h('h4', '', h('i', 'num', String(i + 1)), style.name), p(capital(style.text) + '.'))),
+    skillRow(skills, numbers(style)),
     master ? p(b(master.name + ': '), 'если взять «' + master.parts.map((id) => (cls.upgrades.concat(cls.abilities)
       .find((skill) => skill.id === id) || {}).name).join('», «') + '», они сливаются: ' + master.text + '.') : null);
   }),
-  common.length ? h('div', 'style', h('h4', '', 'Способности для любого стиля'), skillRow(common)) : null);
+  common.length ? h('div', 'style', h('h4', '', 'Способности для любого стиля'),
+    skillRow(common, numbers(cls.styles[0]))) : null);
   node.id = 'class-' + cls.id;
   node.style.setProperty('--tone', cls.color);
   return node;
@@ -305,7 +313,8 @@ function classCard(cls) {
 function classes() {
   return section('classes', 'Классы',
     p('Классов ' + CLASSES.length + ', класс выпадает случайно. У каждого три стиля — первый камень навыка выбирает '
-      + 'один из них. Дальше в выборе только навыки своего стиля и общие способности класса.'),
+      + 'один из них. Дальше в выборе только навыки своего стиля и общие способности класса. Номера — те же, что в '
+      + 'выборе в игре: выпал камень — пиши в чат эту цифру.'),
     h('nav', 'class-index', CLASSES.map((cls) => {
       const link = h('a', '', picture(heroUrl(cls.id, 64)), cls.name);
       link.href = '#class-' + cls.id;

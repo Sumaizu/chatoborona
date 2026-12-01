@@ -1,5 +1,5 @@
 import { SFX_GAPS, SOUNDS, measure } from '../../site/reborn/js/sound.js';
-import { CLASSES } from '../../site/reborn/js/classes.js';
+import { CLASSES, choiceOf } from '../../site/reborn/js/classes.js';
 import { HERO_IDS } from '../../site/reborn/js/models.js';
 import { BOSSES, ELITES, LEVEL_MAX, TICK, xpForLevel } from '../../site/reborn/js/balance.js';
 import { HERO_SIZE, MOB_KINDS, coinUrl, heroSprite, heroUrl, mobSprite, prizeUrl } from '../../site/reborn/js/sprites.js';
@@ -804,6 +804,21 @@ test('страницы: гайд — коротко, механики и каж�
     for (const skill of cls.styles.concat(cls.upgrades, cls.abilities)) {
       ok(box.textContent.includes(skill.name), cls.name + ': ' + skill.name);
     }
+  }
+  for (const cls of CLASSES) {
+    const box = element(w, 'class-' + cls.id), numbered = new Map();
+    for (const item of box.querySelectorAll('.skill')) {
+      numbered.set(item.querySelector('b').textContent, Number(item.querySelector('.num').textContent));
+    }
+    cls.styles.forEach((style, i) => {
+      ok(Array.from(box.querySelectorAll('.style h4')).some((head) => head.textContent === (i + 1) + style.name),
+        cls.name + ': стиль ' + style.name + ' под номером ' + (i + 1));
+      choiceOf(cls.id, [style.id]).forEach((option, at) => {
+        const shown = Array.from(box.querySelectorAll('.skill')).some((item) => item.querySelector('b').textContent
+          === option.skill.name && Number(item.querySelector('.num').textContent) === at + 1);
+        ok(shown, cls.name + ', ' + style.name + ': «' + option.skill.name + '» под номером ' + (at + 1));
+      });
+    });
   }
   eq(w.document.querySelectorAll('#maps .map').length, 12);
   ok(text(w, 'commands').includes('1 … ') && !text(w, 'commands').includes('1 … 0'), 'число навыков на выбор');

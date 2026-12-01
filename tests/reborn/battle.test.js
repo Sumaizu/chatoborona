@@ -2755,6 +2755,13 @@ test('Диабло: на 100-й волне выходит один, без мо�
   const at = walking.d;
   runFor(battle, 0.5);
   eq(walking.d, at, 'в сети стоит');
+  eq(DIABLO.netGap, 10);
+  runFor(battle, 3);
+  no(battle._stick(walking, hunter, 'net', 2, 0), 'после сети 10 секунд её не берёт');
+  runFor(battle, DIABLO.netGap - 3.5 - 0.1);
+  no(battle._stick(walking, hunter, 'net', 2, 0), 'ещё рано');
+  runFor(battle, 0.2);
+  ok(battle._stick(walking, hunter, 'net', 2, 0), 'через 10 секунд после сети — снова');
   battle.planFamily(200);
   eq(battle.nextFamily, FINALE, 'и на 200-й');
 });
@@ -4512,6 +4519,23 @@ test('снег замораживает озёра и реки — по льду
   ok(hot.cooled, 'камень остаётся');
   const ice = mapWith({ lake: [[6, 2]] }, 'snow');
   no(ice.place(player(), 'frost', 6, 2, { runes: ['kraken'] }) && ice.swims(ice.towerAt(6, 2)), 'лёд — не вода');
+});
+
+test('море: снег замораживает только лужи среди подмостков, само море — нет', () => {
+  const battle = mapWith({ lake: [[0, 2], [1, 2], [2, 2], [6, 2], [7, 2]] }, 'sea');
+  const sea = battle.place(player(), 'frost', 1, 2, { runes: ['kraken'] });
+  const pond = battle.place(player(), 'frost', 6, 2, { runes: ['kraken'] });
+  ok(battle.swims(sea) && battle.swims(pond));
+  water(battle, 4, 2, ['cryo', 'snow']);
+  runFor(battle, PULSE + 0.05);
+  ok(battle.frozen && battle.liquid === 'ice', 'снег идёт');
+  eq(Array.from(battle.ponds).sort((a, b) => a - b), [2 * SIZE + 6, 2 * SIZE + 7], 'лужа — вода, не выходящая к краю');
+  ok(battle.swims(sea), 'кракен в море плавает');
+  no(battle.swims(pond), 'в замёрзшей луже — как на суше');
+  no(battle.free(0, 2), 'по морю не пройти');
+  ok(battle.free(7, 2), 'по льду лужи можно ходить');
+  ok(battle.arms.length > 0 && battle.arms.every((arm) => arm.tower === sea && Math.floor(arm.x) < 3),
+    'щупальца — только в море');
 });
 
 test('полёт: дракон с перелётом перелетает и на клетку над водой или горой', () => {

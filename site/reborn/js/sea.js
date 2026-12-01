@@ -1218,6 +1218,85 @@ export function seaRelief(ctx, battle) {
   return { hills: null, low: null, high: sea.blank, liquid: battle.liquid };
 }
 
+const ICE = { light: '#eef9ff', mid: '#c4e6f7', deep: '#94cbe6', frost: 'rgba(255, 255, 255, .55)',
+  crack: 'rgba(255, 255, 255, .8)', vein: 'rgba(70, 130, 170, .45)', shade: 'rgba(30, 70, 110, .45)' };
+
+function paintPondIce(target, battle, sea) {
+  const cells = Array.from(battle.ponds);
+  if (!cells.length) return;
+  const at = (i) => [i % SIZE, Math.floor(i / SIZE)], canvas = canvasOf(sea.W), ctx = canvas.getContext('2d');
+  ctx.setTransform(sea.res, 0, 0, sea.res, -EDGE * sea.res, -EDGE * sea.res);
+  ctx.save();
+  ctx.beginPath();
+  for (const i of cells) {
+    const [x, y] = at(i);
+    ctx.rect(field(x), field(y), CELL, CELL);
+  }
+  ctx.clip();
+  const xs = cells.map((i) => at(i)[0]), ys = cells.map((i) => at(i)[1]);
+  const x0 = field(Math.min(...xs)), y0 = field(Math.min(...ys)), x1 = field(Math.max(...xs) + 1), y1 = field(Math.max(...ys) + 1);
+  const sheet = ctx.createLinearGradient(x0, y0, x1, y1);
+  sheet.addColorStop(0, ICE.light);
+  sheet.addColorStop(0.5, ICE.mid);
+  sheet.addColorStop(1, ICE.deep);
+  ctx.fillStyle = sheet;
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  for (const i of cells) {
+    const [x, y] = at(i);
+    for (let k = 0; k < 7; k++) {
+      const r = 2 + hash(x * 7 + k, y, 801) * 7;
+      const glow = ctx.createRadialGradient(field(x + hash(x, y * 5 + k, 802)), field(y + hash(x * 3 + k, y, 803)), 0,
+        field(x + hash(x, y * 5 + k, 802)), field(y + hash(x * 3 + k, y, 803)), r);
+      glow.addColorStop(0, ICE.frost);
+      glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(field(x) - 8, field(y) - 8, CELL + 16, CELL + 16);
+    }
+  }
+  ctx.lineCap = 'round';
+  for (const i of cells) {
+    const [x, y] = at(i);
+    if (hash(x, y, 804) > 0.7) continue;
+    let px = field(x + 0.2 + hash(x, y, 805) * 0.6), py = field(y + 0.2 + hash(x, y, 806) * 0.6);
+    let angle = hash(x, y, 807) * Math.PI * 2;
+    const points = [[px, py]];
+    for (let k = 0; k < 4; k++) {
+      angle += (hash(x + k, y, 808) - 0.5) * 1.6;
+      px += Math.cos(angle) * (5 + hash(x, y + k, 809) * 7);
+      py += Math.sin(angle) * (5 + hash(x, y + k, 809) * 7);
+      points.push([px, py]);
+    }
+    for (const [style, width] of [[ICE.vein, 1.6], [ICE.crack, 0.6]]) {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      points.forEach(([cx, cy], k) => (k ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy)));
+      ctx.stroke();
+    }
+  }
+  const pond = new Set(cells);
+  for (const i of cells) {
+    const [x, y] = at(i);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (pond.has((y + dy) * SIZE + x + dx)) continue;
+      const edge = dx ? field(x + (dx > 0 ? 1 : 0)) : field(y + (dy > 0 ? 1 : 0));
+      const shade = dx ? ctx.createLinearGradient(edge, 0, edge - dx * 7, 0) : ctx.createLinearGradient(0, edge, 0, edge - dy * 7);
+      shade.addColorStop(0, ICE.shade);
+      shade.addColorStop(1, 'rgba(30, 70, 110, 0)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(field(x), field(y), CELL, CELL);
+    }
+  }
+  ctx.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(sea.open, 0, 0);
+  const smooth = target.imageSmoothingEnabled;
+  target.imageSmoothingEnabled = true;
+  target.drawImage(canvas, EDGE, EDGE, SIZE * CELL, SIZE * CELL);
+  target.imageSmoothingEnabled = smooth;
+}
+
 export function paintSeaGround(ctx, battle) {
   const sea = seaOf(battle, scaleOf(ctx)), side = SIZE * CELL;
   const smooth = ctx.imageSmoothingEnabled;
@@ -1229,6 +1308,7 @@ export function paintSeaGround(ctx, battle) {
   ctx.rect(EDGE, EDGE, side, side);
   ctx.clip();
   for (const item of drifts(battle)) drift(ctx, item);
+  if (battle.liquid === 'ice') paintPondIce(ctx, battle, sea);
   paintPiers(ctx, battle, sea.deck);
   paintBoardwalk(ctx, battle, linesOf(battle, field), sea.open);
   gangways(ctx, battle);
@@ -1292,6 +1372,13 @@ export function paintSeaWaves(ctx, battle, clock) {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(sea.open, 0, 0);
+    if (battle.liquid === 'ice' && battle.ponds.size) {
+      g.globalCompositeOperation = 'destination-out';
+      g.setTransform(k, 0, 0, k, 0, 0);
+      for (const at of battle.ponds) g.fillRect((at % SIZE) * CELL - 1, Math.floor(at / SIZE) * CELL - 1, CELL + 2, CELL + 2);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+    }
   }
   const side = SIZE * CELL;
   ctx.drawImage(kept.canvas, EDGE, EDGE, side, side);

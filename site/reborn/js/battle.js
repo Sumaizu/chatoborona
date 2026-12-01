@@ -281,6 +281,7 @@ export class Battle {
     this.armKey = '';
     this.armOrder = 0;
     this.frozen = false;
+    this.ponds = new Set();
     this.cooled = false;
     this.liquid = null;
     this.rain = null;
@@ -368,21 +369,46 @@ export class Battle {
   }
 
   _terrain() {
-    const firm = this.rules.ice || this.frozen || this.cooled;
+    const firm = this.rules.ice || this.frozen || this.cooled, open = this.biome === 'sea';
+    this.ponds = open ? this._pondsOf() : new Set();
+    const icy = (at) => firm && (!open || this.ponds.has(at));
     this.rough = new Set();
     this.tiles.forEach((tile, at) => {
-      if (UNSAFE.has(tile) && !(firm && FROZEN.has(tile))) this.rough.add(at);
+      if (UNSAFE.has(tile) && !(icy(at) && FROZEN.has(tile))) this.rough.add(at);
     });
     this.seaOf.fill(-1);
     this.seaCells = [];
     this.armKey = '';
     this.arms = [];
-    if (!this.rules.ice && (!this.rules.dry || this.rules.swim) && !this.frozen) this._seas();
+    if (!this.rules.ice && (!this.rules.dry || this.rules.swim) && (!this.frozen || open)) this._seas(icy);
     this.liquid = this.cooled ? 'basalt' : this.frozen ? 'ice' : null;
   }
 
-  _seas() {
-    const tile = (at) => this.tiles[at];
+  _pondsOf() {
+    const ponds = new Set(), seen = new Set();
+    for (let start = 0; start < SIZE * SIZE; start++) {
+      if (!SEAS.has(this.tiles[start]) || seen.has(start)) continue;
+      const cells = [start];
+      let edge = false;
+      seen.add(start);
+      for (let k = 0; k < cells.length; k++) {
+        const x = cells[k] % SIZE, y = (cells[k] - x) / SIZE;
+        if (x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1) edge = true;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const next = (y + dy) * SIZE + x + dx;
+          if (inside(x + dx, y + dy) && !seen.has(next) && SEAS.has(this.tiles[next])) {
+            seen.add(next);
+            cells.push(next);
+          }
+        }
+      }
+      if (!edge) for (const at of cells) ponds.add(at);
+    }
+    return ponds;
+  }
+
+  _seas(icy = () => false) {
+    const tile = (at) => (icy(at) ? '' : this.tiles[at]);
     for (let start = 0; start < SIZE * SIZE; start++) {
       if (!SEAS.has(tile(start)) || this.seaOf[start] >= 0) continue;
       const id = this.seaCells.length, cells = [], queue = [start], seen = new Set([start]);
@@ -2355,8 +2381,11 @@ export class Battle {
     const now = this.time;
     const nettable = kind === 'net' && Boolean(mob.kind && mob.kind.nettable);
     if (mob.dead || steady(mob, now) && !nettable || mob.info.boss && !boss && !nettable) return false;
+    const gap = kind === 'net' && mob.kind ? mob.kind.netGap || 0 : 0;
+    if (gap && now < (mob.netFree || 0)) return false;
     mob.stuck = { until: now + time, by: t, dps, kind };
     if (kind === 'net') mob.netUntil = Math.max(mob.netUntil, mob.stuck.until);
+    if (gap) mob.netFree = now + gap;
     mob.helpers.add(t);
     return true;
   }
