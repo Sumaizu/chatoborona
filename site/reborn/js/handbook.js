@@ -279,7 +279,7 @@ function skillRow(skills, numberOf) {
 }
 
 function skillItem(skill, number) {
-  const many = skill.max > 1 ? h('span', 'max', 'до ' + skill.max + ' раз') : null;
+  const many = skill.max > 1 ? h('span', 'max', 'можно взять ' + skill.max + ' раза') : null;
   return h('li', 'skill', h('div', 'skill-head', h('i', 'num', String(number)), b(skill.name), many),
     p(capital(skill.text) + '.'));
 }
@@ -314,7 +314,8 @@ function classes() {
   return section('classes', 'Классы',
     p('Классов ' + CLASSES.length + ', класс выпадает случайно. У каждого три стиля — первый камень навыка выбирает '
       + 'один из них. Дальше в выборе только навыки своего стиля и общие способности класса. Номера — те же, что в '
-      + 'выборе в игре: выпал камень — пиши в чат эту цифру.'),
+      + 'выборе в игре: выпал камень — пиши в чат эту цифру. Навыки с жёлтой пометкой «можно взять 2–3 раза» можно '
+      + 'брать повторно; в игре у них счётчик, например «1/3».'),
     h('nav', 'class-index', CLASSES.map((cls) => {
       const link = h('a', '', picture(heroUrl(cls.id, 64)), cls.name);
       link.href = '#class-' + cls.id;

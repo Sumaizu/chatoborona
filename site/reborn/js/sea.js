@@ -14,8 +14,7 @@ const WATER = { foam: [244, 251, 255], sand: [86, 214, 206], shallow: [38, 176, 
   deep: [12, 74, 134], abyss: [8, 44, 92], under: [6, 30, 58] };
 const WOOD = { road: ['#a87f50', '#b48b59', '#9c7448', '#bd9662', '#a27a4c'],
   lower: ['#5a412a', '#634830', '#523b26', '#6a4d33'], pier: ['#8f6c45', '#9a774d', '#86643f', '#a07c52'],
-  beam: '#2b1c10', grain: 'rgba(52, 30, 12, .3)', shine: 'rgba(255, 236, 200, .16)', nail: '#2a2018',
-  post: '#3a2a1b', ring: '#6e5236' };
+  beam: '#2b1c10', grain: 'rgba(52, 30, 12, .3)', shine: 'rgba(255, 236, 200, .16)', nail: '#2a2018' };
 const HULL = { deck: ['#6e4f30', '#775535', '#664829', '#80603c'], rope: '#c2a878' };
 
 const field = (v) => EDGE + v * CELL;
@@ -147,7 +146,20 @@ function canvasOf(side) {
   return canvas;
 }
 
-function structureMask(battle, res, W, lines) {
+function deckMaskOf(battle, res, W) {
+  const shape = canvasOf(W), sg = shape.getContext('2d');
+  sg.scale(res, res);
+  sg.fillStyle = '#000';
+  deckShape(sg, battle, 0, 0);
+  const alpha = sg.getImageData(0, 0, W, W).data, covered = new Uint8Array(W * W), r = DECK.smooth * res;
+  for (let i = 0; i < W * W; i++) covered[i] = alpha[i * 4 + 3] > 127 ? 1 : 0;
+  const flip = (mask) => mask.map((v) => 1 - v);
+  const grow = (mask) => distances(mask, W).map((v) => (v <= r ? 1 : 0));
+  const shrink = (mask) => distances(flip(mask), W).map((v) => (v > r ? 1 : 0));
+  return Uint8Array.from(grow(shrink(shrink(grow(covered)))));
+}
+
+function structureMask(battle, res, W, lines, covered) {
   const canvas = canvasOf(W), g = canvas.getContext('2d');
   g.scale(res, res);
   g.lineCap = 'round';
@@ -159,7 +171,6 @@ function structureMask(battle, res, W, lines) {
     g.stroke();
   }
   g.fillStyle = '#000';
-  deckShape(g, battle, 0, 0);
   const w = wreckOf(battle);
   if (w) {
     g.translate(-EDGE, -EDGE);
@@ -170,7 +181,7 @@ function structureMask(battle, res, W, lines) {
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const data = g.getImageData(0, 0, W, W).data, solid = new Uint8Array(W * W);
-  for (let i = 0; i < W * W; i++) solid[i] = data[i * 4 + 3] > 250 ? 1 : 0;
+  for (let i = 0; i < W * W; i++) solid[i] = data[i * 4 + 3] > 250 || covered[i] ? 1 : 0;
   return solid;
 }
 
@@ -270,11 +281,12 @@ function seaOf(battle, res) {
   const kept = seas.get(battle);
   if (kept && Math.abs(kept.res - res) < 0.01) return kept;
   const W = Math.round(SIZE * CELL * res), lines = linesOf(battle, local);
-  const solid = structureMask(battle, res, W, lines), d = distances(solid, W);
+  const covered = deckMaskOf(battle, res, W), solid = structureMask(battle, res, W, lines, covered);
+  const d = distances(solid, W);
   const open = openMask(solid, W), w = wreckOf(battle);
   const fresh = { res, W, blank: canvasOf(W), water: paintWater(res, W, solid, d), open, wreck: w,
     hull: w && hullTexture(battle, w, res, W), foam: w && foamOf(w, res, W, open),
-    deck: paintDeck(battle, res, W) };
+    deck: paintDeck(battle, res, W, covered) };
   seas.set(battle, fresh);
   return fresh;
 }
@@ -305,32 +317,7 @@ function grainAcross(g, a, b, n, seed) {
   }
 }
 
-function post(g, x, y, seed) {
-  const r = 1.75 + hash(seed, 1, 81) * 0.5, sides = 7;
-  g.beginPath();
-  for (let k = 0; k < sides; k++) {
-    const a = k / sides * Math.PI * 2 + hash(seed, k, 82), rr = r * (0.82 + 0.3 * hash(seed, k, 83));
-    g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.92);
-  }
-  g.closePath();
-  g.fillStyle = 'rgba(4, 20, 40, .45)';
-  g.save();
-  g.translate(1.2, 1.6);
-  g.fill();
-  g.restore();
-  g.fillStyle = WOOD.post;
-  g.fill();
-  g.strokeStyle = 'rgba(232, 246, 255, .55)';
-  g.lineWidth = 0.45;
-  g.stroke();
-  g.strokeStyle = WOOD.ring;
-  g.lineWidth = 0.35;
-  g.beginPath();
-  g.ellipse(x - 0.2, y - 0.25, r * 0.5, r * 0.42, hash(seed, 2, 84), 0, Math.PI * 1.7);
-  g.stroke();
-}
-
-const DECK = { round: 7, under: 4, inset: 0.6, fillet: 7, ragged: 2.2, light: [-0.6, -0.8], width: [[4.2, 5.2],
+const DECK = { round: 7, under: 4, inset: 0.6, fillet: 7, ragged: 2.2, band: 4, smooth: 4, light: [-0.6, -0.8], width: [[4.2, 5.2],
   [5.4, 6.6], [6.8, 8]], length: [9, 24], knots: 0.5 };
 const REACH = { pier: 0, under: DECK.under, water: -DECK.inset };
 const TONES = [
@@ -348,9 +335,40 @@ function decked(battle) {
   return cells;
 }
 
+function quartersOf(battle) {
+  const deck = decked(battle), road = new Set(battle.road.map(([x, y]) => y * SIZE + x)), linked = new Set();
+  const at = ([x, y]) => y * SIZE + x, full = new Set();
+  for (const line of [battle.path, battle.branch || []]) {
+    if (!line.length) continue;
+    full.add(at(line[0]));
+    full.add(at(line[line.length - 1]));
+    for (let i = 1; i < line.length; i++) {
+      linked.add(at(line[i - 1]) + ':' + at(line[i]));
+      linked.add(at(line[i]) + ':' + at(line[i - 1]));
+    }
+  }
+  if (battle.branch && battle.branch.length) {
+    const end = at(battle.branch[battle.branch.length - 1]), merge = at(battle.path[battle.merge]);
+    linked.add(end + ':' + merge);
+    linked.add(merge + ':' + end);
+    full.add(merge);
+  }
+  const solid = (from, x, y) => inside(x, y) && deck.has(y * SIZE + x) && !linked.has(from + ':' + (y * SIZE + x));
+  const quarters = new Map();
+  for (const cell of deck) {
+    const x = cell % SIZE, y = Math.floor(cell / SIZE);
+    const keep = !road.has(cell) || full.has(cell);
+    quarters.set(cell, [[-1, -1], [1, -1], [-1, 1], [1, 1]].filter(([sx, sy]) => {
+      const a = solid(cell, x + sx, y), b = solid(cell, x, y + sy);
+      return keep || a && b || (a || b) && solid(cell, x + sx, y + sy);
+    }).map(([sx, sy]) => sx + ',' + sy));
+  }
+  return quarters;
+}
+
 function regionsOf(battle) {
-  const deck = decked(battle), list = [];
-  const pier = (x, y) => inside(x, y) && deck.has(y * SIZE + x);
+  const deck = decked(battle), list = [], quarters = quartersOf(battle);
+  const filled = (x, y, sx, sy) => inside(x, y) && (quarters.get(y * SIZE + x) || []).includes(sx + ',' + sy);
   const kind = (x, y) => {
     if (!inside(x, y)) return 'under';
     if (deck.has(y * SIZE + x)) return 'pier';
@@ -360,16 +378,28 @@ function regionsOf(battle) {
     const x = cell % SIZE, y = Math.floor(cell / SIZE);
     if (deck.has(cell)) {
       const l = kind(x - 1, y), r = kind(x + 1, y), t = kind(x, y - 1), b = kind(x, y + 1);
-      const box = [x * CELL - REACH[l], y * CELL - REACH[t], (x + 1) * CELL + REACH[r], (y + 1) * CELL + REACH[b]];
-      const corners = [];
-      if (l === 'water' && t === 'water') corners.push([-1, -1]);
-      if (r === 'water' && t === 'water') corners.push([1, -1]);
-      if (l === 'water' && b === 'water') corners.push([-1, 1]);
-      if (r === 'water' && b === 'water') corners.push([1, 1]);
-      list.push({ cell, box, corners, water: { l, r, t, b } });
+      const own = quarters.get(cell);
+      if (own.length === 4) {
+        const box = [x * CELL - REACH[l], y * CELL - REACH[t], (x + 1) * CELL + REACH[r], (y + 1) * CELL + REACH[b]];
+        const corners = [];
+        if (l === 'water' && t === 'water') corners.push([-1, -1]);
+        if (r === 'water' && t === 'water') corners.push([1, -1]);
+        if (l === 'water' && b === 'water') corners.push([-1, 1]);
+        if (r === 'water' && b === 'water') corners.push([1, 1]);
+        list.push({ cell, box, corners, water: { l, r, t, b } });
+        return;
+      }
+      for (const key of own) {
+        const [sx, sy] = key.split(',').map(Number), side = sx < 0 ? l : r, end = sy < 0 ? t : b, mid = CELL / 2;
+        const box = [x * CELL + (sx < 0 ? -REACH[side] : mid), y * CELL + (sy < 0 ? -REACH[end] : mid),
+          x * CELL + (sx < 0 ? mid : CELL + REACH[side]), y * CELL + (sy < 0 ? mid : CELL + REACH[end])];
+        const water = { l: sx < 0 ? side : 'pier', r: sx > 0 ? side : 'pier', t: sy < 0 ? end : 'pier',
+          b: sy > 0 ? end : 'pier' };
+        list.push({ cell, box, corners: side === 'water' && end === 'water' ? [[sx, sy]] : [], water });
+      }
     } else if (tile === 'lake') {
       for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        if (!pier(x + dx, y) || !pier(x, y + dy)) continue;
+        if (!filled(x + dx, y, -dx, dy) || !filled(x, y + dy, dx, -dy)) continue;
         const cx = (dx < 0 ? x : x + 1) * CELL, cy = (dy < 0 ? y : y + 1) * CELL, F = DECK.fillet;
         list.push({ cell, fillet: true, corner: [cx, cy], center: [cx - dx * F, cy - dy * F] });
       }
@@ -405,6 +435,17 @@ function deckShape(g, battle, ox, oy) {
   g.beginPath();
   for (const region of regionsOf(battle)) regionPath(g, region, ox, oy);
   g.fill();
+  g.save();
+  g.translate(ox, oy);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.lineWidth = CELL * HALF * 2 + DECK.band;
+  g.strokeStyle = g.fillStyle;
+  for (const line of linesOf(battle, local)) {
+    trail(g, line);
+    g.stroke();
+  }
+  g.restore();
 }
 
 function layoutOf(cell) {
@@ -464,16 +505,8 @@ function plankColor(row, seg, cell, u, a, depth) {
   return { color, lit, side, seed, end: Math.min(u - seg[0], seg[1] - u), depth };
 }
 
-function paintDeck(battle, res, W) {
-  const shape = canvasOf(W), sg = shape.getContext('2d');
-  sg.scale(res, res);
-  sg.fillStyle = '#000';
-  deckShape(sg, battle, 0, 0);
-  const alpha = sg.getImageData(0, 0, W, W).data, covered = new Uint8Array(W * W), outside = new Uint8Array(W * W);
-  for (let i = 0; i < W * W; i++) {
-    covered[i] = alpha[i * 4 + 3] > 127 ? 1 : 0;
-    outside[i] = 1 - covered[i];
-  }
+function paintDeck(battle, res, W, covered) {
+  const outside = covered.map((v) => 1 - v);
   const depthOf = distances(outside, W), canvas = canvasOf(W), g = canvas.getContext('2d');
   const image = g.createImageData(W, W), data = image.data, layouts = new Map(), deck = decked(battle);
   const layout = (cell) => layouts.get(cell) || layouts.set(cell, layoutOf(cell)).get(cell);
@@ -515,31 +548,142 @@ function paintDeck(battle, res, W) {
   return canvas;
 }
 
+const FENCES = ['rail', 'double', 'picket', 'broken', 'stubs', 'plain'];
+
+function railLine(g, p, q, width = 2.8) {
+  for (const [dx, dy, w, color] of [[0.7, 1.1, width + 0.8, 'rgba(0, 0, 0, .35)'], [0, 0, width + 0.6, '#3a2412'],
+    [0, 0, width, '#80562f'], [-0.3, -0.4, width * 0.42, '#b98a54']]) {
+    g.beginPath();
+    g.moveTo(p[0] + dx, p[1] + dy);
+    g.lineTo(q[0] + dx, q[1] + dy);
+    g.lineWidth = w;
+    g.strokeStyle = color;
+    g.stroke();
+  }
+}
+
+function postCap(g, x, y, angle, w, h) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.fillStyle = 'rgba(0, 0, 0, .4)';
+  g.fillRect(-w / 2 + 0.7, -h / 2 + 1, w, h);
+  const wood = g.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+  wood.addColorStop(0, '#c0915a');
+  wood.addColorStop(1, '#5e3e20');
+  g.fillStyle = wood;
+  g.fillRect(-w / 2, -h / 2, w, h);
+  g.strokeStyle = '#2e1c0e';
+  g.lineWidth = 0.5;
+  g.strokeRect(-w / 2 + 0.25, -h / 2 + 0.25, w - 0.5, h - 0.5);
+  g.restore();
+}
+
+function fence(g, edge) {
+  const { a, b, out, kind, seed } = edge, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (kind === 'plain' || len < 6) return;
+  const t = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], angle = Math.atan2(t[1], t[0]);
+  const at = (d, inset) => [a[0] + t[0] * d - out[0] * inset, a[1] + t[1] * d - out[1] * inset];
+  g.save();
+  g.lineCap = 'butt';
+  if (kind === 'stubs') {
+    for (let d = 4 + hash(seed, 1, 490) * 4; d < len - 3; d += 7 + hash(seed, Math.round(d), 491) * 7) {
+      const reach = 4 + hash(seed, Math.round(d), 492) * 7, tilt = (hash(seed, Math.round(d), 493) - 0.5) * 0.5;
+      const [x, y] = at(d, -reach / 2 + 2), turn = Math.atan2(out[1], out[0]) + tilt;
+      plankAt(g, x, y, reach + 4, 3 + hash(seed, Math.round(d), 494) * 1.2, turn,
+        WOOD.road[Math.floor(hash(seed, Math.round(d), 495) * WOOD.road.length)]);
+      shards(g, x + out[0] * reach / 2, y + out[1] * reach / 2, 3, 2.5, seed + Math.round(d));
+    }
+  } else if (kind === 'picket') {
+    railLine(g, at(1, 2.2), at(len - 1, 2.2), 1.6);
+    for (let d = 1.6; d < len - 1; d += 3.4) postCap(g, ...at(d, 1.6), angle, 2.2, 4.4);
+  } else if (kind === 'double') {
+    railLine(g, at(0, 1), at(len, 1));
+    railLine(g, at(0, 4.2), at(len, 4.2));
+    for (let d = 0; d <= len + 0.1; d += len / Math.max(1, Math.round(len / 12))) postCap(g, ...at(d, 2.6), angle, 2.8, 6);
+  } else if (kind === 'broken') {
+    const cut = len * (0.3 + hash(seed, 2, 496) * 0.25), gap = 5 + hash(seed, 3, 497) * 5;
+    railLine(g, at(0, 1.2), at(cut, 1.2));
+    railLine(g, at(Math.min(len, cut + gap), 1.2), at(len, 1.2));
+    shards(g, ...at(cut, 1.2), 4, 2, seed);
+    shards(g, ...at(Math.min(len, cut + gap), 1.2), 4, 2, seed + 1);
+    postCap(g, ...at(0, 1.2), angle, 3, 3);
+    postCap(g, ...at(len, 1.2), angle, 3, 3);
+    if (hash(seed, 7, 501) < 0.3) {
+      const [x, y] = at(cut + gap / 2, -6 - hash(seed, 4, 498) * 4);
+      plankAt(g, x, y, 8 + hash(seed, 5, 499) * 5, 2.6, angle + (hash(seed, 6, 500) - 0.5) * 1.2, '#8a6238');
+    }
+  } else {
+    railLine(g, at(0, 1.2), at(len, 1.2));
+    for (let d = 0; d <= len + 0.1; d += len / Math.max(1, Math.round(len / 12))) postCap(g, ...at(d, 1.2), angle, 3.2, 3.2);
+  }
+  g.restore();
+}
+
 function paintPiers(ctx, battle, deck) {
   const ox = EDGE, oy = EDGE, regions = regionsOf(battle), side = SIZE * CELL;
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(deck, ox, oy, side, side);
   ctx.imageSmoothingEnabled = smooth;
-  const placed = new Set();
+  const edges = [];
+  const kindOf = (along, line, dir) => FENCES[Math.floor(hash(Math.floor(along / 3), line * 4 + dir, 485) * FENCES.length)];
   for (const region of regions) {
     if (region.fillet) continue;
-    const [x0, y0, x1, y1] = region.box, w = region.water, R = DECK.round * 0.75, spots = [];
-    const corner = (sx, sy) => region.corners.some(([a, b]) => a === sx && b === sy);
-    if (w.t === 'water') spots.push([x0 + (corner(-1, -1) ? R : 3), y0], [x1 - (corner(1, -1) ? R : 3), y0]);
-    if (w.b === 'water') spots.push([x0 + (corner(-1, 1) ? R : 3), y1], [x1 - (corner(1, 1) ? R : 3), y1]);
-    if (w.l === 'water') spots.push([x0, y0 + (corner(-1, -1) ? R : 3)], [x0, y1 - (corner(-1, 1) ? R : 3)]);
-    if (w.r === 'water') spots.push([x1, y0 + (corner(1, -1) ? R : 3)], [x1, y1 - (corner(1, 1) ? R : 3)]);
-    spots.forEach(([x, y], k) => {
-      const key = Math.round(x / 4) + ',' + Math.round(y / 4);
-      if (placed.has(key)) return;
-      placed.add(key);
-      post(ctx, ox + x, oy + y, region.cell * 8 + k);
-    });
+    const [x0, y0, x1, y1] = region.box, w = region.water, R = DECK.round * 0.75, cx = region.cell % SIZE;
+    const cy = Math.floor(region.cell / SIZE), corner = (sx, sy) => region.corners.some(([a, b]) => a === sx && b === sy);
+    const add = (a, b, out, kind) => {
+      edges.push({ a: [ox + a[0], oy + a[1]], b: [ox + b[0], oy + b[1]], out, kind, seed: region.cell * 4 + edges.length });
+    };
+    if (w.t === 'water') add([x0 + (corner(-1, -1) ? R : 3), y0], [x1 - (corner(1, -1) ? R : 3), y0], [0, -1], kindOf(cx, cy, 0));
+    if (w.b === 'water') add([x0 + (corner(-1, 1) ? R : 3), y1], [x1 - (corner(1, 1) ? R : 3), y1], [0, 1], kindOf(cx, cy, 1));
+    if (w.l === 'water') add([x0, y0 + (corner(-1, -1) ? R : 3)], [x0, y1 - (corner(-1, 1) ? R : 3)], [-1, 0], kindOf(cy, cx, 2));
+    if (w.r === 'water') add([x1, y0 + (corner(1, -1) ? R : 3)], [x1, y1 - (corner(1, 1) ? R : 3)], [1, 0], kindOf(cy, cx, 3));
+  }
+  for (const edge of edges) fence(ctx, edge);
+}
+
+const RAIL = { off: 0.9, width: 3.6, joint: 26 };
+
+function rails(ctx, line, half, seed) {
+  for (const side of [-1, 1]) {
+    const points = [];
+    for (let d = 0; d <= line.length; d += 1) {
+      const p = pointAt(line, Math.min(d, line.length));
+      points.push([p.x - p.ty * side * (half + RAIL.off), p.y + p.tx * side * (half + RAIL.off)]);
+    }
+    const path = (dx, dy) => {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
+    };
+    for (const [dx, dy, width, color] of [[0.7, 1.1, RAIL.width + 0.8, 'rgba(0, 0, 0, .38)'],
+      [0, 0, RAIL.width + 0.6, '#3a2412'], [0, 0, RAIL.width, '#7a5230'], [-0.25, -0.35, RAIL.width * 0.45, '#b2834f'],
+      [-0.45, -0.6, 0.5, 'rgba(255, 228, 186, .55)']]) {
+      path(dx, dy);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+    }
+    const shift = hash(seed, side + 2, 470) * RAIL.joint;
+    for (let d = shift; d < line.length; d += RAIL.joint * (0.8 + hash(seed, Math.round(d), 471) * 0.4)) {
+      const p = pointAt(line, d), x = p.x - p.ty * side * (half + RAIL.off), y = p.y + p.tx * side * (half + RAIL.off);
+      ctx.strokeStyle = '#2a190c';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(x - p.ty * RAIL.width / 2, y + p.tx * RAIL.width / 2);
+      ctx.lineTo(x + p.ty * RAIL.width / 2, y - p.tx * RAIL.width / 2);
+      ctx.stroke();
+      ctx.fillStyle = '#cfc6b4';
+      for (const k of [-2.2, 2.2]) {
+        ctx.beginPath();
+        ctx.arc(x + p.tx * k, y + p.ty * k, 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 }
 
-function paintBoardwalk(ctx, battle, lines, open) {
+function paintBoardwalk(ctx, battle, lines) {
   const half = CELL * HALF;
   ctx.save();
   ctx.lineCap = 'round';
@@ -578,24 +722,9 @@ function paintBoardwalk(ctx, battle, lines, open) {
     ctx.strokeStyle = 'rgba(70, 40, 16, .12)';
     ctx.stroke();
   }
+  lines.forEach((line, r) => rails(ctx, line, half, r));
   junction(ctx, battle, lines);
   ctx.restore();
-  const g = open.getContext('2d'), W = open.width, res = W / (SIZE * CELL);
-  const pixels = g.getImageData(0, 0, W, W).data;
-  const water = (x, y) => {
-    const px = Math.round(x * res), py = Math.round(y * res);
-    return px >= 0 && py >= 0 && px < W && py < W && pixels[(py * W + px) * 4 + 3] > 0;
-  };
-  lines.forEach((line, r) => {
-    for (let s = CELL * 0.5; s < line.length - CELL * 0.3; s += CELL * POST_STEP) {
-      const p = pointAt(line, s);
-      for (const side of [-1, 1]) {
-        const x = p.x - p.ty * side * (half + 0.3), y = p.y + p.tx * side * (half + 0.3);
-        const out = [x - p.ty * side * 2.6 - EDGE, y + p.tx * side * 2.6 - EDGE];
-        if (water(out[0], out[1])) post(ctx, x, y, r * 4999 + Math.round(s) * 2 + side);
-      }
-    }
-  });
 }
 
 function wreckOf(battle) {
@@ -736,6 +865,10 @@ function ribs(g, w, roll) {
 
 const HULL_WOOD = [[118, 84, 50], [128, 92, 56], [108, 76, 46], [134, 100, 62], [112, 86, 60], [100, 74, 50]];
 
+function clearOfDoors(w, u, v, pad) {
+  return !w.holes.some((h) => Math.abs(v - h) < CELL * HALF + pad && u > -WRECK.hold - pad);
+}
+
 function breachesOf(w) {
   const roll = (k, i = 0) => hash(w.seed, k * 7 + i, 321), list = [];
   for (let k = 0; k < 3; k++) {
@@ -780,6 +913,16 @@ function hullTexel(w, u, v, d, lit, breaches) {
   const len = 15 + hash(row, w.seed, 374) * 20, shift = hash(row, w.seed, 375) * len;
   const seg = Math.floor((v + shift) / len);
   const along = (v + shift) - seg * len, seed = row * 131 + seg;
+  if (hash(seed, w.seed, 392) < 0.07 && clearOfDoors(w, u, v, 8) && d > rim + 3) {
+    const ragged = 1.4 + noise(px * 2, seed, 393) * 2.2, end = Math.min(along, len - along);
+    if (end > ragged) {
+      const beam = Math.abs(((v - w.low) % 26 + 26) % 26 - 13) > 11.4;
+      let color = beam ? [62, 42, 24] : mix([8, 5, 2], [30, 20, 11], step(2.2, 0, Math.abs(Math.abs(px) - 2.2)));
+      if (beam) color = mix(color, [150, 110, 66], clamp(lit) * 0.3);
+      return mix(color, [10, 6, 3], step(ragged + 1.6, ragged, end) * 0.5);
+    }
+    if (end > ragged - 0.9) return mix([176, 134, 84], [96, 64, 36], (end - ragged + 0.9) / 0.9);
+  }
   const base = HULL_WOOD[Math.floor(hash(seed, w.seed, 376) * HULL_WOOD.length)];
   const tone = 0.86 + 0.24 * hash(seed, 1, 377);
   let warp = noise(v / 12, px / 1.6 + seed, 378) * 2.2 + noise(v / 4, px * 1.4 + seed, 379) * 0.5;
@@ -853,58 +996,78 @@ function hullTexture(battle, w, res, W) {
   return canvas;
 }
 
-function mast(g, w, roll) {
-  const { low, high, back, front } = w;
-  const mx = back + (front - back) * 0.3, my = low + (high - low) * (0.18 + roll(1, 30) * 0.06);
-  const fall = Math.PI / 2 + (roll(2, 30) - 0.5) * 0.3, length = (high - low) * 0.66;
-  g.save();
-  g.translate(mx, my);
-  g.rotate(fall);
-  g.fillStyle = 'rgba(0, 0, 0, .4)';
-  g.fillRect(2, 2.4, length, 5);
-  const pole = g.createLinearGradient(0, -2.5, 0, 2.5);
-  pole.addColorStop(0, '#9a7044');
-  pole.addColorStop(0.4, '#6b4a2a');
-  pole.addColorStop(1, '#24160b');
-  g.fillStyle = pole;
-  g.fillRect(0, -2.5, length, 5);
-  g.strokeStyle = 'rgba(30, 18, 8, .5)';
-  g.lineWidth = 0.35;
-  for (const y of [-1.2, 0.3, 1.5]) {
+function shards(g, x, y, count, spread, seed) {
+  for (let k = 0; k < count; k++) {
+    const a = hash(seed, k, 410) * Math.PI * 2, r = hash(seed, k, 411) * spread, len = 1.6 + hash(seed, k, 412) * 3;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r, turn = hash(seed, k, 413) * Math.PI;
+    const dx = Math.cos(turn) * len, dy = Math.sin(turn) * len, nx = -dy / len * 0.45, ny = dx / len * 0.45;
+    g.fillStyle = 'rgba(0, 0, 0, .35)';
     g.beginPath();
-    g.moveTo(1, y);
-    g.quadraticCurveTo(length / 2, y + (roll(Math.round(y * 3) + 5, 35) - 0.5) * 1.2, length - 1, y);
-    g.stroke();
+    g.moveTo(px - dx / 2 + 0.6, py - dy / 2 + 0.8);
+    g.lineTo(px + dx / 2 + 0.6, py + dy / 2 + 0.8);
+    g.lineTo(px + nx + 0.6, py + ny + 0.8);
+    g.closePath();
+    g.fill();
+    g.fillStyle = hash(seed, k, 414) < 0.5 ? '#c49a62' : '#9a7044';
+    g.beginPath();
+    g.moveTo(px - dx / 2, py - dy / 2);
+    g.lineTo(px + dx / 2, py + dy / 2);
+    g.lineTo(px + nx, py + ny);
+    g.lineTo(px - nx * 0.6, py - ny * 0.6);
+    g.closePath();
+    g.fill();
   }
-  g.fillStyle = '#2a2a30';
-  for (const x of [length * 0.3, length * 0.7]) g.fillRect(x, -2.7, 1.3, 5.4);
-  g.restore();
-  const stump = g.createRadialGradient(mx - w.light[0] * 1.5, my - w.light[1] * 1.5, 0.5, mx, my, 4.6);
-  stump.addColorStop(0, '#b0844e');
-  stump.addColorStop(0.6, '#6b4a2a');
-  stump.addColorStop(1, '#24160b');
-  g.fillStyle = stump;
+}
+
+function coil(g, x, y, r, seed) {
+  g.fillStyle = 'rgba(0, 0, 0, .35)';
   g.beginPath();
-  for (let k = 0; k < 9; k++) {
-    const a = k / 9 * Math.PI * 2, r = 4.4 * (0.82 + 0.3 * roll(k, 33));
-    g.lineTo(mx + Math.cos(a) * r, my + Math.sin(a) * r);
-  }
-  g.closePath();
+  g.ellipse(x + 1.2, y + 1.6, r + 0.8, r * 0.85 + 0.8, 0, 0, Math.PI * 2);
   g.fill();
-  g.strokeStyle = 'rgba(60, 40, 20, .7)';
-  g.lineWidth = 0.35;
-  for (const r of [1.2, 2.3, 3.3]) {
-    g.beginPath();
-    g.ellipse(mx, my, r, r * 0.92, 0.4, 0, Math.PI * 1.85);
-    g.stroke();
+  g.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    const rr = r * (1 - k * 0.28);
+    for (const [width, color] of [[1.6, '#6e5a3a'], [0.9, HULL.rope]]) {
+      g.beginPath();
+      g.ellipse(x, y, rr, rr * 0.85, hash(seed, k, 420), 0, Math.PI * 2);
+      g.lineWidth = width;
+      g.strokeStyle = color;
+      g.stroke();
+    }
   }
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.quadraticCurveTo(x + r + 4, y + 3 + hash(seed, 1, 421) * 3, x + r + 7 + hash(seed, 2, 422) * 4, y + 1);
+  g.lineWidth = 0.9;
   g.strokeStyle = HULL.rope;
-  g.lineWidth = 0.6;
-  for (const side of [-1, 1]) {
-    g.beginPath();
-    g.moveTo(mx, my + side * 3);
-    g.quadraticCurveTo(mx - 4, my + side * 12, back + 2, my + side * (16 + roll(side + 3, 34) * 10));
-    g.stroke();
+  g.stroke();
+}
+
+function wreckage(g, w, roll) {
+  const { low, high, back, front } = w, placed = [], breaches = breachesOf(w);
+  for (let k = 0; k < 40 && placed.length < 13; k++) {
+    const x = back + 10 + (front - 8 - back - 10) * roll(k, 430), y = low + 10 + (high - 16 - low - 10) * roll(k, 431);
+    if (!clearOfDoors(w, x, y, 10)) continue;
+    if (breaches.some((b) => Math.hypot(x - b.u, y - b.v) < b.rv + 6)) continue;
+    if (placed.some(([px, py]) => Math.hypot(x - px, y - py) < 10)) continue;
+    placed.push([x, y]);
+    const kind = roll(k, 432), seed = w.seed * 7 + k, color = HULL.deck[Math.floor(roll(k, 433) * HULL.deck.length)];
+    if (kind < 0.35) {
+      const count = 2 + Math.floor(roll(k, 434) * 2);
+      for (let j = 0; j < count; j++) {
+        plankAt(g, x + (roll(k, 435 + j) - 0.5) * 6, y + (roll(k, 438 + j) - 0.5) * 6, 9 + roll(k, 441 + j) * 8,
+          2.4 + roll(k, 444 + j), roll(k, 447 + j) * Math.PI, HULL.deck[(j + k) % HULL.deck.length]);
+      }
+      shards(g, x, y, 4, 6, seed);
+    } else if (kind < 0.6) {
+      shards(g, x, y, 7 + Math.floor(roll(k, 450) * 5), 5, seed);
+    } else if (kind < 0.75) {
+      coil(g, x, y, 2.6 + roll(k, 451) * 1.2, seed);
+    } else {
+      const turn = roll(k, 452) * Math.PI, len = 12 + roll(k, 453) * 8;
+      plankAt(g, x, y, len, 4.2, turn, color);
+      shards(g, x + Math.cos(turn) * len / 2, y + Math.sin(turn) * len / 2, 5, 3, seed);
+    }
   }
 }
 
@@ -1012,12 +1175,12 @@ function wreck(g, w, sea) {
   for (let k = 0; k < 5; k++) {
     const y = w.low + (w.high - w.low) * (0.3 + roll(k, 40) * 0.55);
     const x = w.back + (w.front - w.back) * (0.15 + roll(k, 41) * 0.4);
-    if (w.holes.some((h) => Math.abs(y - h) < MOUTH.across + 4)) continue;
+    if (!clearOfDoors(w, x, y, 8)) continue;
     if (breachesOf(w).some((b) => Math.hypot(x - b.u, y - b.v) < b.rv + 4)) continue;
     if (roll(k, 42) < 0.5) crate(g, x, y, 5 + roll(k, 43) * 3, roll(k, 44), w.seed + k);
     else keg(g, x, y, 2.3 + roll(k, 45), roll(k, 46));
   }
-  mast(g, w, roll);
+  wreckage(g, w, roll);
   doorways(g, w);
   g.restore();
 }
@@ -1310,7 +1473,7 @@ export function paintSeaGround(ctx, battle) {
   for (const item of drifts(battle)) drift(ctx, item);
   if (battle.liquid === 'ice') paintPondIce(ctx, battle, sea);
   paintPiers(ctx, battle, sea.deck);
-  paintBoardwalk(ctx, battle, linesOf(battle, field), sea.open);
+  paintBoardwalk(ctx, battle, linesOf(battle, field));
   gangways(ctx, battle);
   ctx.restore();
 }

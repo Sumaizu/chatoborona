@@ -142,7 +142,10 @@ td { padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; 
   background: #ff2e4d; color: #fff; font-size: 13px; font-style: normal; font-weight: 900; line-height: 1;
 }
 .style h4 { display: flex; align-items: center; gap: 8px; }
-.max { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.max {
+  padding: 1px 8px; border-radius: 7px; background: rgba(250, 204, 21, .14); box-shadow: inset 0 0 0 1px rgba(250, 204, 21, .55);
+  color: #facc15; font-size: 12px; font-weight: 800; white-space: nowrap;
+}
 
 @media (max-width: 1000px) {
   .skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
