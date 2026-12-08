@@ -98,16 +98,18 @@ function trail(g, line) {
 function junction(ctx, battle, lines) {
   if (lines.length < 2) return;
   const [mx, my] = battle.path[battle.merge], [nx, ny] = battle.path[battle.merge + 1] || battle.path[battle.merge];
-  const cx = field(mx + 0.5), cy = field(my + 0.5), half = CELL * HALF + 0.8, span = Math.hypot(nx - mx, ny - my) || 1;
-  const t = [(nx - mx) / span, (ny - my) / span], n = [-t[1], t[0]];
+  const cx = field(mx + 0.5), cy = field(my + 0.5), half = CELL / 2, span = Math.hypot(nx - mx, ny - my) || 1;
+  const t = [(nx - mx) / span, (ny - my) / span], n = [-t[1], t[0]], rail = CELL * HALF + RAIL.off;
+  const entries = [battle.path[battle.merge - 1], battle.path[battle.merge + 1],
+    battle.branch && battle.branch[battle.branch.length - 1]].filter(Boolean).map(([x, y]) => (x - mx) + ',' + (y - my));
   ctx.save();
   ctx.translate(cx, cy);
+  ctx.beginPath();
+  ctx.rect(-half, -half, half * 2, half * 2);
+  ctx.clip();
   ctx.fillStyle = WOOD.beam;
   ctx.fillRect(-half, -half, half * 2, half * 2);
-  ctx.beginPath();
-  ctx.rect(-half + 0.8, -half + 0.8, half * 2 - 1.6, half * 2 - 1.6);
-  ctx.clip();
-  for (let k = -6, i = 0; k <= 6; k++, i++) {
+  for (let k = -7, i = 0; k <= 7; k++, i++) {
     const o = k * PLANK, a = [t[0] * (o + GAP / 2), t[1] * (o + GAP / 2)], b = [t[0] * (o + PLANK - GAP / 2),
       t[1] * (o + PLANK - GAP / 2)];
     ctx.beginPath();
@@ -121,9 +123,28 @@ function junction(ctx, battle, lines) {
     ctx.fillStyle = WOOD.nail;
     for (const side of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse((a[0] + b[0]) / 2 + n[0] * side * (half - 2.4), (a[1] + b[1]) / 2 + n[1] * side * (half - 2.4), 0.45,
+      ctx.ellipse((a[0] + b[0]) / 2 + n[0] * side * (half - 3), (a[1] + b[1]) / 2 + n[1] * side * (half - 3), 0.45,
         0.45, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+  ctx.lineCap = 'round';
+  const open = (dx, dy) => entries.includes(dx + ',' + dy);
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    if (open(dx, dy)) continue;
+    const ex = dx * rail, ey = dy * rail;
+    railLine(ctx, [ex - dy * half, ey - dx * half], [ex + dy * half, ey + dx * half], RAIL.width);
+  }
+  for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    if (!open(sx, 0) || !open(0, sy)) continue;
+    for (const [dx, dy, w, color] of [[0.7, 1.1, RAIL.width + 0.8, 'rgba(0, 0, 0, .35)'], [0, 0, RAIL.width + 0.6, '#3a2412'],
+      [0, 0, RAIL.width, '#80562f'], [-0.3, -0.4, RAIL.width * 0.42, '#b98a54']]) {
+      ctx.beginPath();
+      ctx.moveTo(sx * rail + dx, sy * half + dy);
+      ctx.quadraticCurveTo(sx * rail + dx, sy * rail + dy, sx * half + dx, sy * rail + dy);
+      ctx.lineWidth = w;
+      ctx.strokeStyle = color;
+      ctx.stroke();
     }
   }
   ctx.restore();
@@ -317,7 +338,7 @@ function grainAcross(g, a, b, n, seed) {
   }
 }
 
-const DECK = { round: 7, under: 4, inset: 0.6, fillet: 7, ragged: 2.2, band: 4, smooth: 4, light: [-0.6, -0.8], width: [[4.2, 5.2],
+const DECK = { round: 7, under: 4, inset: 0.6, fillet: 7, ragged: 2.2, band: 7, smooth: 4, light: [-0.6, -0.8], width: [[4.2, 5.2],
   [5.4, 6.6], [6.8, 8]], length: [9, 24], knots: 0.5 };
 const REACH = { pier: 0, under: DECK.under, water: -DECK.inset };
 const TONES = [
@@ -353,14 +374,17 @@ function quartersOf(battle) {
     linked.add(merge + ':' + end);
     full.add(merge);
   }
-  const solid = (from, x, y) => inside(x, y) && deck.has(y * SIZE + x) && !linked.has(from + ':' + (y * SIZE + x));
+  const solid = (from, x, y) => !inside(x, y) || deck.has(y * SIZE + x) && !linked.has(from + ':' + (y * SIZE + x));
   const quarters = new Map();
   for (const cell of deck) {
     const x = cell % SIZE, y = Math.floor(cell / SIZE);
     const keep = !road.has(cell) || full.has(cell);
+    const lonely = (nx, ny) => solid(cell, nx, ny) && [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .every(([dx, dy]) => (nx + dx === x && ny + dy === y) || !inside(nx + dx, ny + dy)
+        || !deck.has((ny + dy) * SIZE + nx + dx));
     quarters.set(cell, [[-1, -1], [1, -1], [-1, 1], [1, 1]].filter(([sx, sy]) => {
       const a = solid(cell, x + sx, y), b = solid(cell, x, y + sy);
-      return keep || a && b || (a || b) && solid(cell, x + sx, y + sy);
+      return keep || a && b || (a || b) && solid(cell, x + sx, y + sy) || lonely(x + sx, y) || lonely(x, y + sy);
     }).map(([sx, sy]) => sx + ',' + sy));
   }
   return quarters;
