@@ -130,6 +130,8 @@ const STONES = { count: 5, spread: 3.6, size: 2.2, glow: '232, 170, 90' };
 const EARTH_FX = { throw: 0.25, arc: 9, dust: 6, grains: 9, orbit: 5.5 };
 const ROAD_AURA = { zoom: 2, motes: 5, reach: 1.12 };
 const SHOCK = { grow: 0.3, tail: 0.18, zoom: 2, bands: [[0.3, 1, 0.12], [0.15, 0.55, 0.2], [0.05, 0.22, 0.5]] };
+const QUAKE = { trail: 2.5, burst: 1.6, bolts: 4, reach: [0.55, 0.9] };
+
 const ZAP = { glow: '96, 165, 250', mid: '191, 219, 254', core: '255, 255, 255', jag: 0.42, steps: 11 };
 const RAIJU_FX = { rgb: '125, 211, 252', core: '240, 249, 255', reach: 1.5, every: 0.9 };
 const ROD = { tall: 26, coil: 5, bolts: 7 };
@@ -1593,6 +1595,55 @@ export class Scene {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     glow(ctx, x, y, 6, 'rgba(255, 214, 150, 1)', 0.45);
+    ctx.restore();
+  }
+
+  _quake(ctx, e, share) {
+    const front = share * e.life / e.step, Q = QUAKE;
+    e.curves = e.curves || e.lines.map((cells) => {
+      const points = roadCurve(cells.map(([x, y]) => [x - 0.5, y - 0.5])).map(([x, y]) => [at(x), at(y)]), s = [0];
+      for (let i = 1; i < points.length; i++) s.push(s[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+      const near = cells.map(([x, y]) => points.reduce((best, p, i) => (Math.hypot(p[0] - at(x), p[1] - at(y))
+        < Math.hypot(points[best][0] - at(x), points[best][1] - at(y)) ? i : best), 0));
+      return { points, s, near };
+    });
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    e.curves.forEach(({ points, s, near }, line) => {
+      const cells = e.lines[line], step = (j) => {
+        const k = near.findIndex((i) => i >= j);
+        if (k <= 0) return 0;
+        return k - 1 + (s[j] - s[near[k - 1]]) / ((s[near[k]] - s[near[k - 1]]) || 1);
+      };
+      let head = 0;
+      for (let j = 1; j < points.length; j++) {
+        const pos = step(j);
+        if (pos > front) break;
+        head = j;
+        const lit = Math.max(0, 1 - (front - pos) / Q.trail);
+        if (lit <= 0) continue;
+        for (const [w, rgb, a] of [[14, ZAP.glow, 0.16], [6, ZAP.glow, 0.3], [2.4, ZAP.mid, 0.6]]) {
+          ctx.strokeStyle = 'rgba(' + rgb + ', ' + a * lit + ')';
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(points[j - 1][0], points[j - 1][1]);
+          ctx.lineTo(points[j][0], points[j][1]);
+          ctx.stroke();
+        }
+      }
+      if (head > 0 && head < points.length - 1) glow(ctx, points[head][0], points[head][1], 16, 'rgba(' + ZAP.glow + ', 1)', 0.7);
+      cells.forEach((cell, i) => {
+        const lit = i <= front ? Math.max(0, 1 - (front - i) / Q.burst) : 0;
+        if (lit <= 0) return;
+        const [x, y] = points[near[i]], turn = noise(i * 7 + line, 3) * Math.PI * 2;
+        for (let k = 0; k < Q.bolts; k++) {
+          const a = turn + k * Math.PI * 2 / Q.bolts + (noise(k, i + line * 11) - 0.5) * 0.7;
+          const d = CELL * (Q.reach[0] + noise(k + 5, i) * (Q.reach[1] - Q.reach[0]));
+          this._zap(ctx, x, y, x + Math.cos(a) * d, y + Math.sin(a) * d, 1.6, lit, i * 5 + k + line * 31);
+        }
+      });
+    });
     ctx.restore();
   }
 
@@ -5598,15 +5649,7 @@ export class Scene {
       } else if (e.kind === 'claw') {
         this._claw(ctx, e, share);
       } else if (e.kind === 'thunderquake') {
-        const front = share * e.life / e.step;
-        for (const cells of e.lines) {
-          for (let i = 0; i + 1 < cells.length && i < front; i++) {
-            const lit = Math.max(0, 1 - (front - i - 1) / 3);
-            if (lit <= 0) continue;
-            const [x1, y1] = cells[i], [x2, y2] = cells[i + 1];
-            this._zap(ctx, at(x1), at(y1), at(x2), at(y2), 2.4, lit, i * 3 + cells.length);
-          }
-        }
+        this._quake(ctx, e, share);
       } else if (e.kind === 'boom') {
         const r = e.r * CELL * (0.5 + 0.6 * share);
         glow(ctx, at(e.x), at(e.y), r * 1.2, e.heat || BOOM.heat, fade * 0.8);

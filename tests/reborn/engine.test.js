@@ -1,9 +1,9 @@
 import { test, eq, ok, no } from './harness.js';
 import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixtures.js';
-import { TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
+import { REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
   QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
-import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, TEMPO, TICK, waveReward, xpForLevel }
+import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
   from '../../site/reborn/js/balance.js';
 import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, TIER_STEPS, ascend,
   makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
@@ -259,6 +259,13 @@ test('камни навыков: стиль выбирают по двое в о
   }
   eq(logins(queue('cam', ['skill', 'style', 'style'])), [['аня']], 'первый выбирает навык — один');
   eq(logins(queue('cam', ['style', 'skill'])), [['аня']], 'больше никто стиль не ждёт — один');
+  const mixed = queue('cam', ['style', 'skill']);
+  const bo = mixed.members.get('боря');
+  Object.assign(bo, { skills: [], coins: REROLL_PRICE });
+  mixed.choices.splice(1);
+  say(mixed, 'Боря', 'реролл');
+  mixed.step(0.1);
+  eq(logins(mixed), [['аня', 'боря']], 'реролл — второй плашкой к выбору стиля');
   const game = queue('cam', ['style', 'skill', 'style', 'style']);
   eq(game.choices.map((choice) => choice.login), ['аня', 'вика', 'боря', 'гоша'], 'второй встал рядом с первым');
   runFor(game, 5);
@@ -861,31 +868,59 @@ test('профиль: две карточки сразу, третья ждёт 
   eq(shown(), []);
 });
 
-test('реролл: сколько угодно раз, пока не выбран первый навык; на поле — новый класс на той же клетке', () => {
+test('реролл: за ' + REROLL_PRICE + ' монет — выбор из трёх других классов цифрой; на поле — новый класс на той же клетке', () => {
   const { game } = makeGame();
   game.open();
-  say(game, 'Рома', 'привет');
-  const member = game.members.get('рома');
-  for (let i = 0; i < 3; i++) {
-    const was = member.cls;
-    eq(say(game, 'Рома', 'реролл'), 'reroll', 'раз ' + (i + 1));
-    ok(member.cls !== was);
-  }
-  const other = makeGame().game;
-  other.open();
-  say(other, 'Лиза', 'привет');
-  ok(until(other, () => other.state === 'placing'));
-  const lisa = other.members.get('лиза');
-  const tower = lisa.tower;
-  const cell = [tower.x, tower.y];
-  eq(say(other, 'Лиза', 'реролл'), 'reroll');
+  say(game, 'Лиза', 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  const lisa = game.members.get('лиза'), was = lisa.cls, cell = [lisa.tower.x, lisa.tower.y];
+  lisa.coins = REROLL_PRICE - 1;
+  eq(say(game, 'Лиза', 'реролл'), 'poor', 'без монет — нельзя');
+  eq(lisa.coins, REROLL_PRICE - 1);
+  lisa.coins = REROLL_PRICE + 5;
+  eq(say(game, 'Лиза', 'реролл'), 'reroll');
+  eq(lisa.coins, 5, 'монеты списаны');
+  const choice = game.choice;
+  eq(choice.kind, 'reroll');
+  eq(choice.classes.length, 3);
+  eq(new Set(choice.classes).size, 3, 'три разных');
+  no(choice.classes.includes(was), 'без своего класса');
+  eq(game.optionsOf(choice).map((option) => option.skill.name), choice.classes.map((id) => CLASS_BY_ID.get(id).name));
+  eq(lisa.cls, was, 'пока не выбрал — класс прежний');
+  lisa.coins = REROLL_PRICE;
+  eq(say(game, 'Лиза', 'реролл'), null, 'второй, пока открыт первый, — нельзя');
+  eq(say(game, 'Лиза', '2'), 'reroll');
+  eq(lisa.cls, choice.classes[1], 'выбрал второй');
+  eq(game.choice, null);
   ok(lisa.tower && lisa.tower.cls.id === lisa.cls, 'новый защитник нового класса');
   eq([lisa.tower.x, lisa.tower.y], cell, 'на той же клетке');
-  toWave(other);
-  eq(say(other, 'Лиза', 'реролл'), 'reroll', 'и во время волн');
-  ok(lisa.tower && lisa.tower.cls.id === lisa.cls);
+  eq(say(game, 'Лиза', 'реролл'), 'reroll');
+  const late = game.choice;
+  runFor(game, PICK_TIME * 2 + 0.5);
+  ok(late.classes.includes(lisa.cls), 'не выбрал за два захода — случайный из трёх');
+  lisa.coins = REROLL_PRICE;
   lisa.skills = [poolOf(lisa.cls)[0].id];
-  eq(say(other, 'Лиза', 'реролл'), null, 'после первого навыка — нельзя');
+  eq(say(game, 'Лиза', 'реролл'), null, 'после первого навыка — нельзя');
+  eq(lisa.coins, REROLL_PRICE);
+});
+
+test('навык «один на отряд»: взял один — у остальных он отмечен взятым, выбрать нельзя', () => {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Аня', 'Боря']) say(game, name, 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  const anya = game.members.get('аня'), borya = game.members.get('боря');
+  eq(Array.from(CLASSES.flatMap((cls) => cls.abilities.concat(cls.upgrades)).filter((skill) => skill.shared)
+    .map((skill) => skill.id)).sort(), ['pack', 'solid']);
+  for (const m of [anya, borya]) Object.assign(m, { cls: 'thunder', skills: ['raiju'] });
+  game.choices.push({ id: 901, login: 'боря', cls: 'thunder', left: PICK_TIME, span: PICK_TIME });
+  const at = game.optionsOf(game.choice).findIndex((option) => option.skill.id === 'pack');
+  eq(game.optionsOf(game.choice)[at].state, 'open');
+  anya.skills.push('pack');
+  eq(game.optionsOf(game.choice)[at].state, 'taken', 'Аня взяла — у Бори взято');
+  ok(game.optionsOf(game.choice)[at].other, 'другим игроком');
+  eq(say(game, 'Боря', String(at + 1)), null, 'выбрать нельзя');
+  no(borya.skills.includes('pack'));
 });
 
 test('улучшение до божественного: событие, свойства бойца, плашка красного цвета', () => {
@@ -947,14 +982,14 @@ test('камень навыка: первый после выбора стиля
   eq(game._stoneDue(member), STONE_CHANCE.next, 'дальше — 5%');
 });
 
-test('камень навыка: первый с 1 уровня (30%), дальше по ступеням 10, 20, 30, 50, 75, 100', () => {
+test('камень навыка: первый с 1 уровня (100%), дальше по ступеням 10, 20, 30, 50, 75, 100', () => {
   const { game } = makeGame();
   game.open();
   earth(game, 'Рина');
   toWave(game);
   const member = game.members.get('рина');
   member.xp = 0;
-  eq(game._stoneDue(member), STONE_CHANCE.first, 'с первого уровня — 30%');
+  eq(game._stoneDue(member), 1, 'с первого уровня — с первой крутки');
   stone(game, 'рина');
   eq(game._stoneDue(member), 0, 'пока выбор открыт, второй не выпадает');
   game.choices = [];
@@ -1060,8 +1095,10 @@ test('камень навыка: не выбрал за 30 секунд — в �
   earth(other, 'Лев');
   ok(until(other, () => other.state === 'placing'));
   stone(other, 'лев');
+  other.members.get('лев').coins = REROLL_PRICE;
   eq(say(other, 'Лев', 'реролл'), 'reroll');
-  eq(other.choice, null, 'реролл закрывает выбор старого класса');
+  eq(other._choose(other.choices.find((choice) => choice.kind === 'reroll'), 0), 'reroll');
+  eq(other.choice, null, 'новый класс закрывает выбор старого');
   eq(other.members.get('лев').skills, []);
 });
 
@@ -1117,15 +1154,21 @@ test('навыки: «навыки» показывает навыки игро�
   eq(say(game, 'Рина', '2'), 'skill');
 });
 
-test('сон: ' + SLEEP_AFTER + ' волн без команд — уходит с карты, монеты поровну отряду; любая команда будит', () => {
-  const { game } = makeGame();
+test('сон: ' + SLEEP_AFTER + ' волн и не меньше ' + SLEEP_IDLE / 60 + ' минут без команд — уходит с карты, монеты поровну отряду; любая команда будит', () => {
+  const { game, clock } = makeGame();
+  eq([SLEEP_AFTER, SLEEP_IDLE], [10, 600]);
   game.open();
   for (const name of ['Соня', 'Лев', 'Ира']) say(game, name, 'привет');
   toWave(game);
   const sonya = game.members.get('соня'), lev = game.members.get('лев'), ira = game.members.get('ира');
   sonya.quiet = SLEEP_AFTER - 1;
   lev.quiet = SLEEP_AFTER - 2;
+  ira.quiet = SLEEP_AFTER - 1;
+  clock.t += SLEEP_IDLE;
+  say(game, 'Ира', 'проф');
+  ira.quiet = SLEEP_AFTER - 1;
   ok(until(game, () => game.state === 'break', 900), 'волна пройдена');
+  no(ira.asleep, 'волн хватило, но писала меньше 10 минут назад — не спит');
   ok(sonya.asleep && !sonya.tower, 'Соня уснула');
   no(game.battle.towers.some((t) => t.player === sonya), 'её нет на карте');
   ok(game.events.some((e) => e.kind === 'sleep' && e.login === 'соня'));

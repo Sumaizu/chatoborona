@@ -4,11 +4,12 @@ import { coinUrl, effectUrl, emblemUrl, flagCanvas, flagUrl, heroUrl, markUrl, m
   prizeUrl } from './sprites.js';
 import { OUTCOMES, SPIN_TIME, boonOf, gearColor,
   outcomeOf, rarityOf, weaponTitle } from './gacha.js';
-import { ASCEND_TIME } from './engine.js';
+import { ASCEND_TIME, REROLL_PRICE } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LEVEL_MAX, LIVES, levelOf, resistOf } from './balance.js';
 import { BIOMES, cellName } from './field.js';
 import { SFX_GAPS, play } from './sound.js';
+import { WATER } from './battle.js';
 import { PAGES, pageAt } from './guide.js';
 import { RULES_TITLE, renderRules } from './rules.js';
 
@@ -84,7 +85,7 @@ const RULES = [
   ['гача', '— монеты'],
   ['улучшить', '— сильнее'],
   ['профиль', '— карточка'],
-  ['реролл', '— другой класс'],
+  ['реролл', '— другой класс за ' + REROLL_PRICE],
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -713,7 +714,7 @@ export class View {
       .map((next) => (game.members.get(next.login) || { name: next.login }).name);
     this._once('pickHead' + at, head.id + ':' + queue.join(), () => {
       box.classList.toggle('skills', showing);
-      box.querySelector('.title').textContent = showing ? 'Навыки игрока' : '';
+      box.querySelector('.title').textContent = showing ? 'Навыки игрока' : head.kind === 'reroll' ? 'Новый класс' : '';
       slot.roll = this._newRoll();
       const next = box.querySelector('.next');
       next.textContent = '';
@@ -761,10 +762,11 @@ export class View {
           list.append(item);
         }
       }
-      if (!showing) options.forEach(({ skill, state, count }, i) => {
-        const item = el('li', state), text = el('div', 'text');
-        text.append(el('b', 'name', stacked(skill, count)), el('span', 'desc', skill.brief[0].toUpperCase()
-          + skill.brief.slice(1)));
+      if (!showing) options.forEach(({ skill, state, count, other }, i) => {
+        const item = el('li', state), text = el('div', 'text'), name = el('b', 'name', stacked(skill, count));
+        if (skill.color) name.style.color = skill.color;
+        text.append(name, el('span', 'desc', other ? 'Уже взял другой игрок — одно на отряд'
+          : skill.brief[0].toUpperCase() + skill.brief.slice(1)));
         item.append(el('i', 'digit', state === 'open' ? String(i + 1) : '✓'), text);
         list.append(item);
       });
@@ -998,7 +1000,7 @@ export class View {
     const rows = (rules ? [['карта', { kind: 'biome', id: biome, name: rules.name, text: rules.text }]] : [])
       .concat(resist ? [['мобы', { kind: 'resist', id: 'resist', name: 'Закалка', text: 'оглушения, замедления, '
         + 'отбрасывания и уязвимость на ' + resist + '% слабее' }]] : [], run.now.map((e) => ['сейчас', e]),
-      run.next.map((e) => ['дальше', e]), lasting.map((e) => ['до конца', e]));
+      run.next.map((e) => ['дальше', e]), lasting.map((e) => ['до конца', e]), this._snowRow(game));
     this._once('effects', JSON.stringify(rows.map(([when, e]) => when + e.kind + e.id + e.text)), () => {
       const box = $('effects'), track = el('div', 'track');
       box.textContent = '';
@@ -1014,6 +1016,14 @@ export class View {
       if (!rows.length) box.append(el('div', 'empty', 'Пока нет. Перед волной может выпасть бафф или дебафф на всех.'));
     });
     this._scrollEffects();
+  }
+
+  _snowRow(game) {
+    const stacks = game.battle && game.state !== 'over' ? game.battle.snow || 0 : 0, s = WATER.snow;
+    if (!stacks) return [];
+    const slow = Math.round(s.slow[Math.min(stacks, s.max) - 1] * 100);
+    return [['погода', { kind: 'biome', id: 'snow', name: 'Снег ' + stacks + '/' + s.max, text: 'мобы на ' + slow
+      + '% медленнее' + (stacks >= s.from ? '; изредка замерзают' : '; с ' + s.from + ' слоёв мобы изредка замерзают') }]];
   }
 
   _scrollEffects() {

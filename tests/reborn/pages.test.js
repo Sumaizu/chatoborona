@@ -232,6 +232,26 @@ test('поле: стрелок заранее поворачивается к ц
   ok(aimed(pose, Math.atan2(mob.x - t.cx, -(mob.y - t.cy)), 0.05), 'смотрит на моба до выстрела: ' + pose.angle);
 });
 
+test('страницы: реролл — панель «Новый класс» с тремя классами; снег — слои в «Эффектах»', async () => {
+  fresh();
+  const frame = await overlay('lobby=10&first_wave=60');
+  const w = frame.contentWindow, game = w.chatoborona.game;
+  await until(() => game.state === 'lobby', 'набор');
+  join(game, 'Аня');
+  game.next();
+  await until(() => game.state === 'placing', 'расстановка');
+  game.members.get('аня').coins = 100;
+  eq(game.feed('Аня', 'реролл', { login: 'аня' }), 'reroll');
+  await until(() => !element(w, 'pick').hidden && text(w, 'pick-title') === 'Новый класс', 'панель реролла');
+  const names = Array.from(w.document.querySelectorAll('#pick-options .name')).map((node) => node.textContent);
+  eq(names, game.choice.classes.map((id) => CLASSES.find((cls) => cls.id === id).name), 'три класса');
+  const desc = w.document.querySelector('#pick-options .desc');
+  ok(desc.scrollWidth <= desc.clientWidth + 1, 'описание влезает');
+  game.battle.rules = Object.assign({}, game.battle.rules, { snow: 2 });
+  await until(() => text(w, 'effects').includes('Снег 2/5'), 'слои снега: ' + text(w, 'effects'));
+  frame.remove();
+});
+
 test('страницы: стиль выбирают двое в одной панели — обе плашки помещаются', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
@@ -425,7 +445,7 @@ test('страницы: Реборн — своё хранилище и метк
   ok(pw.document.getElementById('news').textContent.includes('не сбалансирована'));
   ok(pw.document.getElementById('news').textContent.includes('Готовы основные классы'));
   ok(pw.document.getElementById('news').textContent.includes('новой системой карт'));
-  ok(pw.document.getElementById('news').textContent.includes('Лимиты на реролл сняты'));
+  ok(pw.document.getElementById('news').textContent.includes('Реролл по-новому'));
   const hot = pw.document.querySelector('#news .hot');
   ok(hot.textContent.includes('кнопка «Гайд»') && hot.querySelector('a').getAttribute('href') === 'guide/', 'новость о гайде');
   eq(pw.getComputedStyle(hot).color, 'rgb(255, 90, 90)', 'красным');

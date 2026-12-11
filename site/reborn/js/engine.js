@@ -1,7 +1,7 @@
 import { Battle, flier } from './battle.js';
 import { BIOMES, makeMap, parseCell, parseMove } from './field.js';
 import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, skillOf, skinOf, stonesAt } from './classes.js';
-import { FINALE, LEVEL_MAX, SLEEP_AFTER, TICK, levelOf, rollTempo, waveReward } from './balance.js';
+import { FINALE, LEVEL_MAX, SLEEP_AFTER, SLEEP_IDLE, TICK, levelOf, rollTempo, waveReward } from './balance.js';
 import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, UPGRADE_PRICE, boonMods,
   makeWeapon, spin, upgrade } from './gacha.js';
 import { LASTING, effectOf, rollEvent } from './events.js';
@@ -55,6 +55,8 @@ export const QUICK_PAUSE = 5;
 export const ASCEND_TIME = 16;
 export const PICK_TIME = 30;
 export const TWIN_QUEUE = 3;
+export const REROLL_PRICE = 100;
+export const REROLL_CHOICES = 3;
 export const SKILL_TIME = 5;
 export const SKILLS_TIME = 10;
 export const HOLD_SHOW = 5;
@@ -310,7 +312,7 @@ export class Game {
       xp: saved ? saved.xp : 0, kills: saved ? saved.kills : 0, assists: saved ? saved.assists : 0,
       paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
-      quiet: 0, asleep: false, seat: null, held: null, left: null,
+      quiet: 0, activeAt: this.clock(), asleep: false, seat: null, held: null, left: null,
     };
     member.weapon = makeWeapon(this.random, member.cls);
     this.members.set(login, member);
@@ -426,7 +428,22 @@ export class Game {
 
   reroll(member) {
     if (!member || member.skills.length || !['lobby', 'placing', 'wave', 'break'].includes(this.state)) return null;
-    member.cls = this._randomClass(member);
+    if (this.choices.some((choice) => choice.login === member.login && choice.kind === 'reroll')) return null;
+    if (member.coins < REROLL_PRICE) {
+      this._note('poor', member, NOTE_TIME, { price: REROLL_PRICE });
+      return 'poor';
+    }
+    member.coins -= REROLL_PRICE;
+    const pool = CLASSES.map((cls) => cls.id).filter((id) => id !== member.cls), classes = [];
+    while (classes.length < REROLL_CHOICES && pool.length) classes.push(pool.splice(Math.floor(this.random() * pool.length), 1)[0]);
+    this.choices.push({ id: ++this._choiceNo, kind: 'reroll', login: member.login, cls: member.cls, classes,
+      left: PICK_TIME, span: PICK_TIME });
+    this._emit('reroll', { login: member.login });
+    return 'reroll';
+  }
+
+  _switchClass(member, cls) {
+    member.cls = cls;
     member.skills = [];
     this.choices = this.choices.filter((choice) => choice.login !== member.login);
     if (member.tower) {
@@ -495,9 +512,8 @@ export class Game {
     return null;
   }
 
-  _randomClass(member = null) {
-    const open = CLASSES.filter((cls) => !member || cls.id !== member.cls);
-    return open[Math.floor(this.random() * open.length)].id;
+  _randomClass() {
+    return CLASSES[Math.floor(this.random() * CLASSES.length)].id;
   }
 
   _emit(kind, details = {}) {
@@ -639,7 +655,7 @@ export class Game {
     for (const member of this.members.values()) {
       if (!member.tower) continue;
       member.quiet += 1;
-      if (member.quiet >= SLEEP_AFTER) this._sleep(member);
+      if (member.quiet >= SLEEP_AFTER && this.clock() - (member.activeAt || 0) >= SLEEP_IDLE) this._sleep(member);
     }
     this._saveAll();
     this.state = 'break';
@@ -825,7 +841,8 @@ export class Game {
   }
 
   _styling(choice) {
-    return choice.kind !== 'skills' && this.optionsOf(choice).some((option) => option.skill.kind === 'style');
+    return choice.kind === 'reroll' || choice.kind !== 'skills'
+      && this.optionsOf(choice).some((option) => option.skill.kind === 'style');
   }
 
   _showChoices() {
@@ -854,7 +871,7 @@ export class Game {
     const waiting = rolling + this.choices.filter((c) => c.login === member.login && c.kind !== 'skills').length;
     const taken = member.skills.length + waiting;
     if (waiting || taken >= stonesAt(levelOf(member.xp))) return 0;
-    if (!choiceOf(member.cls, member.skills).some((option) => option.state === 'open')) return 0;
+    if (!this.optionsOf({ login: member.login, cls: member.cls }).some((option) => option.state === 'open')) return 0;
     if (!taken) return STONE_CHANCE.first;
     return taken === 1 && CLASS_BY_ID.get(member.cls).styles ? STONE_CHANCE.second : STONE_CHANCE.next;
   }
@@ -865,7 +882,18 @@ export class Game {
 
   optionsOf(choice) {
     const member = this.members.get(choice.login);
-    return member && member.cls === choice.cls ? choiceOf(choice.cls, member.skills) : [];
+    if (!member || member.cls !== choice.cls) return [];
+    if (choice.kind === 'reroll') {
+      return choice.classes.map((id) => {
+        const cls = CLASS_BY_ID.get(id);
+        return { skill: { id, kind: 'class', name: cls.name, brief: cls.summary.split(';')[0], color: cls.color },
+          state: 'open', count: 0 };
+      });
+    }
+    const held = new Set();
+    for (const other of this.members.values()) if (other !== member) for (const id of other.skills) held.add(id);
+    return choiceOf(choice.cls, member.skills).map((option) => (option.state === 'open' && option.skill.shared
+      && held.has(option.skill.id) ? Object.assign({}, option, { state: 'taken', other: true }) : option));
   }
 
   _waitChoice(dt) {
@@ -895,6 +923,14 @@ export class Game {
     const option = this.optionsOf(choice)[index], member = this.members.get(choice.login);
     if (!option || option.state !== 'open') return null;
     this.choices.splice(this.choices.indexOf(choice), 1);
+    if (choice.kind === 'reroll') {
+      if (member.skills.length) {
+        member.coins += REROLL_PRICE;
+        return null;
+      }
+      this._switchClass(member, option.skill.id);
+      return 'reroll';
+    }
     const skill = option.skill;
     member.skills.push(skill.id);
     this._refresh(member);
@@ -921,6 +957,7 @@ export class Game {
 
   _wake(member, cell = null) {
     member.quiet = 0;
+    member.activeAt = this.clock();
     if (!member.asleep || !this.battle) return;
     member.asleep = false;
     const free = (spot) => (spot && this.battle.free(spot.x, spot.y, flier(member.skills)) ? spot : null);

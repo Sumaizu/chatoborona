@@ -1,8 +1,8 @@
 import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, LEVEL_MAX, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
-  SILVER, SLEEP_AFTER, TERRAIN } from './balance.js';
+  SILVER, SLEEP_AFTER, SLEEP_IDLE, TERRAIN } from './balance.js';
 import { REACTIONS, REACT_GAP } from './battle.js';
 import { CLASSES, STONES, STONE_CHANCE, choiceOf, skinOf } from './classes.js';
-import { PICK_TIME } from './engine.js';
+import { PICK_TIME, REROLL_PRICE } from './engine.js';
 import { BLESSINGS, BUFFS, CURSES, DEBUFFS, ODDS } from './events.js';
 import { BIOMES } from './field.js';
 import { ASCEND_AT, BOONS, DIVINE, OUTCOMES, PRICE, QUEUE_CAP, RARITIES, TIER_STEPS, UPGRADE_PRICE } from './gacha.js';
@@ -83,8 +83,8 @@ function quick() {
   return section('start', 'Как играть — коротко',
     h('ol', 'steps',
       h('li', '', b('Вступи в отряд.'), ' Напиши в чат что угодно — на карте появится твой защитник со случайным '
-        + 'классом. Не нравится класс — напиши ', c('реролл'), ': можно сколько угодно раз, пока не выбран первый '
-        + 'камень навыка.'),
+        + 'классом. Не нравится класс — напиши ', c('реролл'), ': за ' + REROLL_PRICE + ' монет на выбор три других '
+        + 'класса, выбираешь цифрой; можно, пока не выбран первый камень навыка.'),
       h('li', '', b('Защитник бьёт сам.'), ' Тебе нужно только выбрать место: напиши клетку — букву столбца и номер '
         + 'строки, например ', c('к7'), '. Лучшее место — там, где дорога проходит рядом с нескольких сторон.'),
       h('li', '', b('Копи монеты.'), ' За мобов идут монеты. ', c('гача'), ' — крутка за ' + PRICE + ' монет: '
@@ -263,7 +263,7 @@ function levels() {
     list([
       [b('Уровень'), ' (до ' + LEVEL_MAX + '-го) растёт от опыта за мобов и копится от игры к игре. От уровня '
         + 'зависит, сколько камней навыков можно взять.'],
-      [b('Сон.'), ' Кто ' + SLEEP_AFTER + ' волн подряд не пишет команд игры, засыпает: уходит с карты, его монеты '
+      [b('Сон.'), ' Кто ' + SLEEP_AFTER + ' волн подряд и не меньше ' + SLEEP_IDLE / 60 + ' минут не пишет команд игры, засыпает: уходит с карты, его монеты '
         + 'делятся между отрядом. Любая команда — и он снова на карте с тем же оружием и навыками.'],
       [b('Парагон.'), ' На ' + LEVEL_MAX + '-м уровне нужны божественное оружие и частица бога из гачи к концу игры '
         + '— тогда уровень снова 1, мощь навсегда выше на ' + pct(MIGHT.paragon) + ', а у ника золотой флаг с '
@@ -279,7 +279,8 @@ function skillRow(skills, numberOf) {
 }
 
 function skillItem(skill, number) {
-  const many = skill.max > 1 ? h('span', 'max', 'можно взять ' + skill.max + ' раза') : null;
+  const many = skill.max > 1 ? h('span', 'max', 'можно взять ' + skill.max + ' раза')
+    : skill.shared ? h('span', 'max', 'одно на отряд') : null;
   return h('li', 'skill', h('div', 'skill-head', h('i', 'num', String(number)), b(skill.name), many),
     p(capital(skill.text) + '.'));
 }

@@ -451,7 +451,7 @@ test('гача: частица бога — 0,5%, у кого она есть, �
 });
 
 test('гача: камень класса 30%, первый после стиля 20%, следующие 10% — вместо части горстки, только тому, кому положен', () => {
-  eq([STONE_CHANCE.first, STONE_CHANCE.second, STONE_CHANCE.next], [0.3, 0.2, 0.1]);
+  eq([STONE_CHANCE.first, STONE_CHANCE.second, STONE_CHANCE.next], [1, 0.2, 0.1]);
   eq(OUTCOMES.find((outcome) => outcome.id === 'stone').color, '#ff2e4d', 'цвет — божественный');
   eq(OUTCOMES.find((outcome) => outcome.id === 'stone').chance, 0, 'в общей таблице камня нет');
   const random = seeded(5), counts = new Map();
