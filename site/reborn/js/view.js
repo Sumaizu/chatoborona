@@ -36,7 +36,7 @@ const CARD_GAP = 6;
 const CARD_MOST = 3;
 const CARD_TALL = 94;
 const REEL = { cells: 26, result: 21, width: 28 };
-const CYCLES = new Map([['rainbow', 2400], ['heart-reds', 8000], ['heartbeat', 1200], ['glare', 3000], ['gem', 6000]]);
+const CYCLES = new Map([['rainbow', 2400], ['heart-reds', 8000], ['heartbeat', 1200], ['glare', 3000], ['gem', 6000], ['sakura', 4000]]);
 const SOUND_PRIORITY = ['over', 'divine', 'relic', 'win', 'boss', 'wave', 'jackpot', 'prize', 'upgrade', 'reward',
   'level',
   'buff', 'debuff', 'spin', 'leak', 'card', 'tick'];
