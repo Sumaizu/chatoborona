@@ -972,17 +972,29 @@ export class Game {
   }
 
   _lasting(effect) {
-    this.run.effects.push({ kind: effect.kind, id: effect.id });
-    if (effect.mods) addMods(this.run.mods, effect.mods);
-    if (effect.foe) {
-      this.run.foe.hp += effect.foe.hp || 0;
-      this.run.foe.speed += effect.foe.speed || 0;
+    const against = this.run.effects.findIndex((held) => held.id === effect.opposite);
+    if (against >= 0) {
+      const held = this.run.effects.splice(against, 1)[0];
+      this._bend(effectOf(held.kind, held.id), -1);
+      for (const m of this.members.values()) this._refresh(m);
+      this._emit('cancel', { id: effect.id, against: held.id });
+      return;
     }
+    this.run.effects.push({ kind: effect.kind, id: effect.id });
+    this._bend(effect, 1);
     if (effect.lives) {
       if (this.battle) this._shiftLives(effect.lives);
       else this.run.lives += effect.lives;
     }
     for (const m of this.members.values()) this._refresh(m);
     this._emit('global', { kind: effect.kind, id: effect.id });
+  }
+
+  _bend(effect, sign) {
+    if (effect.mods) for (const key of Object.keys(effect.mods)) this.run.mods[key] += sign * effect.mods[key];
+    if (effect.foe) {
+      this.run.foe.hp += sign * (effect.foe.hp || 0);
+      this.run.foe.speed += sign * (effect.foe.speed || 0);
+    }
   }
 }

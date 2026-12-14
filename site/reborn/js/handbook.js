@@ -247,7 +247,11 @@ function mobs() {
       const [name, time, pool] = pools[item.kind];
       return [b(name), ' (' + pct(item.chance) + ', ' + time + '): ', pool.map((effect) => effect.name + ' — '
         + effect.text).join('; ') + '.'];
-    })));
+    })),
+    p('Противоположные благословение и проклятие гасят друг друга: выпало второе — оба пропадают. Пары: '
+      + BLESSINGS.filter((effect) => effect.opposite).map((effect) => effect.name + ' и '
+        + CURSES.find((curse) => curse.id === effect.opposite).name).join(', ')
+      + '. Жизни, которые база уже получила или потеряла, остаются.'));
 }
 
 function maps() {

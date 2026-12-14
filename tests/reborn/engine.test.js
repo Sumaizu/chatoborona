@@ -530,6 +530,30 @@ test('события: благословение — всем до конца и
   eq(game.battle.lives, 20);
 });
 
+test('события: противоположные благословение и проклятие гасят друг друга', () => {
+  const { game } = makeGame();
+  game.open();
+  toWave(game);
+  game._lasting(event('blessing', 'mire'));
+  game._lasting(event('blessing', 'mire'));
+  eq(Math.round(game.run.foe.speed * 100), Math.round(-0.2 * 100));
+  game._lasting(event('curse', 'swift'));
+  eq(Math.round(game.run.foe.speed * 100), Math.round(-0.1 * 100), 'ушла одна пара');
+  eq(game.run.effects.map((e) => e.id), ['mire']);
+  ok(game.events.some((e) => e.kind === 'cancel' && e.id === 'swift' && e.against === 'mire'));
+  game._lasting(event('curse', 'iron'));
+  game._lasting(event('blessing', 'wrath'));
+  eq(Math.round(game.run.foe.hp * 100), Math.round(0 * 100));
+  for (const m of game.members.values()) if (m.tower) eq(Math.round(m.tower.mods.damage * 100), Math.round(0 * 100));
+  const lives = game.battle.lives;
+  game._lasting(event('blessing', 'fort'));
+  game._lasting(event('curse', 'breach'));
+  eq(game.battle.lives, lives + 5, 'пробоина погасла о крепость');
+  eq(game.run.effects.map((e) => e.id), ['mire']);
+  game._lasting(event('curse', 'fog'));
+  eq(game.run.effects.map((e) => e.id), ['mire', 'fog'], 'у тумана пары нет');
+});
+
 test('события: проклятие не опускает жизни ниже одной', () => {
   const { game } = makeGame();
   game.open();

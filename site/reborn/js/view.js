@@ -419,6 +419,10 @@ export class View {
         this.scene.say('Волна ' + event.wave + ' пройдена: всем +' + event.coins + ' ' + coins + ' и +'
           + String(event.xp).replace('.', ',') + ' опыта', '#fde047');
       }
+      if (event.kind === 'cancel') {
+        const names = [event.id, event.against].map((id) => (effectOf('blessing', id) || effectOf('curse', id)).name);
+        this.scene.say(names[0] + ' и ' + names[1] + ' погасили друг друга', '#c4c0dc');
+      }
       if (event.kind === 'event') this._cue(GOOD_EVENTS.has(event.type) ? 'buff' : 'debuff');
       if (event.kind === 'wave') this._cue(event.wave % BOSS_EVERY === 0 ? 'boss' : 'wave');
       if (event.kind === 'over') this._cue('over');

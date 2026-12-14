@@ -15,16 +15,16 @@ export const DEBUFFS = [
 ];
 
 export const BLESSINGS = [
-  { id: 'wrath', name: 'Гнев богов', text: 'всем +20% урона', mods: { damage: 0.2 } },
-  { id: 'fort', name: 'Крепость', text: 'база получает 5 жизней', lives: 5 },
-  { id: 'mire', name: 'Трясина', text: 'мобы на 10% медленнее', foe: { speed: -0.1 } },
+  { id: 'wrath', opposite: 'iron', name: 'Гнев богов', text: 'всем +20% урона', mods: { damage: 0.2 } },
+  { id: 'fort', opposite: 'breach', name: 'Крепость', text: 'база получает 5 жизней', lives: 5 },
+  { id: 'mire', opposite: 'swift', name: 'Трясина', text: 'мобы на 10% медленнее', foe: { speed: -0.1 } },
   { id: 'rush', name: 'Золотая лихорадка', text: 'всем +50% монет', mods: { coins: 0.5 } },
 ];
 
 export const CURSES = [
-  { id: 'iron', name: 'Железная шкура', text: 'мобы на 20% крепче', foe: { hp: 0.2 } },
-  { id: 'swift', name: 'Быстрые ноги', text: 'мобы на 10% быстрее', foe: { speed: 0.1 } },
-  { id: 'breach', name: 'Пробоина', text: 'база теряет 3 жизни', lives: -3 },
+  { id: 'iron', opposite: 'wrath', name: 'Железная шкура', text: 'мобы на 20% крепче', foe: { hp: 0.2 } },
+  { id: 'swift', opposite: 'mire', name: 'Быстрые ноги', text: 'мобы на 10% быстрее', foe: { speed: 0.1 } },
+  { id: 'breach', opposite: 'fort', name: 'Пробоина', text: 'база теряет 3 жизни', lives: -3 },
   { id: 'fog', name: 'Туман', text: 'всем −0,5 дальности', mods: { range: -0.5 } },
 ];
 
