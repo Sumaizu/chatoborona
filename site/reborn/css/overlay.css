@@ -383,15 +383,12 @@ body {
 }
 .list ol, .list ul { list-style: none; margin: 0; padding: 0; }
 .list ol li { display: flex; align-items: center; gap: 7px; height: 22px; font-size: 14px; line-height: 22px; }
-.list .place {
-  flex: none; width: 15px; text-align: right; font-size: 12.5px; color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+.list li .face { flex: none; width: 20px; height: 20px; image-rendering: pixelated; }
 .list .name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list .points { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; }
 .list li.first .name, .list li.first .points { color: var(--accent); }
 .list ol li.empty { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.boards .list { padding: 12px 14px; }
+.boards .list { padding: 12px 14px 12px 10px; }
 .boards ol li { height: 26px; font-size: 15.5px; }
 
 .side {

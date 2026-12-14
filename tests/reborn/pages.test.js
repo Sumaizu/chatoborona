@@ -800,6 +800,29 @@ test('страницы: поражение — экран итогов и рек
   frame.remove();
 });
 
+test('страницы: в таблицах паузы и итогов — герой каждого игрока', async () => {
+  fresh();
+  const frame = await overlay('lobby=10&first_wave=5');
+  const w = frame.contentWindow, game = w.chatoborona.game;
+  await until(() => game.state === 'lobby');
+  join(game, 'Аня');
+  game.next();
+  game.step(0.1);
+  await until(() => game.members.get('аня').tower, 'башня');
+  const ann = game.members.get('аня');
+  Object.assign(ann.tower.run, { damage: 500, kills: 3, assists: 1 });
+  game.pause();
+  await until(() => w.document.querySelector('#pause-damage li .face'), 'герой на паузе');
+  const face = w.document.querySelector('#pause-damage li .face');
+  ok(face.nextElementSibling.textContent.includes('Аня'), 'перед ником');
+  ok(face.src.startsWith('data:image'));
+  game.pause();
+  game._over();
+  await until(() => w.document.querySelector('#over-kills li .face'), 'герой в итогах');
+  ok(game.results.rows[0].skin, 'вид героя запомнен');
+  frame.remove();
+});
+
 test('страницы: источник скрыли — пауза, показали — та же игра', async () => {
   fresh();
   const frame = await overlay('lobby=60');

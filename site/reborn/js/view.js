@@ -860,7 +860,7 @@ export class View {
   _paintOver(game) {
     const summit = game.state === 'summit';
     const results = summit ? { passed: game.wave, victory: true, rows: Array.from(game.members.values())
-      .filter((m) => m.tower).map((m) => ({ login: m.login, name: m.name, kills: m.tower.run.kills,
+      .filter((m) => m.tower).map((m) => ({ login: m.login, name: m.name, skin: skinOf(m.cls, m.skills), kills: m.tower.run.kills,
         assists: m.tower.run.assists, damage: m.tower.run.damage })) } : game.results;
     $('over-next').textContent = summit ? 'Игра завершится сама через ' + clockText(game.left) + '. Хотите испытать '
       + 'себя и продолжить — напишите !чатоборона-дальше' : 'Новая игра через ' + clockText(game.left);
@@ -873,7 +873,7 @@ export class View {
       if (results.record) passed.append(el('span', 'badge', 'Новый рекорд!'));
       for (const [id, field] of [['over-damage', 'damage'], ['over-kills', 'kills'], ['over-assists', 'assists']]) {
         const rows = results.rows.filter((r) => r[field] > 0).sort((a, b) => b[field] - a[field]).slice(0, ROWS.over);
-        this._fillList($(id), rows.map((r) => ({ name: r.name, login: r.login, value: shortNumber(r[field]) })),
+        this._fillList($(id), rows.map((r) => ({ name: r.name, login: r.login, skin: r.skin, value: shortNumber(r[field]) })),
           'никого');
       }
     });
@@ -885,7 +885,8 @@ export class View {
     rows.forEach((row, i) => {
       const member = this._game.members.get(row.login);
       const item = el('li', i === 0 ? 'first' : '');
-      item.append(el('span', 'place', i + 1), this._starName(row.name, member ? member.star : ''));
+      if (row.skin) item.append(image(heroUrl(row.skin), 'face'));
+      item.append(this._starName(row.name, member ? member.star : ''));
       if (row.paragon) item.append(paragonTag(row.paragon));
       item.append(el('span', 'points', unit + row.value));
       list.append(item);
@@ -895,10 +896,10 @@ export class View {
   _paintPause(game) {
     const rows = Array.from(game.members.values()).filter((m) => m.tower || m.held).map((m) => {
       const run = m.tower ? m.tower.run : m.held;
-      return { login: m.login, name: m.name, damage: run.damage, kills: run.kills, assists: run.assists };
+      return { login: m.login, name: m.name, skin: skinOf(m.cls, m.skills), damage: run.damage, kills: run.kills, assists: run.assists };
     });
     const best = (field) => rows.filter((row) => row[field] > 0).sort((a, b) => b[field] - a[field]).slice(0, ROWS.pause)
-      .map((row) => ({ login: row.login, name: row.name, value: shortNumber(row[field]) }));
+      .map((row) => ({ login: row.login, name: row.name, skin: row.skin, value: shortNumber(row[field]) }));
     const record = game.profiles.best, lists = [best('damage'), best('kills'), best('assists')];
     this._once('pause', JSON.stringify([lists, record]), () => {
       $('pause-record').textContent = record.waves

@@ -684,8 +684,8 @@ export class Game {
     this._saveAll();
     const runOf = (m) => (m.tower ? m.tower.run : m.held);
     const rows = Array.from(this.members.values()).filter(runOf).map((m) => ({
-      login: m.login, name: m.name, cls: m.cls, kills: runOf(m).kills, assists: runOf(m).assists,
-      damage: runOf(m).damage,
+      login: m.login, name: m.name, cls: m.cls, skin: skinOf(m.cls, m.skills || []), kills: runOf(m).kills,
+      assists: runOf(m).assists, damage: runOf(m).damage,
     }));
     this.results = { passed, players, record, time: this.battle.time - this.run.started, rows, victory };
     this.ascents = this._ascents();
