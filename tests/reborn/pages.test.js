@@ -523,6 +523,7 @@ test('страницы: божественное оружие — плашка �
   join(game, 'Renozis');
   join(game, 'sulffur_');
   join(game, 'Seruka');
+  join(game, 'noika__');
   join(game, 'Аня');
   game.next();
   await until(() => game.state === 'placing', 'расстановка');
@@ -551,6 +552,8 @@ test('страницы: божественное оружие — плашка �
   eq(w.getComputedStyle(w.document.querySelector('#players .gem')).animationName, 'gem');
   await until(() => w.document.querySelector('#players .sakura'), 'ник Seruka с розовыми переливами');
   eq(w.getComputedStyle(w.document.querySelector('#players .sakura')).animationName, 'sakura');
+  await until(() => w.document.querySelector('#players .lime'), 'ник noika__ с волной света');
+  eq(w.getComputedStyle(w.document.querySelector('#players .lime')).animationName, 'lime');
   frame.remove();
 });
 
