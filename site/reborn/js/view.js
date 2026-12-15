@@ -90,6 +90,21 @@ const RULES = [
 
 const $ = (id) => document.getElementById(id);
 
+function scaleFirstNumber(text, times) {
+  return text.replace(/\d+(?:,\d+)?/, (number) => String(Math.round(Number(number.replace(',', '.')) * times * 100) / 100)
+    .replace('.', ','));
+}
+
+function stackEffects(list) {
+  const groups = new Map();
+  for (const effect of list) {
+    const key = effect.kind + ':' + effect.id;
+    groups.set(key, { effect, count: (groups.has(key) ? groups.get(key).count : 0) + 1 });
+  }
+  return Array.from(groups.values()).map(({ effect, count }) => (count < 2 ? effect
+    : Object.assign({}, effect, { text: scaleFirstNumber(effect.text, count) })));
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -132,7 +147,7 @@ function luminance(red, green, blue) {
 }
 
 function mightOfMember(member) {
-  return member.tower ? member.tower.might : mightOf(member.weapon ? member.weapon.power : 0, member.paragon || 0);
+  return member.tower ? Math.round(member.tower.might) : mightOf(member.weapon ? member.weapon.power : 0, member.paragon || 0);
 }
 
 function shortNumber(value) {
@@ -140,6 +155,37 @@ function shortNumber(value) {
   if (n >= 1e6) return (Math.round(n / 1e5) / 10).toString().replace('.', ',') + ' млн';
   if (n >= 1e4) return Math.round(n / 1e3) + ' тыс.';
   return String(n);
+}
+
+const streamerName = (row) => typeof row.name === 'string' && row.name.toLowerCase() === row.channel ? row.name
+  : row.channel.charAt(0).toUpperCase() + row.channel.slice(1);
+
+const MEDALS = [
+  ['#fff4b8', '#f2c230', '#9a6a08', '#e0414f', '#a8222f'],
+  ['#ffffff', '#c8cfdb', '#6f7889', '#4a86e0', '#25509c'],
+  ['#ffd9b3', '#d8843f', '#7d4216', '#34ad72', '#1c6b45'],
+  ['#c4bfdc', '#7d7799', '#3f3a58', '#5d5878', '#3b3652'],
+];
+
+function medal(place) {
+  const [light, mid, dark, left, right] = MEDALS[Math.min(place, MEDALS.length) - 1];
+  const id = 'lb-medal-' + place, ink = place > 3 ? '#f4f1ff' : dark;
+  return '<svg class="lb-medal" viewBox="2.5 -1 27 42" aria-hidden="true"><defs><radialGradient id="' + id
+    + '" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="' + light + '"/><stop offset=".55" stop-color="' + mid
+    + '"/><stop offset="1" stop-color="' + dark + '"/></radialGradient></defs>'
+    + '<path d="M6 0h8l5 16h-8z" fill="' + left + '"/><path d="M26 0h-8l-5 16h8z" fill="' + right + '"/>'
+    + '<circle cx="16" cy="26.5" r="12.5" fill="' + dark + '"/><circle cx="16" cy="26.5" r="11" fill="url(#' + id + ')"/>'
+    + '<circle cx="16" cy="26.5" r="8.3" fill="none" stroke="' + dark + '" stroke-opacity=".45"/>'
+    + '<ellipse cx="11.5" cy="21" rx="3.6" ry="2.2" fill="#fff" opacity=".45" transform="rotate(-30 11.5 21)"/>'
+    + '<text x="16" y="31" text-anchor="middle" font-size="12.5" font-weight="900" fill="' + ink + '">' + place + '</text></svg>';
+}
+
+function fitName(name) {
+  let size = 15;
+  while (size > 11 && name.scrollWidth > name.clientWidth) name.style.fontSize = (size -= 0.5) + 'px';
+  if (name.scrollWidth <= name.clientWidth) return;
+  name.classList.add('wrap');
+  name.style.fontSize = '';
 }
 
 const stacked = (skill, count) => skill.name + (skill.max ? ' ' + count + '/' + skill.max : '');
@@ -879,6 +925,28 @@ export class View {
     });
   }
 
+  showLeaders(rows, channel = '') {
+    const box = $('over-leaders'), list = $('over-leaders-list');
+    list.textContent = '';
+    box.hidden = !rows || !rows.length;
+    if (box.hidden) return;
+    rows.forEach((row, i) => {
+      const item = el('li', row.channel === channel ? 'own' : '');
+      item.title = row.channel + ': волна ' + row.wave + ', игроков ' + row.players;
+      const top = el('span', 'lb-top'), best = el('span', 'lb-wave');
+      top.innerHTML = medal(i + 1);
+      best.append('Волна ', el('b', '', String(row.wave)));
+      top.append(best);
+      item.append(top, el('span', 'lb-name', streamerName(row)));
+      list.append(item);
+    });
+    const fit = (tries) => {
+      if (!list.clientWidth && tries > 0) return requestAnimationFrame(() => fit(tries - 1));
+      list.querySelectorAll('.lb-name').forEach(fitName);
+    };
+    requestAnimationFrame(() => fit(120));
+  }
+
   _fillList(list, rows, emptyText, unit = '') {
     list.textContent = '';
     if (!rows.length) list.append(el('li', 'empty', emptyText));
@@ -999,7 +1067,7 @@ export class View {
 
   _paintEffects(game) {
     const run = game.run || { now: [], next: [], effects: [] };
-    const lasting = run.effects.map((e) => Object.assign({ kind: e.kind }, effectOf(e.kind, e.id)));
+    const lasting = stackEffects(run.effects.map((e) => Object.assign({ kind: e.kind }, effectOf(e.kind, e.id))));
     const biome = game.battle && game.state !== 'over' ? game.battle.biome : '', rules = BIOME_RULES[biome];
     const resist = biome ? Math.round(resistOf(game.wave) * 100) : 0;
     const rows = (rules ? [['карта', { kind: 'biome', id: biome, name: rules.name, text: rules.text }]] : [])

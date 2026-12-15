@@ -255,6 +255,12 @@ test('страницы: в карточке игрока — убийства, �
   no(/КШ|КУ|скор \d|ловкост|интеллект|мастерств/.test(card.textContent), 'статов в карточке нет');
   game.battle.setMods(anya.tower, Object.assign({}, anya.tower.mods, { power: 40 }));
   await until(() => might() === 'мощь 140', 'мощь обновилась');
+  game.run.effects = [{ kind: 'blessing', id: 'mire' }, { kind: 'curse', id: 'fog' }, { kind: 'blessing', id: 'mire' }];
+  const mire = () => Array.from(w.document.querySelectorAll('#effects .effect')).filter((row) => row.textContent.includes('Трясина'));
+  await until(() => mire().length === 1 && mire()[0].textContent.includes('мобы на 20% медленнее'),
+    'две трясины — одна строка, замедление вдвое');
+  ok(Array.from(w.document.querySelectorAll('#effects .effect')).some((row) => row.textContent.includes('всем −0,5 дальности')),
+    'одиночный эффект как был');
   anya.tower.run.kills = 9;
   await until(() => marks().includes(String(anya.tower.run.kills)) && anya.tower.run.kills >= 9, 'счёт идёт');
   frame.remove();

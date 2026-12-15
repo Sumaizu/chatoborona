@@ -1,4 +1,6 @@
 import { clean, fromQuery, toQuery } from './config.js';
+import { renderLeaders } from './leaders.js';
+import { loadLeaders } from './stats.js';
 import { RULES_TITLE, renderRules } from './rules.js';
 
 const STORAGE_KEY = 'reborn.settings';
@@ -229,6 +231,13 @@ $('toggle-link').addEventListener('click', () => showLinkPanel(linkPanel.hidden)
 $('copy').addEventListener('click', copyLink);
 for (const id of ['rules-x', 'rules-close']) $(id).addEventListener('click', () => $('rules').close());
 for (const id of ['news-x', 'news-close']) $(id).addEventListener('click', () => $('news').close());
+for (const id of ['leaders-x', 'leaders-close']) $(id).addEventListener('click', () => $('leaders').close());
+$('open-leaders').addEventListener('click', () => {
+  const box = $('leaders-body');
+  box.textContent = 'Загружаю…';
+  $('leaders').showModal();
+  loadLeaders().then((rows) => renderLeaders(box, rows), () => renderLeaders(box, null));
+});
 $('open-rules').addEventListener('click', () => $('rules').showModal());
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') showLinkPanel(false);

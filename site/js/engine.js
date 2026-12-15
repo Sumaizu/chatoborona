@@ -6,6 +6,7 @@ import { DIVINE, EXTRA_SLOTS, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOT
   rankOf, spin, upgrade } from './gacha.js';
 import { LASTING, effectOf, rollEvent } from './events.js';
 
+export const DEVELOPER = 'sumaizu';
 export const COMMANDS = new Map([
   ['!чатоборона-пауза', 'pause'],
   ['!чатоборона-дальше', 'next'],
@@ -324,14 +325,14 @@ export class Game {
     const move = action || cell ? null : parseMove(message);
     const amount = words.slice(1).find((part) => /^\d+$/.test(part) || part === 'все' || part === 'всё');
     const control = COMMANDS.get(word) || SPEED_WORDS.get(word.replace(/^!/, ''));
-    const owner = Boolean(this.s.channel) && login === this.s.channel;
+    const owner = (Boolean(this.s.channel) && login === this.s.channel) || login === DEVELOPER;
     const other = owner && word[0] === '@' ? this._named(word.slice(1).replace(/[,:]+$/, '')) : null;
     const asked = other ? ACTIONS.get((words[1] || '').replace(/^!/, '')) : null;
     const all = amount === 'все' || amount === 'всё', count = all ? Infinity : Math.max(1, Number(amount) || 1);
     const member = this.join(login, name, { color, cell: cell && this.movable ? cell : null });
     let done = null;
     if (control) {
-      done = mod && this.s.chat_commands ? this._control(control) : null;
+      done = this._allowed(control, mod, login) ? this._control(control) : null;
     } else if (action === 'spin') {
       done = this.order(member, Math.min(SPIN_LIMIT, count));
     } else if (asked === 'card' || asked === 'brief') {
@@ -812,6 +813,11 @@ export class Game {
       this._refresh(member);
     }
     this._emit(slot.took ? 'took' : 'kept', { login: member.login });
+  }
+
+  _allowed(control, mod, login) {
+    if (login === DEVELOPER) return control !== 'reset' || this.s.channel === DEVELOPER;
+    return Boolean(mod && this.s.chat_commands);
   }
 
   _lasting(effect) {

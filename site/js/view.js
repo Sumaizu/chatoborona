@@ -82,6 +82,21 @@ const RULES = [
 
 const $ = (id) => document.getElementById(id);
 
+function scaleFirstNumber(text, times) {
+  return text.replace(/\d+(?:,\d+)?/, (number) => String(Math.round(Number(number.replace(',', '.')) * times * 100) / 100)
+    .replace('.', ','));
+}
+
+function stackEffects(list) {
+  const groups = new Map();
+  for (const effect of list) {
+    const key = effect.kind + ':' + effect.id;
+    groups.set(key, { effect, count: (groups.has(key) ? groups.get(key).count : 0) + 1 });
+  }
+  return Array.from(groups.values()).map(({ effect, count }) => (count < 2 ? effect
+    : Object.assign({}, effect, { text: scaleFirstNumber(effect.text, count) })));
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -970,7 +985,7 @@ export class View {
 
   _paintEffects(game) {
     const run = game.run || { now: [], next: [], effects: [] };
-    const lasting = run.effects.map((e) => Object.assign({ kind: e.kind }, effectOf(e.kind, e.id)));
+    const lasting = stackEffects(run.effects.map((e) => Object.assign({ kind: e.kind }, effectOf(e.kind, e.id))));
     const biome = game.battle && game.state !== 'over' ? game.battle.biome : '', rules = BIOME_RULES[biome];
     const resist = biome ? Math.round(resistOf(game.wave) * 100) : 0;
     const rows = (rules ? [['карта', { kind: 'biome', id: biome, name: rules.name, text: rules.text }]] : [])

@@ -33,7 +33,7 @@
         <button type="button" id="copy">Копировать</button>
       </div>
       <p class="status" id="link-status"></p>
-      <p class="hint">Вставь ссылку в источник «Браузер» в OBS, размер 1920×1080. Игра начинается сама, как только источник появился на экране. Пока источник скрыт, игра стоит на паузе. Игра сообщает сайту название канала и время игры — только для статистики автора, кто играет.</p>
+      <p class="hint">Вставь ссылку в источник «Браузер» в OBS, размер 1920×1080. Игра начинается сама, как только источник появился на экране. Пока источник скрыт, игра стоит на паузе. Игра сообщает сайту название канала, время игры и до какой волны дошёл ран — для статистики автора и таблицы рекордов.</p>
     </section>
   </header>
 
@@ -113,6 +113,7 @@
   <footer class="foot">
     <p class="alpha-note">Альфа: игра в разработке и ещё сырая — что-то может работать не так. Обычная Чатоборона — <a href="../">здесь</a></p>
     <p class="tagline" id="status"></p>
+    <p class="leaders-link"><button type="button" class="link" id="open-leaders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1 1.7zm10 0v2.7A2 2 0 0 0 18 8V7z" fill="currentColor"/></svg>Рекорды стримеров</button></p>
     <p class="author">Создано <a href="https://www.twitch.tv/sumaizu" target="_blank" rel="noopener">Sumaizu</a></p>
   </footer>
 </main>
@@ -146,6 +147,16 @@
   <footer class="rules-foot">
     <a class="button" href="guide/" target="_blank" rel="noopener">Подробный гайд</a>
     <button type="button" class="primary" id="rules-close">Закрыть</button>
+  </footer>
+</dialog>
+<dialog class="rules" id="leaders" aria-labelledby="leaders-title">
+  <header class="rules-head">
+    <h2 id="leaders-title">Рекорды стримеров</h2>
+    <button type="button" class="rules-x" id="leaders-x" aria-label="Закрыть">×</button>
+  </header>
+  <div class="rules-body" id="leaders-body"></div>
+  <footer class="rules-foot">
+    <button type="button" class="primary" id="leaders-close">Закрыть</button>
   </footer>
 </dialog>
 <script type="module" src="js/page.js"></script>

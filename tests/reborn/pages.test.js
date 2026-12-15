@@ -586,6 +586,14 @@ test('страницы: в карточке игрока — убийства, �
   no(/КШ|КУ|скор \d|ловкост|интеллект|мастерств/.test(card.textContent), 'статов в карточке нет');
   game.battle.setMods(anya.tower, Object.assign({}, anya.tower.mods, { power: 40 }));
   await until(() => might() === 'мощь 140', 'мощь обновилась');
+  anya.tower.might = 167.4;
+  await until(() => might() === 'мощь 167', 'мощь с бонусом карты — целым числом');
+  game.run.effects = [{ kind: 'blessing', id: 'mire' }, { kind: 'curse', id: 'fog' }, { kind: 'blessing', id: 'mire' }];
+  const mire = () => Array.from(w.document.querySelectorAll('#effects .effect')).filter((row) => row.textContent.includes('Трясина'));
+  await until(() => mire().length === 1 && mire()[0].textContent.includes('мобы на 20% медленнее'),
+    'две трясины — одна строка, замедление вдвое');
+  ok(Array.from(w.document.querySelectorAll('#effects .effect')).some((row) => row.textContent.includes('всем −0,5 дальности')),
+    'одиночный эффект как был');
   anya.tower.run.kills = 9;
   await until(() => marks().includes(String(anya.tower.run.kills)) && anya.tower.run.kills >= 9, 'счёт идёт');
   frame.remove();
@@ -1087,4 +1095,37 @@ test('страницы: тестовый симулятор — вход по н
   await until(() => game.state === 'wave' && game.wave === 12, 'двенадцатая волна');
   eq(frame.chatoborona.chat.status.state, 'off', 'в Twitch не ходит');
   page.remove();
+});
+
+test('страницы: на экране итогов — пять лучших каналов, свой подсвечен; без рекордов строки нет', async () => {
+  const frame = await overlay(), w = frame.contentWindow;
+  const view = w.chatoborona.view, box = w.document.getElementById('over-leaders');
+  ok(box.hidden, 'сначала скрыта');
+  view.showLeaders([{ channel: 'aaa', name: 'AaA', wave: 40, players: 5 }, { channel: 'some_one', wave: 31, players: 3 }], 'some_one');
+  eq([box.hidden, Array.from(box.querySelectorAll('.lb-name'), (e) => e.textContent), box.querySelector('li.own .lb-name').textContent],
+    [false, ['AaA', 'Some_one'], 'Some_one']);
+  {
+    const long = 'abcdefghijklmnopqrstuvwxy';
+    w.document.getElementById('over').hidden = false;
+    view.showLeaders([{ channel: long, wave: 9, players: 1 }, { channel: 'some_long_streamer', wave: 8, players: 1 }], '');
+    await new Promise((done) => w.requestAnimationFrame(() => w.requestAnimationFrame(done)));
+    for (const name of box.querySelectorAll('.lb-name')) {
+      ok(name.scrollWidth <= name.clientWidth + 1 && name.scrollHeight <= name.clientHeight + 1, 'ник влез целиком: ' + name.textContent);
+    }
+    eq(box.querySelector('.lb-name').textContent, 'A' + long.slice(1));
+    const panel = box.getBoundingClientRect(), cells = Array.from(box.querySelectorAll('li'), (item) => item.getBoundingClientRect());
+    ok(Math.abs(cells[0].left - panel.left) <= 1 && Math.abs(panel.right - cells[cells.length - 1].right) <= 1,
+      'крайние колонки доходят до краёв панели — у первой и последней отступы такие же, как у остальных');
+    ok(cells.every((cell) => Math.abs(cell.width - cells[0].width) <= 1), 'колонки одной ширины');
+    for (const item of box.querySelectorAll('li')) {
+      const cell = item.getBoundingClientRect(), disc = item.querySelector('circle').getBoundingClientRect();
+      const range = w.document.createRange();
+      range.selectNodeContents(item.querySelector('.lb-wave'));
+      const left = disc.left - cell.left, right = cell.right - range.getBoundingClientRect().right;
+      ok(Math.abs(left - right) <= 1, 'медаль и волна ровно по центру: ' + left.toFixed(1) + ' и ' + right.toFixed(1));
+    }
+  }
+  view.showLeaders(null);
+  ok(box.hidden, 'ошибка загрузки — строки нет');
+  frame.remove();
 });

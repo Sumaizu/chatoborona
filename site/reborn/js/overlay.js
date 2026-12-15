@@ -3,7 +3,7 @@ import { clean, fromQuery } from './config.js';
 import { demoGame } from './demo.js';
 import { Game, Profiles } from './engine.js';
 import { playAll } from './sound.js';
-import { playNote, reportPlay } from './stats.js';
+import { PlayTracker, loadLeaders, onSite, playNote, reportPlay, reportRun, runNote } from './stats.js';
 import { View } from './view.js';
 
 const CODE_FILES = ['overlay.html', 'css/overlay.css', 'js/overlay.js', 'js/view.js', 'js/draw.js', 'js/sprites.js',
@@ -73,18 +73,34 @@ function run(view) {
   const storage = browserStorage();
   const profilesFor = (channel) => new Profiles(storage, 'reborn.players.' + (channel || '_'));
   const game = new Game(settings, profilesFor(settings.channel));
+  let host = '';
   const chat = new TwitchChat({
     channel: settings.channel,
-    onMessage: (name, text, mod, details) => game.feed(name, text, Object.assign({ mod }, details)),
+    onMessage: (name, text, mod, details) => {
+      if (details.login === settings.channel) host = name;
+      game.feed(name, text, Object.assign({ mod }, details));
+      if (game.members.has(details.login) && plays.played()) notePlay();
+    },
   });
   view.use(settings);
   if (!live) demo = demoGame(settings);
 
-  let stepped = performance.now();
+  const showLeaders = (after) => {
+    if (!onSite()) return;
+    Promise.resolve(after).then(() => loadLeaders())
+      .then((rows) => view.showLeaders(rows, settings.channel), () => view.showLeaders(null));
+  };
+  let stepped = performance.now(), finished = game.results, was = game.state;
   setInterval(() => {
     const now = performance.now();
     if (live) game.step((now - stepped) / 1000);
     stepped = now;
+    if (game.results !== finished) {
+      finished = game.results;
+      if (live && finished) showLeaders(reportRun(runNote(settings, chat.status.roomId, finished, host)));
+    }
+    if (live && game.state === 'summit' && was !== 'summit') showLeaders();
+    was = game.state;
   }, STEP_MS);
   let drawn = performance.now();
   const frame = (now) => {
@@ -109,8 +125,11 @@ function run(view) {
     if (game.setPaused(true)) pausedByHiding = true;
   };
 
+  const plays = new PlayTracker(STATS_EVERY_SECONDS);
   const notePlay = () => {
-    if (live && game.state !== 'stopped' && !pausedByHiding) reportPlay(playNote('reborn', settings, EMBEDDED));
+    if (live && game.state !== 'stopped' && !pausedByHiding && plays.take()) {
+      reportPlay(playNote('reborn', settings, EMBEDDED, chat.status.roomId));
+    }
   };
   setInterval(notePlay, STATS_EVERY_SECONDS * 1000);
 

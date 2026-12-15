@@ -1,13 +1,62 @@
-const STATS_URL = 'https://gos-stats.smayztv.workers.dev/hit';
+const STATS_URL = 'https://gos-stats.smayztv.workers.dev';
 const SITE = 'gamesonstream.ru';
+const ROOM_RE = /^\d+$/;
+const BOARD_MAX = 50;
 
-export function playNote(game, settings, embedded) {
-  if (!settings.channel) return null;
-  return { game, channel: settings.channel, mode: settings.mini ? 'mini' : settings.webcam, place: embedded ? 'browser' : 'obs' };
+export function playNote(game, settings, embedded, room) {
+  if (!settings.channel || !ROOM_RE.test(room || '')) return null;
+  return { game, channel: settings.channel, mode: settings.mini ? 'mini' : settings.webcam, place: embedded ? 'browser' : 'obs',
+    room };
+}
+
+export const onSite = (host = location.hostname) => host === SITE || host === 'www.' + SITE;
+
+function send(path, note, host) {
+  if (!note || !onSite(host)) return false;
+  return fetch(STATS_URL + path, { method: 'POST', keepalive: true, body: JSON.stringify(note) }).catch(() => {});
 }
 
 export function reportPlay(note, host = location.hostname) {
-  if (!note || (host !== SITE && host !== 'www.' + SITE)) return false;
-  fetch(STATS_URL, { method: 'POST', keepalive: true, body: JSON.stringify(note) }).catch(() => {});
-  return true;
+  return send('/hit', note, host);
+}
+
+export function runNote(settings, room, results, name = '') {
+  if (!settings.channel || !ROOM_RE.test(room || '') || !results || results.passed < 1 || results.players < 1) return null;
+  return { game: 'reborn', channel: settings.channel,
+    name: name.toLowerCase() === settings.channel ? name : settings.channel, room, wave: results.passed, players: results.players,
+    seconds: Math.round(results.time), victory: Boolean(results.victory),
+    board: (results.rows || []).map((row) => ({ name: row.name, damage: Math.round(row.damage), kills: row.kills,
+      assists: row.assists })).sort((a, b) => b.damage - a.damage).slice(0, BOARD_MAX) };
+}
+
+export async function loadLeaders(fetcher = fetch) {
+  const response = await fetcher(STATS_URL + '/leaders?game=reborn', { cache: 'no-store' });
+  if (!response.ok) throw new Error('leaders ' + response.status);
+  const rows = await response.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
+export function reportRun(note, host = location.hostname) {
+  return send('/run', note, host);
+}
+
+export class PlayTracker {
+  constructor(every, clock = () => Date.now() / 1000) {
+    this.every = every;
+    this.clock = clock;
+    this.busy = false;
+    this.last = -Infinity;
+  }
+
+  played() {
+    this.busy = true;
+    return this.clock() - this.last >= this.every;
+  }
+
+  take() {
+    if (!this.busy) return false;
+    this.busy = false;
+    this.last = this.clock();
+    return true;
+  }
 }

@@ -103,6 +103,18 @@ button.armed { border-color: var(--warn); color: var(--warn); }
 .rules-commands { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; }
 .rules-commands dt { white-space: nowrap; }
 .rules-commands dd { margin: 0; color: var(--muted); }
+.leaders-link { margin: 0; }
+.leaders-link button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; font-weight: 700; }
+.leaders-link svg { width: 16px; height: 16px; color: #ffd34d; }
+.leaders { width: 100%; margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.leaders th, .leaders td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.leaders th { color: var(--muted); font-size: 13px; font-weight: 600; }
+.leaders .place { width: 2em; color: var(--muted); font-weight: 800; }
+.leaders .channel a { color: var(--ink); font-weight: 700; text-decoration: none; }
+.leaders .channel a:hover { color: var(--accent); }
+.leaders .wave { color: var(--accent); font-weight: 800; font-size: 17px; }
+.leaders .when { color: var(--muted); font-size: 13px; }
+.leaders .podium-1 .place { color: #ffd34d; } .leaders .podium-2 .place { color: #d7dbe6; } .leaders .podium-3 .place { color: #e09a5a; }
 .rules-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
 .rules-foot button { min-width: 8em; }
 .news { width: min(600px, 94vw); }

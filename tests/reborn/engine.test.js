@@ -582,6 +582,18 @@ test('команды стримера: только модераторам и т
   eq(say(game, 'Олег', '!чатоборона-пауза', MOD), null);
 });
 
+test('команды стримера: Sumaizu управляет игрой на любом канале, даже без галочки; сброс — только у себя', () => {
+  const { game } = makeGame();
+  game.configure(Object.assign({}, game.s, { chat_commands: false, channel: 'streamer' }));
+  game.open();
+  eq(say(game, 'Самозванец', '!чатоборона-пауза', MOD), null);
+  eq(say(game, 'Sumaizu', '!чатоборона-пауза'), 'pause');
+  ok(game.paused);
+  eq(say(game, 'Sumaizu', '!чатоборона-сброс', MOD), null);
+  game.configure(Object.assign({}, game.s, { chat_commands: false, channel: 'sumaizu' }));
+  eq(say(game, 'Sumaizu', '!чатоборона-сброс'), 'reset');
+});
+
 test('команды стримера: сброс обнуляет уровни и рекорд', () => {
   const { game, profiles } = makeGame();
   game.open();
@@ -1335,6 +1347,15 @@ test('стример открывает чужую карточку и навы�
   eq(game.feed('Streamer', '@Гоша навыки', { login: 'streamer' }), 'skills');
   eq(game.choice.kind, 'skills');
   eq(game.feed('Streamer', '@никого профиль', { login: 'streamer' }), null, 'такого игрока нет');
+});
+
+test('Sumaizu на чужом канале может то же, что стример: чужие карточки и навыки', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  say(game, 'Гоша', 'привет');
+  eq(game.feed('Sumaizu', '@Гоша профиль', { login: 'sumaizu' }), 'card');
+  eq(game.feed('Sumaizu', '@Гоша навыки', { login: 'sumaizu' }), 'skills');
+  eq(game.feed('Самозванец', '@Гоша профиль', { login: 'samozvanec' }), null);
 });
 
 test('команда !чатоборона: правила на экране и пауза, «!чатоборона-пауза» продолжает; зрителям нельзя', () => {

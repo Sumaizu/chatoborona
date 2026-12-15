@@ -1,5 +1,6 @@
 import { test, eq, ok, no } from './harness.js';
-import { playNote, reportPlay } from '../../site/reborn/js/stats.js';
+import { renderLeaders } from '../../site/reborn/js/leaders.js';
+import { PlayTracker, loadLeaders, playNote, reportPlay, reportRun, runNote } from '../../site/reborn/js/stats.js';
 import { seeded } from './fixtures.js';
 import { BIOMES, SIZE, cellName, coverage, makeMap, parseCell } from '../../site/reborn/js/field.js';
 import { LEVEL_MAX, MIGHT, MOBS, STAT, TEMPO, WAVE, crowdFactor, eliteCount, levelOf, rollTempo, waveHp, waveReward,
@@ -551,11 +552,65 @@ test('карта: река течёт от края до края, дорогу 
   ok(seen >= 15, 'реки бывают часто: ' + seen);
 });
 
-test('статистика: отметка о запуске — только с каналом и только с сайта gamesonstream.ru', () => {
-  eq(playNote('chatoborona', { channel: '', webcam: 'cam' }, false), null);
-  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'vtuber' }, true),
-    { game: 'chatoborona', channel: 'some_one', mode: 'vtuber', place: 'browser' });
-  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'none' }, false).place, 'obs');
+test('статистика: отметка о запуске — только с каналом, его номером в Twitch и только с сайта gamesonstream.ru', () => {
+  eq(playNote('reborn', { channel: '', webcam: 'cam' }, false, '123'), null);
+  eq(playNote('reborn', { channel: 'some_one', webcam: 'cam' }, false, ''), null, 'нет номера — такого канала нет');
+  eq(playNote('reborn', { channel: 'some_one', webcam: 'vtuber' }, true, '123'),
+    { game: 'reborn', channel: 'some_one', mode: 'vtuber', place: 'browser', room: '123' });
+  eq(playNote('reborn', { channel: 'some_one', webcam: 'none' }, false, '123').place, 'obs');
   eq([reportPlay({ game: 'x' }, '127.0.0.1'), reportPlay({ game: 'x' }, 'sumaizu.github.io'), reportPlay(null, 'gamesonstream.ru')],
     [false, false, false]);
+});
+
+test('статистика: отметка — только когда в игре кто-то играл, и не чаще раза в 10 минут', () => {
+  let now = 1000;
+  const plays = new PlayTracker(600, () => now);
+  eq(plays.take(), false, 'никто не играл — отметки нет');
+  eq(plays.played(), true, 'первый игрок — отметка сразу');
+  eq([plays.take(), plays.take()], [true, false]);
+  now += 60;
+  eq(plays.played(), false, 'через минуту — не сразу');
+  now += 540;
+  eq(plays.take(), true, 'а по таймеру — да');
+  now += 600;
+  eq(plays.take(), false, 'десять минут никто не играл — отметки нет');
+});
+
+test('статистика: итог рана — волна, игроки и время; без канала, номера или пройденных волн — нет', () => {
+  const rows = [{ login: 'аня', name: 'Аня', cls: 'pyro', skin: 'x', kills: 4, assists: 9, damage: 120.6 },
+    { login: 'гоша', name: 'Гоша', cls: 'frost', skin: 'y', kills: 7, assists: 1, damage: 900.2 }];
+  const results = { passed: 12, players: 3, time: 640.4, victory: false, rows };
+  eq(runNote({ channel: 'some_one' }, '123', results),
+    { game: 'reborn', channel: 'some_one', name: 'some_one', room: '123', wave: 12, players: 3, seconds: 640, victory: false,
+      board: [{ name: 'Гоша', damage: 900, kills: 7, assists: 1 }, { name: 'Аня', damage: 121, kills: 4, assists: 9 }] });
+  eq(runNote({ channel: 'some_one' }, '123', Object.assign({}, results, {
+    rows: Array.from({ length: 70 }, (_, i) => Object.assign({}, rows[0], { name: 'p' + i, damage: i })) })).board.length, 50,
+  'в итог — не больше 50 игроков');
+  eq(runNote({ channel: 'some_one' }, '123', results, 'Some_One').name, 'Some_One', 'ник стримера — как он пишется в чате');
+  eq(runNote({ channel: 'some_one' }, '123', results, 'Чужой').name, 'some_one', 'чужой ник не подставляется');
+  eq(runNote({ channel: '' }, '123', results), null);
+  eq(runNote({ channel: 'some_one' }, '', results), null);
+  eq(runNote({ channel: 'some_one' }, '123', Object.assign({}, results, { passed: 0 })), null);
+  eq(runNote({ channel: 'some_one' }, '123', null), null);
+  eq([reportRun({ game: 'x' }, '127.0.0.1'), reportRun(null, 'gamesonstream.ru')], [false, false]);
+});
+
+test('рекорды: таблица лучших ранов, пустая и при ошибке', async () => {
+  const box = document.createElement('div');
+  const rows = await loadLeaders(async () => ({ ok: true,
+    json: async () => [{ channel: 'some_one', wave: 30, players: 4, ended: 1800000000 }] }));
+  renderLeaders(box, rows);
+  eq(box.querySelectorAll('tr').length, 2);
+  eq([box.querySelector('.channel a').href, box.querySelector('.wave').textContent], ['https://www.twitch.tv/some_one', '30']);
+  renderLeaders(box, []);
+  ok(box.textContent.includes('Рекордов пока нет'));
+  renderLeaders(box, null);
+  ok(box.textContent.includes('Не удалось загрузить'));
+  let failed = false;
+  try {
+    await loadLeaders(async () => ({ ok: false, status: 500 }));
+  } catch (error) {
+    failed = true;
+  }
+  ok(failed, 'ошибка сервера — исключение');
 });

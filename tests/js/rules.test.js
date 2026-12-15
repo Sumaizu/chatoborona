@@ -1,5 +1,5 @@
 import { test, eq, ok, no } from './harness.js';
-import { playNote, reportPlay } from '../../site/js/stats.js';
+import { PlayTracker, playNote, reportPlay } from '../../site/js/stats.js';
 import { seeded } from './fixtures.js';
 import { BIOMES, SIZE, cellName, coverage, makeMap, parseCell } from '../../site/js/field.js';
 import { LEVEL_MAX, MIGHT, MOBS, STAT, TEMPO, WAVE, crowdFactor, eliteCount, levelOf, rollTempo, waveHp, waveReward,
@@ -423,11 +423,26 @@ test('карта: река течёт от края до края, дорогу 
   ok(seen >= 15, 'реки бывают часто: ' + seen);
 });
 
-test('статистика: отметка о запуске — только с каналом и только с сайта gamesonstream.ru', () => {
-  eq(playNote('chatoborona', { channel: '', webcam: 'cam' }, false), null);
-  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'vtuber' }, true),
-    { game: 'chatoborona', channel: 'some_one', mode: 'vtuber', place: 'browser' });
-  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'none' }, false).place, 'obs');
+test('статистика: отметка о запуске — только с каналом, его номером в Twitch и только с сайта gamesonstream.ru', () => {
+  eq(playNote('chatoborona', { channel: '', webcam: 'cam' }, false, '123'), null);
+  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'cam' }, false, ''), null, 'нет номера — такого канала нет');
+  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'vtuber' }, true, '123'),
+    { game: 'chatoborona', channel: 'some_one', mode: 'vtuber', place: 'browser', room: '123' });
+  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'none' }, false, '123').place, 'obs');
   eq([reportPlay({ game: 'x' }, '127.0.0.1'), reportPlay({ game: 'x' }, 'sumaizu.github.io'), reportPlay(null, 'gamesonstream.ru')],
     [false, false, false]);
+});
+
+test('статистика: отметка — только когда в игре кто-то играл, и не чаще раза в 10 минут', () => {
+  let now = 1000;
+  const plays = new PlayTracker(600, () => now);
+  eq(plays.take(), false, 'никто не играл — отметки нет');
+  eq(plays.played(), true, 'первый игрок — отметка сразу');
+  eq([plays.take(), plays.take()], [true, false]);
+  now += 60;
+  eq(plays.played(), false, 'через минуту — не сразу');
+  now += 540;
+  eq(plays.take(), true, 'а по таймеру — да');
+  now += 600;
+  eq(plays.take(), false, 'десять минут никто не играл — отметки нет');
 });
