@@ -1,5 +1,5 @@
 import { test, eq, ok, no } from './harness.js';
-import { PlayTracker, playNote, reportPlay } from '../../site/js/stats.js';
+import { PlayTracker, chatEvent, chatNote, playNote, reportChat, reportPlay } from '../../site/js/stats.js';
 import { seeded } from './fixtures.js';
 import { BIOMES, SIZE, cellName, coverage, makeMap, parseCell } from '../../site/js/field.js';
 import { LEVEL_MAX, MIGHT, MOBS, STAT, TEMPO, WAVE, crowdFactor, eliteCount, levelOf, rollTempo, waveHp, waveReward,
@@ -427,7 +427,8 @@ test('статистика: отметка о запуске — только с
   eq(playNote('chatoborona', { channel: '', webcam: 'cam' }, false, '123'), null);
   eq(playNote('chatoborona', { channel: 'some_one', webcam: 'cam' }, false, ''), null, 'нет номера — такого канала нет');
   eq(playNote('chatoborona', { channel: 'some_one', webcam: 'vtuber' }, true, '123'),
-    { game: 'chatoborona', channel: 'some_one', mode: 'vtuber', place: 'browser', room: '123' });
+    { game: 'chatoborona', channel: 'some_one', mode: 'vtuber', place: 'browser', room: '123', bot: true });
+  eq(playNote('chatoborona', { channel: 'some_one', webcam: 'cam', chat_bot: false }, false, '123').bot, false, 'чат-бот Серука выключен галочкой');
   eq(playNote('chatoborona', { channel: 'some_one', webcam: 'none' }, false, '123').place, 'obs');
   eq([reportPlay({ game: 'x' }, '127.0.0.1'), reportPlay({ game: 'x' }, 'sumaizu.github.io'), reportPlay(null, 'gamesonstream.ru')],
     [false, false, false]);
@@ -445,4 +446,21 @@ test('статистика: отметка — только когда в игр
   eq(plays.take(), true, 'а по таймеру — да');
   now += 600;
   eq(plays.take(), false, 'десять минут никто не играл — отметки нет');
+});
+
+test('чат-бот: оповещения — старт, конец или рекорд, Диабло, парагон, божественное оружие', () => {
+  const fake = { members: new Map([['vasya', { name: 'Вася' }]]), battle: { biome: 'volcano' } };
+  eq(chatEvent({ kind: 'map' }, fake), { kind: 'старт', data: {} });
+  eq(chatEvent({ kind: 'over', passed: 12, record: false }, fake), { kind: 'конец', data: { wave: 12 } });
+  eq(chatEvent({ kind: 'over', passed: 30, record: true }, fake), { kind: 'рекорд', data: { wave: 30 } });
+  eq(chatEvent({ kind: 'summit', wave: 100 }, fake), { kind: 'диабло', data: { wave: 100 } });
+  eq(chatEvent({ kind: 'paragon', login: 'vasya', paragon: 2 }, fake), { kind: 'парагон', data: { nick: 'Вася', level: 2 } });
+  eq(chatEvent({ kind: 'divine', login: 'vasya' }, fake), { kind: 'божественное', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'wave', wave: 3 }, fake), null);
+  const said = chatEvent({ kind: 'over', passed: 12, record: false }, fake);
+  eq(chatNote('chatoborona', { channel: 'some_one', chat_bot: false }, '123', said), null, 'галочка «Чат-бот Серука» снята');
+  eq(chatNote('chatoborona', { channel: 'some_one' }, '', said), null, 'нет номера канала');
+  eq(chatNote('chatoborona', { channel: 'some_one' }, '123', null), null);
+  eq(chatNote('chatoborona', { channel: 'some_one', chat_bot: true }, '123', said), Object.assign({ game: 'chatoborona', channel: 'some_one', room: '123' }, said));
+  eq(reportChat({ game: 'x' }, '127.0.0.1'), false);
 });

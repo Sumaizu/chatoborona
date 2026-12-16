@@ -3,7 +3,7 @@ import { clean, fromQuery } from './config.js';
 import { demoGame } from './demo.js';
 import { Game, Profiles } from './engine.js';
 import { playAll } from './sound.js';
-import { PlayTracker, playNote, reportPlay } from './stats.js';
+import { PlayTracker, chatEvent, chatNote, playNote, reportChat, reportPlay } from './stats.js';
 import { View } from './view.js';
 
 const CODE_FILES = ['overlay.html', 'css/overlay.css', 'js/overlay.js', 'js/view.js', 'js/draw.js', 'js/sprites.js',
@@ -79,6 +79,9 @@ function run(view) {
       game.feed(name, text, Object.assign({ mod }, details));
       if (game.members.has(details.login) && plays.played()) notePlay();
     },
+  });
+  game.listeners.push((event) => {
+    reportChat(chatNote('chatoborona', settings, chat.status.roomId, chatEvent(event, game)));
   });
   view.use(settings);
   if (!live) demo = demoGame(settings);

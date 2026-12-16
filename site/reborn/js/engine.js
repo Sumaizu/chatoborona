@@ -7,6 +7,7 @@ import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME,
 import { LASTING, effectOf, rollEvent } from './events.js';
 
 export const DEVELOPER = 'sumaizu';
+export const HELPER = 'seruka';
 export const COMMANDS = new Map([
   ['!чатоборона-пауза', 'pause'],
   ['!чатоборона-дальше', 'next'],
@@ -185,6 +186,7 @@ export class Game {
     this.speed = 1;
     this.cardRoom = CARD_ROOM;
     this.events = [];
+    this.listeners = [];
     this._noteNo = 0;
     this._spinNo = 0;
     this._choiceNo = 0;
@@ -329,7 +331,7 @@ export class Game {
     const name = String(user || '').trim();
     const message = String(text || '').normalize('NFC').replace(INVISIBLE, '').trim();
     login = String(login || name).toLowerCase();
-    if (!name || !message || IGNORED.has(login)) return null;
+    if (!name || !message || this._ignored(login)) return null;
     if (this.state === 'stopped') return null;
     const words = message.toLowerCase().split(/\s+/), word = words[0];
     const action = ACTIONS.get(word.replace(/^!/, '')), cell = action ? null : parseCell(message);
@@ -521,8 +523,10 @@ export class Game {
 
   _emit(kind, details = {}) {
     if (this.quiet) return;
-    this.events.push(Object.assign({ kind }, details));
+    const event = Object.assign({ kind }, details);
+    this.events.push(event);
     if (this.events.length > EVENTS_MAX) this.events.splice(0, this.events.length - EVENTS_MAX / 2);
+    for (const listen of this.listeners) listen(event);
   }
 
   _note(kind, member, time = NOTE_TIME, detail = null) {
@@ -971,6 +975,10 @@ export class Game {
     if (member.tower && member.held) Object.assign(member.tower.run, member.held);
     member.held = null;
     this._emit('awake', { login: member.login });
+  }
+
+  _ignored(login) {
+    return IGNORED.has(login) || (login === HELPER && Boolean(this.s.channel) && this.s.channel !== DEVELOPER);
   }
 
   _allowed(control, mod, login) {

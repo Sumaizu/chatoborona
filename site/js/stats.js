@@ -5,7 +5,7 @@ const ROOM_RE = /^\d+$/;
 export function playNote(game, settings, embedded, room) {
   if (!settings.channel || !ROOM_RE.test(room || '')) return null;
   return { game, channel: settings.channel, mode: settings.mini ? 'mini' : settings.webcam, place: embedded ? 'browser' : 'obs',
-    room };
+    room, bot: settings.chat_bot !== false };
 }
 
 function send(path, note, host) {
@@ -37,4 +37,26 @@ export class PlayTracker {
     this.last = this.clock();
     return true;
   }
+}
+
+export function chatNote(game, settings, room, said) {
+  if (!said || !settings.channel || settings.chat_bot === false || !ROOM_RE.test(room || '')) return null;
+  return { game, channel: settings.channel, room, kind: said.kind, data: said.data };
+}
+
+export function reportChat(note, host = location.hostname) {
+  return send('/event', note, host);
+}
+
+export function chatEvent(event, game) {
+  const nameOf = (login) => {
+    const member = login ? game.members.get(login) : null;
+    return member ? member.name : login || '';
+  };
+  if (event.kind === 'map') return { kind: 'старт', data: {} };
+  if (event.kind === 'over') return { kind: event.record ? 'рекорд' : 'конец', data: { wave: event.passed } };
+  if (event.kind === 'summit') return { kind: 'диабло', data: { wave: event.wave } };
+  if (event.kind === 'paragon') return { kind: 'парагон', data: { nick: nameOf(event.login), level: event.paragon } };
+  if (event.kind === 'divine') return { kind: 'божественное', data: { nick: nameOf(event.login) } };
+  return null;
 }

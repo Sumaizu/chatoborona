@@ -3,7 +3,7 @@ import { RULES_TITLE, renderRules } from './rules.js';
 
 const STORAGE_KEY = 'chatoborona.settings';
 const NUMBERS = ['lobby', 'first_wave', 'wave_pause', 'volume'];
-const FLAGS = ['chat_commands', 'sound'];
+const FLAGS = ['chat_commands', 'chat_bot', 'sound'];
 const CONFIRMED = { restart: 'Заново', reset: 'Сброс' };
 const SYNC_MS = 500;
 const CONFIRM_MS = 4000;

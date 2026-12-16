@@ -4,6 +4,7 @@ export const DEFAULTS = {
   first_wave: 60,
   wave_pause: 20,
   chat_commands: true,
+  chat_bot: true,
   sound: true,
   volume: 100,
   webcam: 'cam',
@@ -46,6 +47,7 @@ export function clean(raw) {
   s.first_wave = int(raw.first_wave, d.first_wave, 5, 600);
   s.wave_pause = int(raw.wave_pause, d.wave_pause, 3, 300);
   s.chat_commands = flag(raw.chat_commands, d.chat_commands);
+  s.chat_bot = flag(raw.chat_bot, d.chat_bot);
   s.sound = flag(raw.sound, d.sound);
   s.volume = int(raw.volume, d.volume, 0, 100);
   s.webcam = camera(raw.webcam, d.webcam);

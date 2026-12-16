@@ -1,6 +1,8 @@
 import { test, eq, ok, no } from './harness.js';
 import { renderLeaders } from '../../site/reborn/js/leaders.js';
-import { PlayTracker, loadLeaders, playNote, reportPlay, reportRun, runNote } from '../../site/reborn/js/stats.js';
+import {
+  PlayTracker, chatEvent, chatNote, loadLeaders, playNote, reportChat, reportPlay, reportRun, runNote,
+} from '../../site/reborn/js/stats.js';
 import { seeded } from './fixtures.js';
 import { BIOMES, SIZE, cellName, coverage, makeMap, parseCell } from '../../site/reborn/js/field.js';
 import { LEVEL_MAX, MIGHT, MOBS, STAT, TEMPO, WAVE, crowdFactor, eliteCount, levelOf, rollTempo, waveHp, waveReward,
@@ -556,7 +558,8 @@ test('статистика: отметка о запуске — только с
   eq(playNote('reborn', { channel: '', webcam: 'cam' }, false, '123'), null);
   eq(playNote('reborn', { channel: 'some_one', webcam: 'cam' }, false, ''), null, 'нет номера — такого канала нет');
   eq(playNote('reborn', { channel: 'some_one', webcam: 'vtuber' }, true, '123'),
-    { game: 'reborn', channel: 'some_one', mode: 'vtuber', place: 'browser', room: '123' });
+    { game: 'reborn', channel: 'some_one', mode: 'vtuber', place: 'browser', room: '123', bot: true });
+  eq(playNote('reborn', { channel: 'some_one', webcam: 'cam', chat_bot: false }, false, '123').bot, false, 'чат-бот Серука выключен галочкой');
   eq(playNote('reborn', { channel: 'some_one', webcam: 'none' }, false, '123').place, 'obs');
   eq([reportPlay({ game: 'x' }, '127.0.0.1'), reportPlay({ game: 'x' }, 'sumaizu.github.io'), reportPlay(null, 'gamesonstream.ru')],
     [false, false, false]);
@@ -615,4 +618,21 @@ test('рекорды: таблица лучших ранов, пустая и п
     failed = true;
   }
   ok(failed, 'ошибка сервера — исключение');
+});
+
+test('чат-бот: оповещения Реборна — старт с картой, конец или рекорд, Диабло, парагон, божественное оружие', () => {
+  const fake = { members: new Map([['vasya', { name: 'Вася' }]]), battle: { biome: 'volcano' } };
+  eq(chatEvent({ kind: 'map' }, fake), { kind: 'старт', data: { map: 'Огненные недры' } });
+  eq(chatEvent({ kind: 'map' }, { members: new Map(), battle: null }), { kind: 'старт', data: { map: '' } });
+  eq(chatEvent({ kind: 'over', passed: 12, record: false }, fake), { kind: 'конец', data: { wave: 12 } });
+  eq(chatEvent({ kind: 'over', passed: 30, record: true }, fake), { kind: 'рекорд', data: { wave: 30 } });
+  eq(chatEvent({ kind: 'summit', wave: 100 }, fake), { kind: 'диабло', data: { wave: 100 } });
+  eq(chatEvent({ kind: 'paragon', login: 'vasya', paragon: 2 }, fake), { kind: 'парагон', data: { nick: 'Вася', level: 2 } });
+  eq(chatEvent({ kind: 'divine', login: 'nobody' }, fake), { kind: 'божественное', data: { nick: 'nobody' } });
+  const said = chatEvent({ kind: 'over', passed: 12, record: false }, fake);
+  eq(chatNote('reborn', { channel: 'some_one', chat_bot: false }, '123', said), null, 'галочка «Чат-бот Серука» снята');
+  eq(chatNote('reborn', { channel: 'some_one' }, '', said), null, 'нет номера канала');
+  eq(chatNote('reborn', { channel: 'some_one' }, '123', null), null);
+  eq(chatNote('reborn', { channel: 'some_one', chat_bot: true }, '123', said), Object.assign({ game: 'reborn', channel: 'some_one', room: '123' }, said));
+  eq(reportChat({ game: 'x' }, '127.0.0.1'), false);
 });

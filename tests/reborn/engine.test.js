@@ -1379,3 +1379,23 @@ test('класс и подкласс игрока для статистики: �
   eq(roleOf(cls.id, []), { cls: cls.name, style: '' }, 'подкласс ещё не выбран');
   eq(roleOf('нет-такого'), { cls: '', style: '' });
 });
+
+test('чат-бот Серука: на чужом канале не вступает в отряд, на канале Sumaizu — как все', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  eq(say(game, 'Seruka', 'гача'), null);
+  eq(game.members.size, 0);
+  const own = makeGame({ settings: { channel: 'sumaizu' } }).game;
+  own.open();
+  say(own, 'Seruka', 'привет');
+  ok(own.members.has('seruka'));
+});
+
+test('события игры доходят до слушателей (по ним чат-бот пишет оповещения)', () => {
+  const { game } = makeGame();
+  const heard = [];
+  game.listeners.push((event) => heard.push(event.kind));
+  game.open();
+  say(game, 'Гоша', 'привет');
+  ok(heard.length > 0 && heard.includes('join'), heard.join(', '));
+});
