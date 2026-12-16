@@ -99,7 +99,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
   mantra: { radius: 3, haste: 0.15, damage: 0.15, range: 0.15, might: 0.2 }, burst: { radius: 2, share: 0.5 },
   repose: 3, chain: { jumps: 2, reach: 2 }, aegis: 0.2, blessing: 0.1, insight: 0.1 };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
-  enchantress: { reach: 4, interval: 1.45, mul: 2.2, wind: 0.3, speed: 5, curve: 1.15 },
+  enchantress: { reach: 4, interval: 1.45, mul: 3.8, wind: 0.3, speed: 9, curve: 1.15 },
   shamaness: { reach: 2, interval: 1.8, mul: 1.6 }, resonance: { reach: 5, mul: 1.5 },
   totem: { radius: 3, slow: 0.1, power: 0.1, hold: 0.3, spot: [0.5, 0.35], own: [[0.15, 0.3], [0.85, 0.3], [0.5, 0.1]] }, courses: 0.2, catalyst: 0.15, unbind: 3, circle: 0.5 };
 export const ARCANE = { control: { count: 3, mul: 1.25, spread: 0.6 }, splash: 1, cloud: 0.6, holy: 2, stun: 0.6,
@@ -108,8 +108,8 @@ export const ARCANE = { control: { count: 3, mul: 1.25, spread: 0.6 }, splash: 1
   beam: { mul: 1.6, tick: 0.25, cloud: 1 } };
 const MARKED = new Set(['fire', 'poison', 'earth', 'lightning']);
 export const STORM = { orb: 5, caller: { reach: 3.5, interval: 1, mul: 1.2 }, raiju: { reach: 2, interval: 1.2, mul: 3.2, arc: 1.3 },
-  thor: { reach: 4, interval: 1.6, mul: 2.8, out: 0.55, back: 0.55, bend: 0.35, touch: 0.6, steps: 10 },
-  quake: { every: 10, cells: 4, step: 0.1, touch: 0.75, stun: 1 }, god: { damage: 0.01, per: 10, haste: 0.02, stage: 12.5 },
+  thor: { reach: 4, interval: 1.6, mul: 1.9, out: 0.55, back: 0.55, bend: 0.35, touch: 0.6, steps: 10 },
+  quake: { every: 10, cells: 4, step: 0.1, touch: 0.75, stun: 1 }, god: { damage: 0.01, per: 10, haste: 0.02, stage: 12.5, max: 50 },
   son: { damage: 0.05, haste: 0.05, kin: ['thunder'] },
   frenzy: { time: 3, haste: 2 }, spark: { mul: 4, reach: 2, gap: 2 },
   chain: { reach: 2, sure: 2, chance: 0.5, gap: 0.08 }, fork: { chance: 0.5, reach: 3, mul: 0.5 },
@@ -3106,8 +3106,10 @@ function hammerAt(t, x, y, k, back) {
 
 export const godStage = (t) => (t.runes.has('godRage') ? Math.min(5, 1 + Math.floor((t.godThrows || 0) / STORM.god.stage)) : 1);
 
+const godRaged = (t) => Math.min(STORM.god.max, t.godThrows || 0);
+
 function godHaste(t) {
-  return t.style === 'thor' && t.runes.has('godRage') ? STORM.god.haste * Math.floor((t.godThrows || 0) / STORM.god.per) : 0;
+  return t.style === 'thor' && t.runes.has('godRage') ? STORM.god.haste * Math.floor(godRaged(t) / STORM.god.per) : 0;
 }
 
 function hammerFree(t, now) {
@@ -3118,7 +3120,7 @@ function hurl(b, t, target, hit, crit, now) {
   const s = STORM.thor, aim = { x: target.x, y: target.y };
   t.hammers = (t.hammers || []).filter((until) => until > now).concat(now + s.out + s.back);
   if (t.runes.has('godRage')) {
-    hit *= 1 + STORM.god.damage * (t.godThrows || 0);
+    hit *= 1 + STORM.god.damage * godRaged(t);
     t.godThrows = (t.godThrows || 0) + 1;
   }
   b._event({ kind: 'hammer', tower: t, x: aim.x, y: aim.y, mob: target, out: s.out, back: s.back, crit, stage: godStage(t) });

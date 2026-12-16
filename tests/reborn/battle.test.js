@@ -2185,7 +2185,7 @@ test('громовой толчок: раз в 10 с молнии по доро�
   eq(quakes().length, 2);
 });
 
-test('ярость бога: каждый бросок за волну +1% урона, каждые 10% — +2% скорости; новая волна — сначала', () => {
+test('ярость бога: каждый бросок за волну +1% урона, каждые 10% — +2% скорости, до +50%; новая волна — сначала', () => {
   const battle = makeBattle(), t = storm(battle, 10, 4, ['thor', 'godRage']), mob = walker(battle, 13, 1e9);
   still(mob);
   const s = STORM.god, base = t.interval;
@@ -2201,6 +2201,13 @@ test('ярость бога: каждый бросок за волну +1% ур�
   eq(godStage(t), 3);
   t.godThrows = 50;
   eq(godStage(t), 5, 'к 50 броскам — пятая стадия');
+  t.godThrows = 200;
+  near(battle._intervalOf(t, battle.time), base / (1 + s.max / s.per * s.haste), 'скорость — не больше +10%');
+  t.hammers = [];
+  const before = hit(mob);
+  ok(battle._fire(t));
+  runFor(battle, STORM.thor.out + 0.05);
+  near(hit(mob) - before, t.damage * (1 + s.damage * s.max), 'урон — не больше +50%');
   battle.startWave(2);
   eq(t.godThrows, 0, 'новая волна');
   eq(godStage(t), 1);
