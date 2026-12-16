@@ -978,6 +978,11 @@ export function styleOf(id, taken) {
   return cls && cls.styles ? cls.styles.find((item) => taken.includes(item.id)) || null : null;
 }
 
+export function roleOf(id, taken = []) {
+  const cls = CLASS_BY_ID.get(id), style = cls && cls.styles ? cls.styles.find((item) => taken.includes(item.id)) : null;
+  return { cls: cls ? cls.name : '', style: style ? style.name : '' };
+}
+
 export function skinOf(id, taken = []) {
   const cls = CLASS_BY_ID.get(id);
   if (!cls || !cls.styles) return id;

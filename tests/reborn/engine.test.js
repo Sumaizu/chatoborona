@@ -7,7 +7,7 @@ import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO,
   from '../../site/reborn/js/balance.js';
 import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, TIER_STEPS, ascend,
   makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
-import { CLASSES, CLASS_BY_ID, STONE_CHANCE, poolOf } from '../../site/reborn/js/classes.js';
+import { CLASSES, CLASS_BY_ID, STONE_CHANCE, poolOf, roleOf } from '../../site/reborn/js/classes.js';
 import { ODDS, effectOf, rollEvent } from '../../site/reborn/js/events.js';
 import { BIOMES, SIZE, cellName } from '../../site/reborn/js/field.js';
 
@@ -1371,4 +1371,11 @@ test('команда !чатоборона: правила на экране и 
   ok(!game.paused && !game.rulesShown, 'игра идёт, правила убраны');
   game.pause();
   no(game.rulesShown, 'обычная пауза — без правил');
+});
+
+test('класс и подкласс игрока для статистики: название класса и выбранного стиля', () => {
+  const cls = CLASSES.find((item) => item.styles), style = cls.styles[1];
+  eq(roleOf(cls.id, ['что-то', style.id]), { cls: cls.name, style: style.name });
+  eq(roleOf(cls.id, []), { cls: cls.name, style: '' }, 'подкласс ещё не выбран');
+  eq(roleOf('нет-такого'), { cls: '', style: '' });
 });

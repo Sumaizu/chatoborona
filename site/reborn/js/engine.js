@@ -1,6 +1,6 @@
 import { Battle, flier } from './battle.js';
 import { BIOMES, makeMap, parseCell, parseMove } from './field.js';
-import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, skillOf, skinOf, stonesAt } from './classes.js';
+import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, roleOf, skillOf, skinOf, stonesAt } from './classes.js';
 import { FINALE, LEVEL_MAX, SLEEP_AFTER, SLEEP_IDLE, TICK, levelOf, rollTempo, waveReward } from './balance.js';
 import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, UPGRADE_PRICE, boonMods,
   makeWeapon, spin, upgrade } from './gacha.js';
@@ -685,7 +685,8 @@ export class Game {
     this._saveAll();
     const runOf = (m) => (m.tower ? m.tower.run : m.held);
     const rows = Array.from(this.members.values()).filter(runOf).map((m) => ({
-      login: m.login, name: m.name, cls: m.cls, skin: skinOf(m.cls, m.skills || []), kills: runOf(m).kills,
+      login: m.login, name: m.name, cls: m.cls, skin: skinOf(m.cls, m.skills || []), role: roleOf(m.cls, m.skills || []),
+      kills: runOf(m).kills,
       assists: runOf(m).assists, damage: runOf(m).damage,
     }));
     this.results = { passed, players, record, time: this.battle.time - this.run.started, rows, victory };

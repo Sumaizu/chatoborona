@@ -25,8 +25,8 @@ export function runNote(settings, room, results, name = '') {
   return { game: 'reborn', channel: settings.channel,
     name: name.toLowerCase() === settings.channel ? name : settings.channel, room, wave: results.passed, players: results.players,
     seconds: Math.round(results.time), victory: Boolean(results.victory),
-    board: (results.rows || []).map((row) => ({ name: row.name, damage: Math.round(row.damage), kills: row.kills,
-      assists: row.assists })).sort((a, b) => b.damage - a.damage).slice(0, BOARD_MAX) };
+    board: (results.rows || []).map((row) => ({ name: row.name, cls: row.role ? row.role.cls : '',
+      style: row.role ? row.role.style : '', damage: Math.round(row.damage), kills: row.kills, assists: row.assists })).sort((a, b) => b.damage - a.damage).slice(0, BOARD_MAX) };
 }
 
 export async function loadLeaders(fetcher = fetch) {

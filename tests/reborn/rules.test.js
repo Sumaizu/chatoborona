@@ -577,12 +577,14 @@ test('статистика: отметка — только когда в игр
 });
 
 test('статистика: итог рана — волна, игроки и время; без канала, номера или пройденных волн — нет', () => {
-  const rows = [{ login: 'аня', name: 'Аня', cls: 'pyro', skin: 'x', kills: 4, assists: 9, damage: 120.6 },
-    { login: 'гоша', name: 'Гоша', cls: 'frost', skin: 'y', kills: 7, assists: 1, damage: 900.2 }];
+  const rows = [{ login: 'аня', name: 'Аня', cls: 'pyro', skin: 'x', role: { cls: 'Маг', style: '' }, kills: 4, assists: 9, damage: 120.6 },
+    { login: 'гоша', name: 'Гоша', cls: 'frost', skin: 'y', role: { cls: 'Стрелок', style: 'Снайпер' }, kills: 7, assists: 1,
+      damage: 900.2 }];
   const results = { passed: 12, players: 3, time: 640.4, victory: false, rows };
   eq(runNote({ channel: 'some_one' }, '123', results),
     { game: 'reborn', channel: 'some_one', name: 'some_one', room: '123', wave: 12, players: 3, seconds: 640, victory: false,
-      board: [{ name: 'Гоша', damage: 900, kills: 7, assists: 1 }, { name: 'Аня', damage: 121, kills: 4, assists: 9 }] });
+      board: [{ name: 'Гоша', cls: 'Стрелок', style: 'Снайпер', damage: 900, kills: 7, assists: 1 },
+        { name: 'Аня', cls: 'Маг', style: '', damage: 121, kills: 4, assists: 9 }] });
   eq(runNote({ channel: 'some_one' }, '123', Object.assign({}, results, {
     rows: Array.from({ length: 70 }, (_, i) => Object.assign({}, rows[0], { name: 'p' + i, damage: i })) })).board.length, 50,
   'в итог — не больше 50 игроков');
