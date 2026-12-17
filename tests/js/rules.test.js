@@ -166,7 +166,8 @@ test('здоровье мобов растёт с волной и с число�
   eq([WAVE.easeFrom, WAVE.easeTo, WAVE.ease], [70, 100, 0.8]);
   for (const wave of [70, 85, 100]) ok(Math.abs(waveHp(wave, 'normal', 10) / plain(wave) - 0.8) < 1e-9, 'на 20% легче: ' + wave);
   ok(Math.abs(waveHp(69, 'normal', 10) - plain(69)) < 1e-9, 'до 70-й — как было');
-  for (let players = 2; players < 200; players++) ok(crowdFactor(players) > crowdFactor(players - 1));
+  for (let players = 1; players < WAVE.least; players++) eq(crowdFactor(players), crowdFactor(WAVE.least), 'меньше 5 — как 5');
+  for (let players = WAVE.least + 1; players < 200; players++) ok(crowdFactor(players) > crowdFactor(players - 1));
   const step = (wave) => waveHp(wave + 1, 'normal', 10) / waveHp(wave, 'normal', 10);
   ok(step(85) > step(55) * 1.15, 'после 60-й волны мобы крепчают заметно быстрее — дальше не прорваться');
   ok(Math.abs(step(30) - WAVE.growth * Math.exp(WAVE.accel * 59)) < 1e-9, 'до стены — как раньше');
@@ -456,6 +457,8 @@ test('чат-бот: оповещения — старт, конец или ре
   eq(chatEvent({ kind: 'summit', wave: 100 }, fake), { kind: 'диабло', data: { wave: 100 } });
   eq(chatEvent({ kind: 'paragon', login: 'vasya', paragon: 2 }, fake), { kind: 'парагон', data: { nick: 'Вася', level: 2 } });
   eq(chatEvent({ kind: 'divine', login: 'vasya' }, fake), { kind: 'божественное', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'particle', login: 'vasya' }, fake), { kind: 'частица', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'rerolled', login: 'vasya', cls: 'sniper' }, fake), { kind: 'реролл', data: { nick: 'Вася', cls: 'Снайпер' } });
   eq(chatEvent({ kind: 'wave', wave: 3 }, fake), null);
   const said = chatEvent({ kind: 'over', passed: 12, record: false }, fake);
   eq(chatNote('chatoborona', { channel: 'some_one', chat_bot: false }, '123', said), null, 'галочка «Чат-бот Серука» снята');

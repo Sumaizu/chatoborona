@@ -9,7 +9,7 @@ function el(tag, className, text) {
 
 export function renderLeaders(box, rows) {
   box.textContent = '';
-  box.append(el('p', 'lead', 'Лучший ран каждого канала: до какой волны дошёл отряд.'));
+  box.append(el('p', 'lead', 'Лучший ран каждого канала: до какой волны дошёл отряд. Считается ран, где к концу игры на карте было не меньше 5 игроков, игравших хотя бы половину рана.'));
   if (!rows) {
     box.append(el('p', 'note-line', 'Не удалось загрузить рекорды — попробуй позже.'));
     return;

@@ -1,3 +1,5 @@
+import { CLASS_BY_ID } from './classes.js';
+
 const STATS_URL = 'https://gos-stats.smayztv.workers.dev';
 const SITE = 'gamesonstream.ru';
 const ROOM_RE = /^\d+$/;
@@ -58,5 +60,10 @@ export function chatEvent(event, game) {
   if (event.kind === 'summit') return { kind: 'диабло', data: { wave: event.wave } };
   if (event.kind === 'paragon') return { kind: 'парагон', data: { nick: nameOf(event.login), level: event.paragon } };
   if (event.kind === 'divine') return { kind: 'божественное', data: { nick: nameOf(event.login) } };
+  if (event.kind === 'particle') return { kind: 'частица', data: { nick: nameOf(event.login) } };
+  if (event.kind === 'rerolled') {
+    const cls = CLASS_BY_ID.get(event.cls);
+    return { kind: 'реролл', data: { nick: nameOf(event.login), cls: cls ? cls.name : '' } };
+  }
   return null;
 }

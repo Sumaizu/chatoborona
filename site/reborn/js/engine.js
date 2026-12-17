@@ -21,6 +21,7 @@ export const SPEED_WORDS = new Map([['ускорить', 'faster'], ['замед
 export const SPEED_MAX = 3;
 export const SUMMIT_EVERY = FINALE.every;
 export const SUMMIT_TIME = 60;
+export const SQUAD = { least: 5, share: 0.5 };
 export const ACTIONS = new Map([
   ['гача', 'spin'],
   ['профиль', 'card'],
@@ -693,7 +694,9 @@ export class Game {
       kills: runOf(m).kills,
       assists: runOf(m).assists, damage: runOf(m).damage,
     }));
-    this.results = { passed, players, record, time: this.battle.time - this.run.started, rows, victory };
+    const time = this.battle.time - this.run.started;
+    const squad = Array.from(this.members.values()).filter((m) => m.tower && (m.present || 0) >= time * SQUAD.share).length;
+    this.results = { passed, players, squad, record, time, rows, victory };
     this.ascents = this._ascents();
     this._saveAll();
     this.state = this.ascents.length ? 'ascend' : 'over';
@@ -750,7 +753,10 @@ export class Game {
       this.notes = this.notes.filter((note) => note.left > 0 && this.members.has(note.login));
     }
     this._turnCards();
-    if (this.battle && this.state !== 'over' && this.state !== 'ascend') this.battle.step(dt);
+    if (this.battle && this.state !== 'over' && this.state !== 'ascend') {
+      this.battle.step(dt);
+      if (this.run.started !== null) for (const m of this.members.values()) if (m.tower) m.present = (m.present || 0) + dt;
+    }
     if (this.state === 'wave') {
       if (this.battle.lives <= 0 && !this.battle.ward) this._over();
       else if (this.battle.cleared) this._endWave();

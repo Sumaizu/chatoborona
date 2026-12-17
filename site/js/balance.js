@@ -295,6 +295,7 @@ export const WAVE = {
   calm: 90,
   calmGrowth: 1.1,
   solo: 0.6,
+  least: 5,
   speed: 1.4,
   count: 8,
   countStep: 0.4,
@@ -369,7 +370,7 @@ export function waveHp(wave, type, players, tempo = 1) {
 }
 
 export function crowdFactor(players) {
-  const p = Math.max(1, players), few = 1 - WAVE.solo * Math.exp((1 - p) / 2);
+  const p = Math.max(WAVE.least, players), few = 1 - WAVE.solo * Math.exp((1 - p) / 2);
   if (p <= WAVE.pivot) return Math.pow(p, WAVE.players) * few;
   return Math.pow(WAVE.pivot, WAVE.players) * Math.pow(p / WAVE.pivot, WAVE.crowd) * few;
 }

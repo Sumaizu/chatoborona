@@ -242,7 +242,8 @@ test('волны: босс на десятой, мобов больше со в�
 
 test('здоровье мобов растёт с волной и с числом игроков', () => {
   for (let wave = 2; wave < 80; wave++) ok(waveHp(wave, 'normal', 10) > waveHp(wave - 1, 'normal', 10));
-  for (let players = 2; players < 200; players++) ok(crowdFactor(players) > crowdFactor(players - 1));
+  for (let players = 1; players < WAVE.least; players++) eq(crowdFactor(players), crowdFactor(WAVE.least), 'меньше 5 — как 5');
+  for (let players = WAVE.least + 1; players < 200; players++) ok(crowdFactor(players) > crowdFactor(players - 1));
   const step = (wave) => waveHp(wave + 1, 'normal', 10) / waveHp(wave, 'normal', 10);
   ok(step(85) > step(55) * 1.08, 'после 60-й волны мобы крепчают заметно быстрее');
   ok(Math.abs(step(30) - WAVE.growth * Math.exp(WAVE.accel * 59)) < 1e-9, 'до стены — как раньше');
@@ -583,10 +584,10 @@ test('статистика: итог рана — волна, игроки и в
   const rows = [{ login: 'аня', name: 'Аня', cls: 'pyro', skin: 'x', role: { cls: 'Маг', style: '' }, kills: 4, assists: 9, damage: 120.6 },
     { login: 'гоша', name: 'Гоша', cls: 'frost', skin: 'y', role: { cls: 'Стрелок', style: 'Снайпер' }, kills: 7, assists: 1,
       damage: 900.2 }];
-  const results = { passed: 12, players: 3, time: 640.4, victory: false, rows };
+  const results = { passed: 12, players: 3, squad: 2, time: 640.4, victory: false, rows };
   eq(runNote({ channel: 'some_one' }, '123', results),
-    { game: 'reborn', channel: 'some_one', name: 'some_one', room: '123', wave: 12, players: 3, seconds: 640, victory: false,
-      board: [{ name: 'Гоша', cls: 'Стрелок', style: 'Снайпер', damage: 900, kills: 7, assists: 1 },
+    { game: 'reborn', channel: 'some_one', name: 'some_one', room: '123', wave: 12, players: 3, squad: 2, seconds: 640,
+      victory: false, board: [{ name: 'Гоша', cls: 'Стрелок', style: 'Снайпер', damage: 900, kills: 7, assists: 1 },
         { name: 'Аня', cls: 'Маг', style: '', damage: 121, kills: 4, assists: 9 }] });
   eq(runNote({ channel: 'some_one' }, '123', Object.assign({}, results, {
     rows: Array.from({ length: 70 }, (_, i) => Object.assign({}, rows[0], { name: 'p' + i, damage: i })) })).board.length, 50,
@@ -629,6 +630,13 @@ test('чат-бот: оповещения Реборна — старт с ка�
   eq(chatEvent({ kind: 'summit', wave: 100 }, fake), { kind: 'диабло', data: { wave: 100 } });
   eq(chatEvent({ kind: 'paragon', login: 'vasya', paragon: 2 }, fake), { kind: 'парагон', data: { nick: 'Вася', level: 2 } });
   eq(chatEvent({ kind: 'divine', login: 'nobody' }, fake), { kind: 'божественное', data: { nick: 'nobody' } });
+  eq(chatEvent({ kind: 'particle', login: 'vasya' }, fake), { kind: 'частица', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'rerolled', login: 'vasya', cls: 'sniper' }, fake), { kind: 'реролл', data: { nick: 'Вася', cls: 'Стрелок' } });
+  const shooter = { members: new Map([['vasya', { name: 'Вася', cls: 'sniper' }]]) };
+  eq(chatEvent({ kind: 'skill', login: 'vasya', skill: 'scope', auto: false }, shooter),
+    { kind: 'подкласс', data: { nick: 'Вася', style: 'Снайпер', cls: 'Стрелок' } });
+  eq(chatEvent({ kind: 'skill', login: 'vasya', skill: 'steady', auto: true }, shooter), { kind: 'навык', data: { nick: 'Вася', skill: 'Донаводка' } });
+  eq(chatEvent({ kind: 'skill', login: 'nobody', skill: 'steady' }, shooter), null);
   const said = chatEvent({ kind: 'over', passed: 12, record: false }, fake);
   eq(chatNote('reborn', { channel: 'some_one', chat_bot: false }, '123', said), null, 'галочка «Чат-бот Серука» снята');
   eq(chatNote('reborn', { channel: 'some_one' }, '', said), null, 'нет номера канала');

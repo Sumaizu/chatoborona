@@ -1,6 +1,6 @@
 import { test, eq, ok, no } from './harness.js';
 import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixtures.js';
-import { REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
+import { SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
   QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
 import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
@@ -528,6 +528,22 @@ test('события: благословение — всем до конца и
   ok(until(game, () => game.state === 'placing'));
   eq(lev.tower.mods.damage, 0);
   eq(game.battle.lives, 20);
+});
+
+test('итог рана: в отряд для рекордов — кто на карте к концу и играл хотя бы половину рана', () => {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Аня', 'Боря', 'Вика', 'Гоша']) say(game, name, 'привет');
+  toWave(game);
+  runFor(game, 30);
+  say(game, 'Дима', 'привет');
+  ok(game.members.get('дима').tower, 'опоздавший на карте');
+  runFor(game, 10);
+  game._sleep(game.members.get('вика'));
+  game._over();
+  eq(game.results.players, 4);
+  eq(game.results.squad, 3, 'Дима — меньше половины, Вика спит');
+  eq(SQUAD, { least: 5, share: 0.5 });
 });
 
 test('события: противоположные благословение и проклятие гасят друг друга', () => {
