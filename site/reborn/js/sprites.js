@@ -134,7 +134,8 @@ export const seaArmSprite = (look, stage) => remember('arm:' + look + ':' + stag
 
 export const emblemUrl = (size = 96) => remember('emblemUrl:' + size, () => fitted(drawEmblem(), size).toDataURL());
 
-export const mobSprite = (id, frame = 0) => remember('mob:' + id + ':' + frame, () => drawMob(id, frame ? 1 : 0));
+export const mobSprite = (id, frame = 0, down = false) => remember('mob:' + id + ':' + frame + (down ? ':down' : ''),
+  () => drawMob(id, frame ? 1 : 0, down));
 
 function fitted(image, size) {
   const pixels = pixelsOf(image), xs = pixels.map((px) => px.x), ys = pixels.map((px) => px.y);

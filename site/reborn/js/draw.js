@@ -1,7 +1,7 @@
 import { LETTERS, SIZE } from './field.js';
 import { CELL, EDGE, MOUTH, mouthPath, mouthsOf, paintGround, paintPeaks, paintRoadMask, paintRoof, waterOf } from './terrain.js';
 import { paintSeaWaves } from './sea.js';
-import { FIRE, HOLY, MANTRAS, MECH, SPELL, STORM, WATER, WOLF, WOOD, bubbleAt, bubbleStage, flightAt, hammerAt, heavyGun,
+import { FIRE, HOLY, MANTRAS, MECH, SHOT, SPELL, STORM, WATER, WOLF, WOOD, bubbleAt, bubbleStage, flightAt, hammerAt, heavyGun,
   pullAt, roadCurve } from './battle.js';
 import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, bubbleSprite, lavaPoolSprite, orbSprite, puddleSprite, seaArmSprite, springSprite, bulletSprite, clodSprite,
   coinSprite, fireballSprite, heartSprite, gooColor, heroSprite, hookSprite, iceWallSprite, icicleSprite, linkSprite, meltSprite,
@@ -4010,9 +4010,31 @@ export class Scene {
       let spot = this.shown.get(mob.id);
       if (!spot) {
         spot = { x: mob.x, y: mob.y, dx: 0, dy: -1, walk: mob.id * 1.7, trail: 0, angle: 0, image: null, lift: 0 };
+        if (!still && battle.biome === 'sea') {
+          const lane = mob.r || 0, start = battle.starts[lane], route = battle.routes[lane];
+          const i = Math.floor(start);
+          if (i >= 1 && route[i + 1] && mob.d <= start + 0.38) {
+            const [x, y] = route[i], [u, v] = route[i + 1];
+            spot.dx = u - x;
+            spot.dy = v - y;
+            spot.x = x - 0.46 * spot.dx;
+            spot.y = y - 0.46 * spot.dy;
+            spot.exit = { x: spot.x, y: spot.y, time: now };
+          }
+        }
         this.shown.set(mob.id, spot);
       }
-      const nx = spot.x + (mob.x - spot.x) * follow, ny = spot.y + (mob.y - spot.y) * follow;
+      let targetX = mob.x, targetY = mob.y;
+      if (spot.exit) {
+        const t = Math.min(1, Math.max(0, (now - spot.exit.time) / 0.38));
+        if (still || t >= 1) spot.exit = null;
+        else {
+          const remaining = (1 - t) * (1 - t);
+          targetX += (spot.exit.x - mob.x) * remaining;
+          targetY += (spot.exit.y - mob.y) * remaining;
+        }
+      }
+      const nx = spot.x + (targetX - spot.x) * follow, ny = spot.y + (targetY - spot.y) * follow;
       const moved = Math.abs(nx - spot.x) + Math.abs(ny - spot.y);
       if (moved > 1e-4) {
         spot.dx = ease(spot.dx, nx - spot.x, 20, dt || 1);
@@ -4037,7 +4059,7 @@ export class Scene {
       }
       const frame = mob.flying ? Math.floor(this.clock * FLAP + mob.id) % 2 : Math.floor(spot.walk / Math.PI) % 2;
       const look = mob.hook && HOOKLESS[mob.look] ? HOOKLESS[mob.look] : mob.look;
-      const image = mobSprite(look, held ? 0 : frame), size = (image.span || image.width) * ZOOM / (image.fine || 1);
+      const image = mobSprite(look, held ? 0 : frame, Boolean(mob.wings) && !mob.flying), size = (image.span || image.width) * ZOOM / (image.fine || 1);
       let x = at(spot.x), y = at(spot.y);
       let angle = Math.atan2(spot.dx, -spot.dy) + (held || mob.flying ? 0 : Math.sin(spot.walk) * 0.08);
       if (mob.biting) {
@@ -4069,6 +4091,7 @@ export class Scene {
       }
       spot.buried = buried;
       this._trail(ctx, mob, battle, x, y, buried, still);
+      if (mob.revealed) this._seen(ctx, x, top, mob);
       const dug = mob.burrow ? now - (mob.underUntil - mob.burrow.time) : 1, risen = now - mob.underUntil;
       if (buried) {
         const sink = still ? 1 : Math.min(1, dug / DIG.sink);
@@ -4090,7 +4113,7 @@ export class Scene {
         ctx.globalAlpha = 1;
       }
       const veil = mob.power && mob.power.id === 'veil' && mob.powerUntil > now;
-      if (veil) ctx.globalAlpha = 0.28 + 0.12 * Math.sin(this.clock * 12 + mob.id);
+      if (veil) ctx.globalAlpha = mob.revealed ? 0.8 : 0.28 + 0.12 * Math.sin(this.clock * 12 + mob.id);
       else if (mob.phase) ctx.globalAlpha = mob.phaseUntil > now ? 0.3 : 0.8;
       if (mob.wild || mob.power && mob.power.steady && mob.powerUntil > now) {
         glow(ctx, x, y - lift, size * 0.9, 'rgba(239, 68, 68, .95)', 0.55);
@@ -4759,6 +4782,27 @@ export class Scene {
     this._sparks(x, y, BLAST_TONES[tone].slice(0, 4), 12, radius * 4.5, 0.45, 3);
   }
 
+  _seen(ctx, x, top, mob) {
+    const y = top - 6, pulse = 0.75 + 0.25 * Math.sin(this.clock * 6 + mob.id);
+    glow(ctx, x, y, 11, '#c084fc', 0.5 * pulse);
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#1e1033';
+    ctx.strokeStyle = '#e9d5ff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y);
+    ctx.quadraticCurveTo(x, y - 6, x + 7, y);
+    ctx.quadraticCurveTo(x, y + 6, x - 7, y);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   _sparks(x, y, colors, count, speed, life = 0.35, size = 2) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.8);
@@ -4876,8 +4920,15 @@ export class Scene {
         add({ kind: 'laser', life: LASER.life, tower: t, mob: event.mob, x2, y2, blue: event.blue });
         this._sparks(x2, y2, (event.blue ? BLUE_FLAME : FLAME).slice(0, 3), 18, 3, 0.45, 3);
       }, LASER.life);
-    } else if (event.kind === 'flashbang') {
-      this._blast(event.x, event.y, event.radius, 'flash');
+    } else if (event.kind === 'launch') {
+      const tip = this._muzzle(t);
+      add({ kind: 'boom', life: 0.22, x: tip.x, y: tip.y, r: 0.32, ring: '#ffd36b' });
+      add({ kind: 'puff', life: 0.6, x: tip.x, y: tip.y });
+      this._sparks(tip.x, tip.y, ['#ffffff', '#ffd36b', '#ff8a1f', '#9ca3af'], 10, 2.4, 0.35, 2);
+    } else if (event.kind === 'shell') {
+      this._blast(event.x, event.y, event.radius, 'warm');
+      add({ kind: 'boom', life: 0.4, x: event.x, y: event.y, r: event.radius, ring: '#ff8a1f' });
+      this._sparks(event.x, event.y, ['#3f3f46', '#6b5a50', '#c9a24a'], 10, event.radius * 3, 0.7, 3);
     } else if (event.kind === 'burst') {
       add({ kind: 'boom', life: 0.3, x: event.x, y: event.y, r: event.radius, ring: '#e5e7eb' });
       this._sparks(event.x, event.y, ['#e5e7eb', '#9ca3af', '#fff3b0', '#d6a72e'], 14, event.radius * 5, 0.35, 2);
@@ -5059,6 +5110,14 @@ export class Scene {
       add({ kind: 'split', life: SPLIT_LIFE, x: (ax + bx) / 2, y: (ay + by) / 2, id: event.mob.look,
         angle: Math.atan2(bx - ax, -(by - ay)) });
       this._sparks(spot.x, spot.y, [goo, tone(goo, [255, 255, 255], 0.5)], 10, 2, 0.45, 2);
+    } else if (event.kind === 'headshot') {
+      const spot = this.shown.get(event.mob.id) || event.mob, hy = spot.y - 0.32;
+      add({ kind: 'boom', life: 0.32, x: spot.x, y: hy, r: 0.42, ring: '#ff3b30' });
+      this._sparks(spot.x, hy, ['#ffffff', '#ff3b30', '#ffb020', '#7a1010'], 16, 3.2, 0.42, 2);
+    } else if (event.kind === 'downed') {
+      const spot = this.shown.get(event.mob.id) || event.mob;
+      add({ kind: 'puff', life: 0.5, x: spot.x, y: spot.y });
+      this._sparks(spot.x, spot.y - 0.2, ['#e5e7eb', '#9ca3af', '#4b5563'], 8, 1.6, 0.5, 2);
     } else if (event.kind === 'hold') {
       const ice = event.by === 'frost', stone = event.by === 'stone';
       this._sparks(event.mob.x, event.mob.y, ice ? ['#e0fbff', '#67e8f9'] : stone ? ['#a8a29e', '#57534e']
@@ -5108,9 +5167,6 @@ export class Scene {
       add({ kind: 'chain', life: 0.3, points: [[tip.x, tip.y], [event.mob.x, event.mob.y]],
         color: 'rgba(214, 180, 120, .7)' });
       this._sparks(event.mob.x, event.mob.y, ['#d6b478', '#8a6a3c'], 8, 1.6, 0.4, 2);
-    } else if (event.kind === 'execute') {
-      const spot = this.shown.get(event.mob.id) || event.mob;
-      this._sparks(spot.x, spot.y, ['#ffffff', '#ef4444', '#7a1f1f'], 10, 2, 0.45, 2);
     } else if (event.kind === 'dig' || event.kind === 'drop' || event.kind === 'swallow') {
       const spot = this.shown.get(event.mob.id) || event.mob;
       add({ kind: 'puff', life: 0.5, x: spot.x, y: spot.y });
@@ -5177,6 +5233,7 @@ export class Scene {
     } else if (event.kind === 'grenade' && event.drone) {
       add({ kind: 'drop', life: event.time, x: event.x, y: event.y, grenade: event.grenade });
     } else if (event.kind === 'grenade') {
+      if (event.grenade === 'shell') add({ kind: 'reticle', life: event.time, x: event.x, y: event.y, r: SHOT.launcher.radius });
       this._fire(t, event.x, event.y, event.mob, (x2, y2, late) => {
         const tip = this._muzzle(t);
         add({ kind: 'grenade', life: Math.max(FLIGHT_MIN, event.time - late), x1: tip.x, y1: tip.y, x2, y2,
@@ -5634,7 +5691,9 @@ export class Scene {
         sprite(ctx, grenadeSprite(e.grenade, Math.floor(this.clock * 8) % 2 === 0), x, y, share * Math.PI * 2, 1.3);
       } else if (e.kind === 'grenade') {
         const { x, y } = this._lofted(ctx, e, share);
-        sprite(ctx, grenadeSprite(e.grenade, Math.floor(this.clock * 8) % 2 === 0), x, y, share * Math.PI * 4, 1.3);
+        const shell = e.grenade === 'shell';
+        if (shell) glow(ctx, x, y, 14, '#ff8a1f', 0.7);
+        sprite(ctx, grenadeSprite(e.grenade, Math.floor(this.clock * 8) % 2 === 0), x, y, share * Math.PI * 4, shell ? 1.9 : 1.3);
       } else if (e.kind === 'zap') {
         const spot = e.mob && !e.mob.dead ? this.shown.get(e.mob.id) : null;
         if (spot) {
@@ -5707,6 +5766,32 @@ export class Scene {
           ctx.stroke();
         }
         ctx.globalAlpha = 1;
+      } else if (e.kind === 'reticle') {
+        const r = e.r * CELL, x = at(e.x), y = at(e.y), spin = this.clock * 2, pulse = 0.6 + 0.4 * Math.sin(this.clock * 14);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, fade * 2);
+        ctx.fillStyle = 'rgba(255, 70, 40, ' + (0.1 + 0.1 * pulse) + ')';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        for (const [width, color] of [[5, 'rgba(20, 6, 4, .55)'], [3, '#ff4a2a']]) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.setLineDash([9, 6]);
+          ctx.lineDashOffset = -spin * 10;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          for (let k = 0; k < 4; k++) {
+            const a = spin + k * Math.PI / 2;
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(a) * r * 0.3, y + Math.sin(a) * r * 0.3);
+            ctx.lineTo(x + Math.cos(a) * r * 0.7, y + Math.sin(a) * r * 0.7);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
       } else if (e.kind === 'ring') {
         const r = Math.max(4, e.r * CELL * (0.3 + 0.7 * share)), count = Math.max(6, Math.min(20, Math.round(e.r * 9)));
         if (share < 0.3) glow(ctx, at(e.x), at(e.y), r * 1.2, e.color, (0.3 - share) * 1.5);

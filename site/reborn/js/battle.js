@@ -65,11 +65,13 @@ export const FIRE = { styled: 1.5, giant: 1.5, splash: 1, wide: 1.5, breath: 0.6
   phoenix: { every: 15, speed: 8, mul: 10, reach: 0.9, step: 0.25 }, styleMul: { fireball: 0.65, ignite: 0.5, dragon: 1.6 } };
 const TORCH_USERS = new Set(['sniper', 'mechanic', 'forester']);
 const LOFTY = new Set(['scope', 'mortar']);
-export const SHOT = { scope: { mul: 11.7, aim: 2, reload: 3 }, assault: { range: -1, interval: 0.55, mul: 0.61,
+export const SHOT = { scope: { mul: 11.7, aim: 2, reload: 3, steady: 2.5, far: 0.05,
+  quick: { aim: 1.5, reload: 3 }, head: { elite: 3, boss: 1.5, gap: 5 } }, assault: { range: -1, interval: 0.55, mul: 0.61,
   crit: 0.25, mag: 30, reload: 3 }, marksman: { range: 1.5, interval: 2.2, mul: 2.8, crit: 0.25, mag: 5, reload: 3 },
   gold: 2, mark: { bonus: 0.25, time: 4 }, ricochet: { share: 0.5, arc: 75, reach: 3 },
   burst: { count: 3, radius: 1, gap: 0.08 },
-  flash: { every: 30, radius: 1, stun: 1.5 }, double: { arc: 30 }, air: 3 };
+  launcher: { every: 30, radius: 1, mul: 3 }, belt: { radius: 2, haste: 0.25 }, knack: 0.3, double: { arc: 30 }, air: 5, down: 3, sixth: 3,
+  wind: { time: 3, crit: 0.5 } };
 export const MECH = { turret: { range: -1.5, interval: 1, mul: 0.39, count: 3, gap: 0.08, radius: 1, mag: 15,
   reload: 3 }, demo: { range: 0, interval: 3, mul: 1.6, radius: 1, flight: 0.25, pace: 0.12 },
   mortar: { interval: 2.4, mul: 0.85, radius: 0.8, flight: 0.7, pace: 0.06 },
@@ -246,7 +248,8 @@ const veiled = (mob, now) => Boolean(mob.power) && mob.power.id === 'veil' && mo
 const underground = (mob, now) => !mob.solid && (mob.underUntil > now
   || Boolean(mob.power) && mob.power.id === 'tunnel' && mob.powerUntil <= now);
 const ghostly = (mob, now) => mob.phaseUntil > now;
-const hidden = (mob, now) => veiled(mob, now) || underground(mob, now);
+const concealed = (mob, now) => veiled(mob, now) || underground(mob, now);
+const hidden = (mob, now) => !mob.revealed && concealed(mob, now);
 const grounded = (mob, now) => !mob.flying && !underground(mob, now) && !ghostly(mob, now);
 
 const open = (t, i) => (t.mods.perks ? t.mods.perks.includes(i) : t.level >= PERKS[i]);
@@ -540,7 +543,7 @@ export class Battle {
       charge: null,
       nextActive: 0, nextWall: 0, nextSpark: 0, wallSpent: false, pull: null,
       wardUntil: 0, lift: 1,
-      ownRange: 0, boost: { rate: 0, range: 0, damage: 0, might: 0 },
+      ownRange: 0, boost: { rate: 0, range: 0, damage: 0, might: 0, reload: 0 },
       boostBy: new Set(), torch: null, torches: [],
       run: { damage: 0, kills: 0, assists: 0, xp: 0, coins: 0 },
     };
@@ -1094,9 +1097,15 @@ export class Battle {
 
   _powers(dt, now) {
     const breakers = this.towers.filter((t) => t.cls.id === 'sorceress' && t.runes.has('unbind'));
+    const seers = this.towers.filter((t) => t.deep);
     for (const mob of this.mobs) {
       mob.fury = 0;
       mob.exposed = breakers.some((t) => near(mob, t.cx, t.cy, SPELL.unbind));
+      mob.revealed = concealed(mob, now) && seers.some((t) => near(mob, t.cx, t.cy, t.range));
+      if (mob.downUntil && now >= mob.downUntil) {
+        mob.flying = true;
+        mob.downUntil = 0;
+      }
     }
     for (const banner of this.banners) {
       if (banner.kind !== 'purge') continue;
@@ -1398,6 +1407,8 @@ export class Battle {
     tower.look = mods.look || cls.id;
     tower.style = cls.styles ? (cls.styles.find((item) => tower.runes.has(item.id)) || {}).id || null : null;
     tower.might = mightOf(mods.power || 0, mods.paragon || 0) * (1 + this._kin(tower));
+    tower.lift = 1 + (tower.might / MIGHT.base - 1) * MIGHT.lift;
+    tower.knack = 1 + SHOT.knack * Math.log(Math.max(1, tower.might / MIGHT.base));
     tower.react = cls.react && (cls.react.skill.startsWith('perk') ? open(tower, Number(cls.react.skill.slice(4)))
       : tower.runes.has(cls.react.skill)) ? cls.react.element : null;
     const boost = Math.max(FLOOR, 1 + (mods.damage || 0)) * (1 + (tower.might / MIGHT.base - 1) * MIGHT.damage)
@@ -1420,7 +1431,8 @@ export class Battle {
     }
     tower.critChance = Math.min(STAT.critMax, base.crit + (mods.crit || 0)
       + (tower.style === 'fireball' && tower.runes.has('giant') ? FIRE.crit : 0) + (shot && shot.crit || 0));
-    tower.critMul = base.critMul * (cls.id === 'sniper' && tower.runes.has('goldRounds') ? SHOT.gold : 1);
+    tower.critMul = base.critMul * (cls.id === 'sniper' && tower.runes.has('goldRounds')
+      ? 1 + (SHOT.gold - 1) * tower.knack : 1);
     tower.deep = tower.style === 'marksman' && tower.runes.has('sixth');
     tower.reach = base.reach;
     tower.cone = tower.style === 'dragon' ? FIRE.cone * (tower.runes.has('wide') ? FIRE.coneWide : 1) : 0;
@@ -1440,7 +1452,6 @@ export class Battle {
     }
     if (tower.style === 'cryo' && tower.icicles === undefined) Object.assign(tower, { icicles: WATER.cryo.stock, refillAt: 0 });
     tower.range = fixedRange(tower) ? tower.ownRange : tower.ownRange * (1 + tower.boost.range);
-    tower.lift = 1 + (tower.might / MIGHT.base - 1) * MIGHT.lift;
     this._steelOf(tower);
     this._plant(tower);
     this._flags();
@@ -1917,7 +1928,7 @@ export class Battle {
         continue;
       }
       mob.wall = null;
-      if (mob.drag || mob.holdUntil > now && !steady(mob, now)) continue;
+      if (mob.drag || mob.headUntil > now || mob.holdUntil > now && !steady(mob, now)) continue;
       if (mob.rootUntil > now && !steady(mob, now)) continue;
       if (mob.stuck && mob.stuck.until > now && (!steady(mob, now) || mob.stuck.kind === 'net')) continue;
       let slow = steady(mob, now) || !(mob.slowUntil > now) ? 0 : mob.slow;
@@ -2207,7 +2218,7 @@ export class Battle {
   }
 
   _buffs(now) {
-    const pyros = [], mechanics = [], teams = [], tuners = [], graces = [], monks = [], bards = [];
+    const pyros = [], mechanics = [], teams = [], tuners = [], graces = [], monks = [], bards = [], belts = [];
     const priests = this.towers.filter((t) => t.cls.id === 'priest');
     const graced = (id) => priests.filter((t) => t.runes.has(id)).length;
     const bless = 1 + HOLY.blessing * graced('blessing'), sanctity = graced('sanctity') > 0;
@@ -2228,6 +2239,7 @@ export class Battle {
       if (t.style === 'monk' && MANTRAS.some((id) => t.runes.has(id))) monks.push(t);
       if (t.style === 'minstrel' && t.runes.has('anthem')) bards.push(t);
       if (t.cls.id === 'pyro' && t.runes.has('torch')) pyros.push(t);
+      if (t.cls.id === 'sniper' && t.runes.has('bandolier')) belts.push(t);
     }
     const close = (a, b, radius) => (a.cx - b.cx) * (a.cx - b.cx) + (a.cy - b.cy) * (a.cy - b.cy) <= radius * radius;
     const heard = new Map();
@@ -2286,6 +2298,9 @@ export class Battle {
         + this._totems({ x: t.cx, y: t.cy }, 'power')) + home + tide;
       boost.range = bless * chant('mantraRange', HOLY.mantra.range);
       boost.might = bless * fade(might);
+      const ammo = belts.filter((o) => o !== t && close(o, t, SHOT.belt.radius));
+      for (const o of ammo) by.add(o);
+      boost.reload = fade(ammo.map((o) => SHOT.belt.haste * o.knack));
       for (const bard of heard.get(t) || []) {
         boost.might += SONG.anthem * bard.might / Math.max(1, t.might);
         by.add(bard);
@@ -2688,7 +2703,7 @@ export class Battle {
   }
 
   _hurt(mob, amount, t, element = t.element || null, dot = false, pierce = 0, deep = false) {
-    if (mob.dead || amount <= 0 || underground(mob, this.time) && !t.deep && !deep) return;
+    if (mob.dead || amount <= 0 || underground(mob, this.time) && !mob.revealed && !t.deep && !deep) return;
     if (!dot && !t.cls.through && this.covered(mob.x, mob.y)) return;
     const now = this.time;
     const plague = element === 'poison' && t.runes.has('plague');
@@ -3566,8 +3581,32 @@ const fixedRange = (t) => t.style === 'angel' || t.style === 'raiju' || t.style 
 const reaches = (t, mob, range) => near(mob, t.cx, t.cy, t.style === 'angel' ? range + 0.5 : range);
 
 function rollCrit(b, t) {
-  t.striking = b.random() < t.critChance;
+  t.striking = b.random() < t.critChance + windOf(b, t);
   return t.striking;
+}
+
+function windOf(b, t) {
+  if (!t.runes.has('secondWind') || !(b.time >= t.windFrom)) return 0;
+  return b.time <= t.windUntil || t.style === 'scope' && t.windOne ? SHOT.wind.crit : 0;
+}
+
+function knock(b, t, mob) {
+  if (steady(mob, b.time)) return;
+  mob.flying = false;
+  mob.wings = true;
+  mob.downUntil = b.time + SHOT.down * t.knack;
+  b._event({ kind: 'downed', mob, tower: t });
+}
+
+function headshot(b, t, mob) {
+  const s = SHOT.scope.head, now = b.time;
+  if (now < (mob.headFree || 0)) return;
+  const time = (mob.info.boss ? s.boss : s.elite) * t.knack;
+  mob.headUntil = now + time;
+  mob.holdUntil = Math.max(mob.holdUntil, now + time);
+  mob.headFree = now + time + s.gap;
+  mob.support.add(t);
+  b._event({ kind: 'headshot', mob, tower: t, time });
 }
 
 const canShoot = (b, t, mob, range = t.range) => !mob.dead && !immune(mob, t.element)
@@ -3583,7 +3622,7 @@ function aimOf(b, t) {
     let score = t.style === 'scope' ? mob.hp + (big(mob) ? 1e15 : 0)
       : -Math.hypot(mob.x - t.cx, mob.y - t.cy) + (big(mob) ? 1e7 : 0);
     if (air && mob.flying) score += 1e8;
-    if (t.deep && hidden(mob, b.time)) score += 1e9;
+    if (t.deep && concealed(mob, b.time)) score += 1e9;
     if (score > rank) {
       rank = score;
       best = mob;
@@ -3593,8 +3632,12 @@ function aimOf(b, t) {
 }
 
 function reload(t, now, time) {
-  if (t.runes.has('endless')) return;
+  time /= 1 + t.boost.reload;
   t.reloadUntil = now + time;
+  if (!t.runes.has('secondWind')) return;
+  t.windFrom = now + time;
+  t.windUntil = t.windFrom + SHOT.wind.time * t.knack;
+  t.windOne = true;
 }
 
 function behind(b, t, target, ux, uy) {
@@ -3609,7 +3652,11 @@ function behind(b, t, target, ux, uy) {
 }
 
 function shoot(b, t, target, { mul = 1, crit = false, heavy = '', from = null, relay = false } = {}) {
-  const head = crit || rollCrit(b, t), damage = t.damage * mul * (head ? t.critMul : 1);
+  const head = crit || rollCrit(b, t), scope = t.style === 'scope' && !from;
+  if (scope) t.windOne = false;
+  const far = scope && t.runes.has('longShot') ? 1 + SHOT.scope.far * t.knack * Math.hypot(target.x - t.cx, target.y - t.cy) : 1;
+  const aimed = scope && t.runes.has('steady') ? SHOT.scope.steady : 1;
+  const damage = t.damage * mul * far * aimed * (head ? t.critMul : 1);
   t.striking = head;
   const ox = from ? from.x : t.cx, oy = from ? from.y : t.cy, tx = target.x, ty = target.y;
   const length = Math.hypot(tx - ox, ty - oy) || 1, ux = (tx - ox) / length, uy = (ty - oy) / length;
@@ -3622,38 +3669,37 @@ function shoot(b, t, target, { mul = 1, crit = false, heavy = '', from = null, r
     gold: t.runes.has('goldRounds') };
   if (from) Object.assign(event, { sx: from.x, sy: from.y, high: Boolean(from.high) });
   b._event(event);
-  const air = t.style === 'marksman' && t.runes.has('antiair'), pierce = t.style === 'scope' && t.runes.has('breaker');
+  const air = t.style === 'marksman' && t.runes.has('antiair'), pierce = aimed > 1;
   for (const mob of [target].concat(line)) {
-    const hp = mob.hp, hit = damage * (air && mob.flying ? SHOT.air : 1);
+    const flyer = air && mob.flying;
+    const hit = damage * (flyer ? SHOT.air : 1) * (t.deep && concealed(mob, b.time) ? SHOT.sixth : 1);
     b._hurt(mob, hit, t, null, false, pierce ? SHIELDS : 0);
     b._torchHit(t, mob, hit);
-    const dealt = hp - mob.hp;
     if (mob.dead) continue;
+    if (flyer) knock(b, t, mob);
+    if (scope && head && t.runes.has('headshot') && big(mob)) headshot(b, t, mob);
     if (t.runes.has('spotter')) {
-      if (mob.markUntil <= b.time || SHOT.mark.bonus >= mob.mark) mob.mark = SHOT.mark.bonus;
+      const bonus = SHOT.mark.bonus * t.knack;
+      if (mob.markUntil <= b.time || bonus >= mob.mark) mob.mark = bonus;
       mob.markUntil = b.time + SHOT.mark.time;
-    }
-    if (t.runes.has('lastRound') && dealt > 0 && mob.hp < dealt) {
-      b._event({ kind: 'execute', mob, tower: t });
-      b._slay(mob, t);
     }
   }
   if (!from && !relay) b._backup(t, target);
-  const bounce = t.runes.has(t.style === 'scope' ? 'scopeRicochet' : 'ricochet');
-  const next = !from && bounce && (t.style === 'scope' || t.style === 'assault') ? behind(b, t, target, ux, uy) : null;
+  const next = !from && t.style === 'assault' && t.runes.has('ricochet') ? behind(b, t, target, ux, uy) : null;
   if (next) {
-    shoot(b, t, next, { mul: mul * SHOT.ricochet.share, crit: head, heavy, from: { x: tx, y: ty }, relay: true });
+    shoot(b, t, next, { mul: mul * Math.min(1, SHOT.ricochet.share * t.knack), crit: head, heavy, from: { x: tx, y: ty },
+      relay: true });
   }
 }
 
 function spend(b, t, now, count, target) {
   const shot = SHOT[t.style] || MECH[t.style];
   if (!shot || !shot.mag) return;
-  if (t.style === 'assault' && t.runes.has('flashbang')) {
+  if (t.style === 'assault' && t.runes.has('launcher')) {
     t.thrown = (t.thrown || 0) + count;
-    if (t.thrown >= SHOT.flash.every) {
-      t.thrown -= SHOT.flash.every;
-      flashbang(b, t, target);
+    if (t.thrown >= SHOT.launcher.every) {
+      t.thrown -= SHOT.launcher.every;
+      launcher(b, t, target);
     }
   }
   t.bullets = (t.bullets || 0) + count;
@@ -4182,11 +4228,12 @@ function pulse(b, t, x, y) {
   }
 }
 
-function flashbang(b, t, target) {
-  const s = SHOT.flash;
-  lob(b, t, target, 'flash', (x, y) => {
-    b._event({ kind: 'flashbang', tower: t, x, y, radius: s.radius });
-    for (const mob of b._around(x, y, s.radius)) if (!mob.info.boss) b._hold(mob, s.stun, t, true);
+function launcher(b, t, target) {
+  const s = SHOT.launcher;
+  b._event({ kind: 'launch', tower: t, mob: target });
+  lob(b, t, target, 'shell', (x, y) => {
+    b._event({ kind: 'shell', tower: t, x, y, radius: s.radius });
+    for (const mob of b._around(x, y, s.radius)) b._hurt(mob, t.damage * s.mul, t);
   });
 }
 
@@ -4369,7 +4416,7 @@ const SKILLS = {
       const target = aimOf(b, t);
       if (!target) return false;
       if (t.style === 'scope') {
-        const aim = SHOT.scope.aim * (t.runes.has('steady') ? 2 : 1) / (t.runes.has('quick') ? 2 : 1);
+        const aim = SHOT.scope.aim * (t.runes.has('steady') ? 2 : 1) / (t.runes.has('quick') ? SHOT.scope.quick.aim : 1);
         b._charge(t, now, 'aim', aim, target);
         return true;
       }
@@ -4387,8 +4434,8 @@ const SKILLS = {
     charged(b, t, now, charge) {
       const target = charge.target && canShoot(b, t, charge.target) ? charge.target : aimOf(b, t);
       if (!target) return;
-      shoot(b, t, target, { crit: t.runes.has('steady'), heavy: 'heavy' });
-      reload(t, now, SHOT.scope.reload);
+      shoot(b, t, target, { heavy: 'heavy' });
+      reload(t, now, SHOT.scope.reload / (t.runes.has('quick') ? SHOT.scope.quick.reload : 1));
     },
   },
   forester: {

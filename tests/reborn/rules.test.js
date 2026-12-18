@@ -303,11 +303,11 @@ test('классы: девять, у каждого свой склад и на�
     eq(info.skills.map((skill) => skill.id), chosen, cls.id);
   }
   const names = (id) => poolOf(id).map((skill) => skill.name);
-  eq(names('sniper'), ['Снайпер', 'Штурмовик', 'Марксман', 'Донаводка', 'Быстрые руки', 'Бронебой', 'Рикошет',
-    'Очередь', 'Рикошет', 'Шумовая граната', 'Отряд поддержки', 'Пробивная пуля', 'Двойной выстрел', 'Шестое чувство',
-    'Воздушная оборона', 'Последний патрон', 'Наводчик', 'Золотые пули', 'Бесконечный магазин']);
-  eq(choiceOf('sniper', ['assault']).map((option) => option.skill.id), ['burstFire', 'ricochet', 'flashbang', 'support',
-    'lastRound', 'spotter', 'goldRounds', 'endless'], 'у штурмовика — только свои усиления');
+  eq(names('sniper'), ['Снайпер', 'Штурмовик', 'Марксман', 'Донаводка', 'Быстрые руки', 'Хедшот', 'Дальний выстрел',
+    'Очередь', 'Рикошет', 'Подствольник', 'Отряд поддержки', 'Пробивная пуля', 'Двойной выстрел', 'Шестое чувство',
+    'Воздушная оборона', 'Патронташ', 'Наводчик', 'Золотые пули', 'Второе дыхание']);
+  eq(choiceOf('sniper', ['assault']).map((option) => option.skill.id), ['burstFire', 'ricochet', 'launcher', 'support',
+    'bandolier', 'spotter', 'goldRounds', 'secondWind'], 'у штурмовика — только свои усиления');
   eq(['sniper-ragged', 'sniper-scope', 'sniper-assault', 'sniper-marksman'],
     [[], ['scope'], ['assault'], ['marksman']].map((taken) => skinOf('sniper', taken)));
   eq(names('forester'), ['Друид', 'Охотник', 'Ведьма', 'Стена корней', 'Ястреб', 'Путы', 'Стая', 'Ловчий', 'Трофей',

@@ -564,6 +564,26 @@ const quiet = (mob) => {
   return mob;
 };
 
+function shootAt(battle, t, mob) {
+  t.reloadUntil = 0;
+  t.charge = null;
+  battle._fire(t);
+  if (t.charge) {
+    t.charge.target = mob;
+    runFor(battle, t.charge.until - battle.time + TICK);
+  }
+}
+
+const rolled = (battle, t) => {
+  const keep = t.windOne;
+  t.cooldown = 0;
+  battle._fire(t);
+  t.windOne = keep;
+  t.reloadUntil = 0;
+  t.bullets = 0;
+  return battle.events.filter((e) => e.kind === 'shot').pop().crit;
+};
+
 function shooter(battle, x, y, runes) {
   const t = battle.place(player(), 'sniper', x, y);
   battle.setMods(t, { runes });
@@ -2531,30 +2551,74 @@ test('стрелок-снайпер: через всю карту, только 
   ok(s.charge && s.charge.target === boss);
 });
 
-test('стрелок-снайпер: донаводка, быстрые руки, бронебой, рикошет', () => {
+test('стрелок-снайпер: донаводка ×2,5 сквозь броню, быстрые руки, дальний выстрел', () => {
   const battle = makeBattle(), t = shooter(battle, 1, 4, ['scope', 'steady']);
   const elite = quiet(put(battle, special(battle, 'elite', 'vampire', 1e9), 10));
+  elite.armor = 0.5;
   battle.step(TICK);
   near(t.charge.until - t.charge.at, SHOT.scope.aim * 2, 'донаводка — вдвое дольше');
   runFor(battle, SHOT.scope.aim * 2 + 0.1);
-  near(hit(elite), t.damage * t.critMul, 'и всегда крит');
+  near(hit(elite), t.damage * SHOT.scope.steady, '×2,5, броня не режет');
   const fast = makeBattle(), q = shooter(fast, 1, 4, ['scope', 'quick']);
   quiet(put(fast, special(fast, 'boss', 'crusher', 1e9), 10));
   fast.step(TICK);
-  near(q.charge.until - q.charge.at, SHOT.scope.aim / 2, 'быстрые руки — вдвое быстрее');
-  const armor = makeBattle(), a = shooter(armor, 1, 4, ['scope', 'breaker']);
-  const knight = quiet(put(armor, special(armor, 'elite', 'vampire', 1e9), 10));
-  knight.armor = 0.5;
-  armor.step(TICK);
-  runFor(armor, SHOT.scope.aim + 0.1);
-  near(hit(knight), a.damage, 'бронебой: броня не режет');
-  const bounce = makeBattle(), r = shooter(bounce, 1, 4, ['scope', 'scopeRicochet']);
-  quiet(put(bounce, special(bounce, 'elite', 'vampire', 1e9), 8));
-  const back = walker(bounce, 10, 1e9);
-  still(back);
-  bounce.step(TICK);
-  runFor(bounce, SHOT.scope.aim + 0.1);
-  near(hit(back), r.damage * SHOT.ricochet.share, 'рикошет в того, кто позади, — вдвое слабее');
+  near(q.charge.until - q.charge.at, SHOT.scope.aim / 1.5, 'целится в 1,5 раза быстрее');
+  runFor(fast, SHOT.scope.aim);
+  const left = q.reloadUntil - fast.time;
+  ok(left > 0 && left <= SHOT.scope.reload / 3 + 1e-6, 'перезаряжается втрое быстрее');
+  const far = makeBattle(), f = shooter(far, 1, 4, ['scope', 'longShot']);
+  const prey = quiet(put(far, special(far, 'elite', 'vampire', 1e9), 10));
+  far.step(TICK);
+  runFor(far, SHOT.scope.aim + 0.1);
+  near(hit(prey), f.damage * (1 + SHOT.scope.far * Math.hypot(prey.x - f.cx, prey.y - f.cy)), '+5% за клетку');
+});
+
+test('стрелок-снайпер: хедшот оглушает элитного на 3 с, босса и Диабло на 1,5 с; другой снайпер не продлевает; снова через 5 с', () => {
+  const battle = makeBattle(), t = shooter(battle, 1, 4, ['scope', 'headshot']), u = shooter(battle, 1, 6, ['scope', 'headshot']);
+  const elite = quiet(put(battle, special(battle, 'elite', 'vampire', 1e9), 10));
+  battle.random = () => 0;
+  t.critChance = u.critChance = 1;
+  shootAt(battle, t, elite);
+  ok(Math.abs(elite.headUntil - battle.time - SHOT.scope.head.elite) <= TICK + 1e-6, 'элитный — 3 с');
+  ok(battle.events.some((e) => e.kind === 'headshot'));
+  const until = elite.headUntil;
+  t.reloadUntil = u.reloadUntil = 1e9;
+  runFor(battle, 1);
+  shootAt(battle, u, elite);
+  eq(elite.headUntil, until, 'второй снайпер не продлевает');
+  t.reloadUntil = u.reloadUntil = 1e9;
+  runFor(battle, SHOT.scope.head.elite + SHOT.scope.head.gap - 1 + 0.1);
+  shootAt(battle, u, elite);
+  ok(elite.headUntil > battle.time, 'через 5 с после конца — снова');
+  const hell = makeBattle(), s = shooter(hell, 1, 4, ['scope', 'headshot']);
+  const devil = hell._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 10);
+  hell.random = () => 0;
+  s.critChance = 1;
+  shootAt(hell, s, devil);
+  ok(Math.abs(devil.headUntil - hell.time - SHOT.scope.head.boss) <= TICK + 1e-6, 'Диабло — 1,5 с');
+  const d = devil.d;
+  runFor(hell, 1);
+  near(devil.d, d, 'стоит');
+  const plain = makeBattle(), n = shooter(plain, 1, 4, ['scope']);
+  const calm = quiet(put(plain, special(plain, 'elite', 'vampire', 1e9), 10));
+  plain.random = () => 0;
+  shootAt(plain, n, calm);
+  no(calm.headUntil > plain.time, 'без навыка не оглушает');
+});
+
+test('стрелок: мощь усиливает навыки плавно — с каждым удесятерением мощи ещё +69%', () => {
+  const battle = makeBattle(), t = shooter(battle, 10, 4, ['marksman', 'spotter']);
+  battle.setMods(t, { runes: ['marksman', 'spotter'], power: 900 });
+  t.critChance = 0;
+  near(t.knack, 1 + SHOT.knack * Math.log(10), 'мощь 1000 — навыки ×1,69');
+  battle.setMods(t, { runes: ['marksman', 'spotter'], power: 4900 });
+  ok(t.knack < 2.2, 'мощь 5000 — меньше ×2,2');
+  battle.setMods(t, { runes: ['marksman', 'spotter'], power: 900 });
+  t.critChance = 0;
+  const mob = walker(battle, 12, 1e9);
+  still(mob);
+  battle._fire(t);
+  near(mob.mark, SHOT.mark.bonus * t.knack, 'метка сильнее');
 });
 
 test('стрелок-штурмовик: средняя дальность, часто, критом, сперва ближайший элитный; 30 пуль — перезарядка', () => {
@@ -2575,10 +2639,17 @@ test('стрелок-штурмовик: средняя дальность, ча
   for (let i = 2; i < SHOT.assault.mag; i++) ok(battle._fire(t));
   ok(t.reloadUntil >= battle.time + SHOT.assault.reload - 1e-9, '30-я пуля — перезарядка');
   no(battle._fire(t), 'перезаряжается');
-  battle.setMods(t, { runes: ['assault', 'endless'] });
+  battle.setMods(t, { runes: ['assault', 'secondWind'] });
+  t.critChance = 0;
   t.reloadUntil = 0;
-  for (let i = 0; i < SHOT.assault.mag * 2; i++) battle._fire(t);
-  ok(t.reloadUntil <= battle.time, 'бесконечный магазин — без перезарядки');
+  t.bullets = 0;
+  for (let i = 0; i < SHOT.assault.mag; i++) battle._fire(t);
+  near(t.windUntil - t.windFrom, SHOT.wind.time, 'второе дыхание — 3 с после перезарядки');
+  battle.random = () => 0.3;
+  runFor(battle, SHOT.assault.reload + 0.1);
+  ok(rolled(battle, t), 'после — +50% к шансу крита');
+  runFor(battle, SHOT.wind.time);
+  no(rolled(battle, t), 'окно кончилось');
 });
 
 test('стрелок-штурмовик: очередь, рикошет, шумовая граната, отряд поддержки', () => {
@@ -2598,21 +2669,20 @@ test('стрелок-штурмовик: очередь, рикошет, шум�
   still(front, back);
   r._fire(u);
   near(hit(back), u.damage * SHOT.ricochet.share, 'рикошет в того, кто позади');
-  const f = makeBattle(), g = shooter(f, 10, 4, ['assault', 'flashbang', 'endless']);
+  const f = makeBattle(), g = shooter(f, 10, 4, ['assault', 'launcher']);
   const boss = quiet(put(f, special(f, 'boss', 'crusher', 1e9), 11.2));
   const a = walker(f, 11, 1e9), b = walker(f, 11.5, 1e9);
   still(a, b);
-  for (let i = 1; i < SHOT.flash.every; i++) f._fire(g);
-  no(f.events.some((e) => e.kind === 'flashbang'));
+  for (let i = 1; i < SHOT.launcher.every; i++) f._fire(g);
+  no(f.events.some((e) => e.kind === 'launch'));
   f._fire(g);
   const thrown = f.events.find((e) => e.kind === 'grenade');
-  ok(thrown && thrown.grenade === 'flash' && thrown.mob, 'после 30 пуль — граната летит навесом');
+  ok(thrown && thrown.grenade === 'shell' && f.events.some((e) => e.kind === 'launch'), 'после 30 пуль — выстрел из подствольника');
   near(thrown.time, GRENADE.flight + Math.hypot(thrown.x - g.cx, thrown.y - g.cy) * GRENADE.pace);
-  no(f.events.some((e) => e.kind === 'flashbang'), 'пока летит — никого не оглушила');
+  const was = [a, b, boss].map(hit);
   runFor(f, thrown.time + 0.05);
-  ok(f.events.some((e) => e.kind === 'flashbang'), 'упала и взорвалась');
-  ok(a.holdUntil > f.time && b.holdUntil > f.time, 'все рядом оглушены');
-  ok(boss.holdUntil <= f.time, 'босс — нет');
+  ok(f.events.some((e) => e.kind === 'shell'), 'упала и взорвалась');
+  [a, b, boss].forEach((mob, k) => ok(hit(mob) - was[k] >= g.damage * SHOT.launcher.mul - 1e-6, 'урон трёх выстрелов всем рядом'));
   const s = makeBattle(), main = shooter(s, 10, 4, ['marksman']), mate = shooter(s, 12, 4, ['assault', 'support']);
   const mob = walker(s, 12, 1e9);
   still(mob);
@@ -2647,39 +2717,76 @@ test('стрелок-марксман: далеко, редко, сильно; 5
   eq(d.bullets, 2);
 });
 
-test('стрелок-марксман: шестое чувство — подземных первыми; воздушная оборона — летучих первыми, втрое сильнее', () => {
+test('стрелок-марксман: шестое чувство раскрывает скрытых для всех и бьёт их втрое; воздушная оборона ×5 и сбивает', () => {
   const blind = makeBattle(), plainShot = shooter(blind, 10, 4, ['marksman']);
   const mole = creature(blind, 'mole', 13, 1e9), plain = walker(blind, 11, 1e9);
   still(mole, plain);
   mole.underUntil = 1e9;
   blind._fire(plainShot);
   ok(hit(plain) > 0 && hit(mole) === 0, 'без навыка подземного не видно');
-  const sense = makeBattle(), m = shooter(sense, 10, 4, ['marksman', 'sixth']);
+  const sense = makeBattle(), m = shooter(sense, 10, 4, ['marksman', 'sixth']), mate = shooter(sense, 10, 6, ['marksman']);
   const deep = creature(sense, 'mole', 13, 1e9), near1 = walker(sense, 11, 1e9);
   still(deep, near1);
   deep.underUntil = 1e9;
+  sense.step(TICK);
+  ok(deep.revealed, 'в дальности — помечен');
+  const before = hit(deep), side = hit(near1);
+  m.reloadUntil = 0;
+  m.cooldown = 0;
   sense._fire(m);
-  ok(hit(deep) > 0 && hit(near1) === 0, 'с навыком — подземного первым и бьёт');
+  near(hit(deep) - before, m.damage * SHOT.sixth, 'первым и втрое сильнее');
+  eq(hit(near1), side);
+  mate.reloadUntil = 0;
+  near1.dead = true;
+  const was = hit(deep);
+  mate.cooldown = 0;
+  sense._fire(mate);
+  ok(hit(deep) > was, 'раскрытого бьют и другие');
+  deep.d = 1;
+  Object.assign(deep, sense._roadPoint(0, 1));
+  sense.step(TICK);
+  no(deep.revealed, 'ушёл из дальности — снова скрыт');
   const sky = makeBattle(), aa = shooter(sky, 10, 4, ['marksman', 'antiair']);
-  const ground = walker(sky, 11, 1e9), flyer = walker(sky, 13, 1e9, bat());
-  still(ground, flyer);
+  const ground = walker(sky, 11, 1e9), flyer = walker(sky, 13, 1e9, bat()), other = walker(sky, 13.5, 1e9, bat());
+  still(ground, flyer, other);
   sky._fire(aa);
-  near(hit(flyer), aa.damage * SHOT.air, 'летучего — первым и втрое сильнее');
+  const first = hit(flyer) > 0 ? flyer : other, second = first === flyer ? other : flyer;
+  near(hit(first), aa.damage * SHOT.air, 'летучего — первым и впятеро сильнее');
   eq(hit(ground), 0);
+  no(first.flying, 'сбит');
+  near(first.downUntil - sky.time, SHOT.down);
+  aa.reloadUntil = 0;
+  sky._fire(aa);
+  ok(hit(second) > 0, 'следом — тот, кто ещё в воздухе');
+  runFor(sky, SHOT.down + 0.1);
+  ok(first.flying, 'через 3 с снова взлетел');
 });
 
-test('стрелок: последний патрон, наводчик, золотые пули', () => {
-  const battle = makeBattle(), t = shooter(battle, 10, 4, ['marksman', 'lastRound', 'spotter', 'goldRounds']);
+test('стрелок: патронташ — союзники в 2 клетках перезаряжаются на 25% быстрее, два — по правилу аур; наводчик, золотые пули', () => {
+  const battle = makeBattle(), t = shooter(battle, 10, 4, ['marksman', 'bandolier', 'spotter', 'goldRounds']);
   near(t.critMul, baseOf(t.cls).critMul * SHOT.gold, 'золотые пули — криты сильнее');
-  t.critChance = 0;
-  const boss = quiet(put(battle, special(battle, 'boss', 'crusher', 1e9), 11));
-  boss.hp = t.damage * 1.5;
-  battle._fire(t);
-  ok(boss.dead, 'осталось меньше, чем снял выстрел, — гибнет даже босс');
-  ok(battle.events.some((e) => e.kind === 'shot' && e.gold), 'трассеры золотые');
+  const mate = shooter(battle, 10, 6, ['assault']), far = shooter(battle, 16, 9, ['assault']);
+  battle.step(TICK);
+  near(mate.boost.reload, SHOT.belt.haste, 'рядом — +25%');
+  eq(far.boost.reload, 0, 'далеко — нет');
+  eq(t.boost.reload, 0, 'себе — нет');
   const mob = walker(battle, 12, 1e9), gun = battle.place(player(), 'mechanic', 16, 6);
   still(mob);
+  mate.reloadUntil = 0;
+  mate.bullets = 0;
+  const now = battle.time;
+  for (let i = 0; i < SHOT.assault.mag; i++) {
+    mate.cooldown = 0;
+    battle._fire(mate);
+  }
+  near(mate.reloadUntil - now, SHOT.assault.reload / (1 + SHOT.belt.haste), 'перезарядка короче');
+  ok(shooter(battle, 11, 7, ['marksman', 'bandolier']));
+  battle.step(TICK);
+  near(mate.boost.reload, SHOT.belt.haste * 1.5, 'второй патронташ — вполовину');
+  mob.markUntil = 0;
+  t.critChance = 0;
   t.reloadUntil = 0;
+  t.cooldown = 0;
   battle._fire(t);
   ok(mob.markUntil > battle.time && mob.mark === SHOT.mark.bonus, 'метка наводчика');
   const before = hit(mob);

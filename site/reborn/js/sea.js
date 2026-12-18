@@ -5,14 +5,14 @@ const HALF = 0.4;
 const PLANK = 5;
 const GAP = 0.55;
 const POST_STEP = 1;
-const SHORE = 48;
-const SHADOW = [2.6, 3.4];
+const SHORE = 74;
+const SHADOW = [5.2, 8.2];
 const SWELL = 160;
 const WRECK = { margin: 6, front: 4, bow: 0.28, rim: 4, hold: 18, ramp: 9 };
 const WAVE_RATE = 15;
-const WATER = { foam: [244, 251, 255], sand: [86, 214, 206], shallow: [38, 176, 196], middle: [21, 120, 176],
-  deep: [12, 74, 134], abyss: [8, 44, 92], under: [6, 30, 58] };
-const WOOD = { road: ['#a87f50', '#b48b59', '#9c7448', '#bd9662', '#a27a4c'],
+const WATER = { foam: [244, 251, 255], sand: [106, 245, 208], shallow: [10, 186, 174], middle: [5, 117, 146],
+  deep: [9, 65, 99], abyss: [6, 33, 65], under: [2, 17, 38] };
+const WOOD = { road: ['#d69551', '#e1a45b', '#d89b54', '#ecb56c', '#dfa05a'],
   lower: ['#5a412a', '#634830', '#523b26', '#6a4d33'], pier: ['#8f6c45', '#9a774d', '#86643f', '#a07c52'],
   beam: '#2b1c10', grain: 'rgba(52, 30, 12, .3)', shine: 'rgba(255, 236, 200, .16)', nail: '#2a2018' };
 const HULL = { deck: ['#6e4f30', '#775535', '#664829', '#80603c'], rope: '#c2a878' };
@@ -118,7 +118,7 @@ function junction(ctx, battle, lines) {
     ctx.lineTo(b[0] - n[0] * half, b[1] - n[1] * half);
     ctx.lineTo(a[0] - n[0] * half, a[1] - n[1] * half);
     ctx.closePath();
-    plankFill(ctx, WOOD.road[Math.floor(hash(i, mx * 31 + my, 67) * WOOD.road.length)], hash(i, 2, 68));
+    plankFill(ctx, WOOD.road[Math.floor(hash(i, mx * 31 + my, 67) * WOOD.road.length)], { x: a[0], y: a[1] }, { x: b[0], y: b[1] });
     grainAcross(ctx, a, b, n, 7000 + i);
     ctx.fillStyle = WOOD.nail;
     for (const side of [-1, 1]) {
@@ -256,28 +256,36 @@ function paintWater(res, W, solid, d) {
       if (solid[i]) color = mix(depthColor(0.3), WATER.under, 0.62 + 0.18 * noise(fx / 6, fy / 6, 21));
       else {
         const dist = d[i] / res, broad = fbm(fx, fy, 11), depth = clamp((dist + (broad - 0.5) * 34) / SHORE);
-        color = depthColor(0.16 + depth * 0.84);
+        color = depthColor(0.08 + depth * 0.92);
         const along = fx * 0.82 + fy * 0.57, across = -fx * 0.57 + fy * 0.82;
         const wave = Math.sin(along / 5.2 + noise(fx / 17, fy / 17, 12) * 7 + noise(across / 9, along / 30, 13) * 3);
         const crest = Math.pow(clamp(wave), 6) * (0.35 + 0.65 * noise(fx / 11, fy / 11, 14));
         const trough = Math.pow(clamp(-wave), 3) * 0.09;
         color = mix(color, [210, 240, 250], crest * (0.16 + 0.1 * (1 - depth)));
-        color = mix(color, WATER.under, trough + (1 - fbm(fx * 1.7, fy * 1.7, 15)) * 0.08);
-        const bend = noise(fx / 9, fy / 9, 22) * 3;
-        const caustic = ridge(fx / 3.6 + bend, fy / 3.6, 23) + ridge(fx / 2.7, fy / 2.7 + bend, 24) * 0.7;
-        color = mix(color, [214, 252, 246], clamp(caustic) * Math.pow(1 - depth, 1.6) * 0.32);
-        const sun = noise(fx / 2.3, fy / 1.4, 16);
-        if (sun > 0.83 && crest > 0.2) color = mix(color, [255, 255, 255], (sun - 0.83) * 3.2 * crest);
-        const lip = 1.1 + noise(fx / 3.2, fy / 3.2, 17) * 2.2;
-        const foam = step(lip + 0.9, lip - 0.6, dist) * (0.55 + 0.45 * noise(fx / 1.4, fy / 1.4, 18));
-        const ring = 4.6 + noise(fx / 8, fy / 8, 19) * 3.2, lace = noise(fx / 2.4, fy / 2.4, 20);
-        const second = step(1.1, 0, Math.abs(dist - ring)) * step(0.5, 0.75, lace) * 0.42;
-        const ox = x - sx, oy = y - sy;
-        if (ox >= 0 && oy >= 0 && ox < W && oy < W) {
-          const shade = step(2.6 * res, -0.5 * res, d[oy * W + ox]) * 0.42;
-          color = mix(color, WATER.under, shade);
+        color = mix(color, WATER.under, trough + (1 - broad) * 0.08);
+        if (depth < 1) {
+          const bend = noise(fx / 9, fy / 9, 22) * 3;
+          const caustic = ridge(fx / 3.6 + bend, fy / 3.6, 23) + ridge(fx / 2.7, fy / 2.7 + bend, 24) * 0.7;
+          color = mix(color, [214, 252, 246], clamp(caustic) * Math.pow(1 - depth, 1.35) * 0.46);
         }
-        color = mix(color, WATER.foam, clamp(Math.max(foam, second)));
+        const sun = noise(fx / 2.3, fy / 1.4, 16);
+        const glint = clamp(1.08 - Math.abs(fx - 0.38 * fy - 55) / 163 - fy / 490);
+        const shine = glint * glint * crest;
+        if (shine > 0.004) color = mix(color, [255, 240, 189], clamp(shine * (0.25 + 4 * step(0.48, 0.9, sun))));
+        if (sun > 0.82 && crest > 0.2) color = mix(color, WATER.foam, (sun - 0.82) * 4 * crest);
+        if (dist < 16) {
+          const ox = x - sx, oy = y - sy;
+          if (ox >= 0 && oy >= 0) {
+            const shade = step(4.2 * res, -0.6 * res, d[oy * W + ox]) * 0.69;
+            color = mix(color, WATER.under, shade);
+          }
+          const lace = noise(fx / 2.4, fy / 2.4, 20);
+          const lip = 0.8 + lace * 3.3;
+          const foam = step(lip + 1.1, lip - 0.7, dist) * (0.26 + 0.74 * sun);
+          const ring = 3 + noise(fx / 8, fy / 8, 19) * 5.8 + lace * 1.4;
+          const second = step(1.6, 0, Math.abs(dist - ring)) * step(0.33, 0.76, lace) * 0.76;
+          color = mix(color, WATER.foam, Math.max(foam, second));
+        }
       }
       data[k] = color[0];
       data[k + 1] = color[1];
@@ -305,7 +313,7 @@ function seaOf(battle, res) {
   const covered = deckMaskOf(battle, res, W), solid = structureMask(battle, res, W, lines, covered);
   const d = distances(solid, W);
   const open = openMask(solid, W), w = wreckOf(battle);
-  const fresh = { res, W, blank: canvasOf(W), water: paintWater(res, W, solid, d), open, wreck: w,
+  const fresh = { res, W, surf: surfOf(d, W, res), blank: canvasOf(W), water: paintWater(res, W, solid, d), open, wreck: w,
     hull: w && hullTexture(battle, w, res, W), foam: w && foamOf(w, res, W, open),
     deck: paintDeck(battle, res, W, covered) };
   seas.set(battle, fresh);
@@ -314,13 +322,19 @@ function seaOf(battle, res) {
 
 const scaleOf = (ctx) => Math.max(1, Math.abs(ctx.getTransform().a));
 
-function plankFill(g, color, seed) {
+function plankFill(g, color, a, b) {
   g.fillStyle = color;
   g.fill();
   g.save();
   g.clip();
-  g.fillStyle = WOOD.shine;
-  g.globalAlpha = 0.6 + 0.4 * seed;
+  const light = g.createLinearGradient(a.x, a.y, b.x, b.y);
+  const forward = b.x - a.x + 1.4 * (b.y - a.y) > 0;
+  const bright = 'rgba(255, 240, 172, .64)', dark = 'rgba(79, 31, 17, .48)';
+  light.addColorStop(0, forward ? bright : dark);
+  light.addColorStop(0.2, 'rgba(255, 221, 159, .09)');
+  light.addColorStop(0.82, 'rgba(255, 221, 159, .05)');
+  light.addColorStop(1, forward ? dark : bright);
+  g.fillStyle = light;
   g.fill();
   g.restore();
 }
@@ -328,11 +342,12 @@ function plankFill(g, color, seed) {
 function grainAcross(g, a, b, n, seed) {
   g.strokeStyle = WOOD.grain;
   g.lineWidth = 0.3;
-  for (let k = 0; k < 2; k++) {
+  for (let k = 0; k < 3; k++) {
     const f = 0.28 + 0.44 * hash(seed, k, 71), wob = (hash(seed, k, 72) - 0.5) * 0.9;
     const x0 = a[0] + (b[0] - a[0]) * f, y0 = a[1] + (b[1] - a[1]) * f;
     g.beginPath();
-    g.moveTo(x0 - n[0] * 11, y0 - n[1] * 11);
+    const start = 11 - 12 * hash(seed, k, 76);
+    g.moveTo(x0 - n[0] * start, y0 - n[1] * start);
     g.quadraticCurveTo(x0 + wob * n[1], y0 - wob * n[0], x0 + n[0] * 11, y0 + n[1] * 11);
     g.stroke();
   }
@@ -342,10 +357,10 @@ const DECK = { round: 7, under: 4, inset: 0.6, fillet: 7, ragged: 2.2, band: 7, 
   [5.4, 6.6], [6.8, 8]], length: [9, 24], knots: 0.5 };
 const REACH = { pier: 0, under: DECK.under, water: -DECK.inset };
 const TONES = [
-  [[196, 150, 98], [204, 160, 106], [186, 140, 90], [212, 168, 114]],
-  [[170, 124, 78], [178, 132, 84], [160, 116, 72], [186, 140, 92]],
-  [[150, 122, 96], [160, 132, 104], [140, 112, 88], [168, 138, 108]],
-  [[184, 128, 76], [194, 138, 82], [172, 118, 70], [200, 146, 90]],
+  [[142, 99, 71], [154, 112, 81], [132, 91, 65], [161, 116, 84]],
+  [[124, 82, 57], [140, 94, 67], [117, 78, 59], [154, 103, 71]],
+  [[114, 88, 77], [133, 102, 83], [111, 79, 68], [141, 106, 85]],
+  [[143, 89, 56], [153, 101, 67], [130, 84, 60], [158, 105, 71]],
 ];
 
 function decked(battle) {
@@ -633,10 +648,6 @@ function fence(g, edge) {
     shards(g, ...at(Math.min(len, cut + gap), 1.2), 4, 2, seed + 1);
     postCap(g, ...at(0, 1.2), angle, 3, 3);
     postCap(g, ...at(len, 1.2), angle, 3, 3);
-    if (hash(seed, 7, 501) < 0.3) {
-      const [x, y] = at(cut + gap / 2, -6 - hash(seed, 4, 498) * 4);
-      plankAt(g, x, y, 8 + hash(seed, 5, 499) * 5, 2.6, angle + (hash(seed, 6, 500) - 0.5) * 1.2, '#8a6238');
-    }
   } else {
     railLine(g, at(0, 1.2), at(len, 1.2));
     for (let d = 0; d <= len + 0.1; d += len / Math.max(1, Math.round(len / 12))) postCap(g, ...at(d, 1.2), angle, 3.2, 3.2);
@@ -665,6 +676,30 @@ function paintPiers(ctx, battle, deck) {
     if (w.r === 'water') add([x1, y0 + (corner(1, -1) ? R : 3)], [x1, y1 - (corner(1, 1) ? R : 3)], [1, 0], kindOf(cy, cx, 3));
   }
   for (const edge of edges) fence(ctx, edge);
+  for (const { a, b, out } of edges) {
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+    const drop = out[1] < 0 ? 1 : 5;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(4, 16, 28, .46)';
+    ctx.beginPath();
+    ctx.ellipse(3, 4, 3, 7.2, -0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38212a';
+    ctx.fillRect(-2.6, -3, 5.2, drop + 3);
+    ctx.fillStyle = '#91512d';
+    ctx.fillRect(-2.2, -3, 1.6, drop + 3);
+    ctx.fillStyle = '#deb877';
+    ctx.fillRect(-2.8, -1.2, 5.6, 0.85);
+    ctx.fillRect(-2.8, 0.2, 5.6, 0.65);
+    for (const [r, fill] of [[3.1, '#37202a'], [2.55, '#ffda92'], [1.8, '#aa6338'], [0.8, '#653b28']]) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(0, -3, r, r * 0.79, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 const RAIL = { off: 0.9, width: 3.6, joint: 26 };
@@ -681,7 +716,7 @@ function rails(ctx, line, half, seed) {
       points.forEach(([x, y], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
     };
     for (const [dx, dy, width, color] of [[0.7, 1.1, RAIL.width + 0.8, 'rgba(0, 0, 0, .38)'],
-      [0, 0, RAIL.width + 0.6, '#3a2412'], [0, 0, RAIL.width, '#7a5230'], [-0.25, -0.35, RAIL.width * 0.45, '#b2834f'],
+      [0, 0, RAIL.width + 0.6, '#3a2412'], [0, 0, RAIL.width, '#824424'], [-0.25, -0.35, RAIL.width * 0.45, '#e7a659'],
       [-0.45, -0.6, 0.5, 'rgba(255, 228, 186, .55)']]) {
       path(dx, dy);
       ctx.lineWidth = width;
@@ -712,6 +747,15 @@ function paintBoardwalk(ctx, battle, lines) {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.save();
+  ctx.translate(2.4, 4.2);
+  for (const line of lines) {
+    trail(ctx, line);
+    ctx.lineWidth = half * 2 + 6;
+    ctx.strokeStyle = 'rgba(16, 10, 24, .49)';
+    ctx.stroke();
+  }
+  ctx.restore();
   for (const line of lines) {
     trail(ctx, line);
     ctx.lineWidth = half * 2 + 1.6;
@@ -729,7 +773,7 @@ function paintBoardwalk(ctx, battle, lines) {
       ctx.lineTo(b.x - nb[0] * wb, b.y - nb[1] * wb);
       ctx.lineTo(a.x - na[0] * wb, a.y - na[1] * wb);
       ctx.closePath();
-      plankFill(ctx, WOOD.road[Math.floor(hash(seed, 5, 65) * WOOD.road.length)], hash(seed, 6, 66));
+      plankFill(ctx, WOOD.road[Math.floor(hash(seed, 5, 65) * WOOD.road.length)], a, b);
       grainAcross(ctx, [a.x, a.y], [b.x, b.y], na, seed);
       const m = pointAt(line, s + PLANK / 2);
       ctx.fillStyle = WOOD.nail;
@@ -742,8 +786,8 @@ function paintBoardwalk(ctx, battle, lines) {
   });
   for (const line of lines) {
     trail(ctx, line);
-    ctx.lineWidth = half * 0.9;
-    ctx.strokeStyle = 'rgba(70, 40, 16, .12)';
+    ctx.lineWidth = half * 1.38;
+    ctx.strokeStyle = 'rgba(255, 215, 140, .16)';
     ctx.stroke();
   }
   lines.forEach((line, r) => rails(ctx, line, half, r));
@@ -773,18 +817,23 @@ function wreckOf(battle) {
 }
 
 function hullPath(g, w, grow = 0) {
-  const { low, high, back, front } = w, bow = (high - low) * WRECK.bow, roll = (k) => hash(w.seed, k, 301);
+  const {low, high, front} = w, left = w.back + 5 - grow;
+  const nose = (left + front) / 2 - 6, right = front + grow;
+  const neck = Math.min(42, (high-low)*0.26);
   g.beginPath();
-  g.moveTo(back - grow, low + bow);
-  const mid = (back + front) / 2;
-  g.bezierCurveTo(back - grow, low + bow * 0.35, mid - 4, low - grow, mid + 2, low - grow);
-  g.bezierCurveTo(front + grow, low + bow * 0.3, front + grow, low + bow * 0.7, front + grow, low + bow);
-  g.lineTo(front + grow, high - 8);
-  const jags = 7;
-  for (let k = 0; k <= jags; k++) {
-    const f = k / jags, depth = (roll(k) - 0.3) * 9 + (k % 2 ? 4 : -2);
-    g.lineTo(front + grow + (back - front - grow * 2) * f, high + grow + depth);
+  g.moveTo(nose, low-grow);
+  g.bezierCurveTo(nose+20,low+6,right-5,low+neck*0.47,right-2,low+neck);
+  g.bezierCurveTo(right+1,low+neck+17,right+1,high-51,right-3,high-30);
+  g.quadraticCurveTo(right-5,high-12,right-14,high-2);
+  for (let i=1;i<12;i++) {
+    const f=i/12, x=right-14+(left+13-right+14)*f;
+    const end=high+grow+hash(i,1,414)*9-3-6*Math.abs(2*f-1);
+    g.lineTo(x+1.6,end-6);
+    g.lineTo(x,end);
   }
+  g.lineTo(left+13,high-7);
+  g.bezierCurveTo(left-3,high-30,left+1,low+65,left+3,low+neck);
+  g.quadraticCurveTo(left+5,low+11,nose,low-grow);
   g.closePath();
 }
 
@@ -861,32 +910,6 @@ function keg(g, x, y, r, turn) {
   g.restore();
 }
 
-function ribs(g, w, roll) {
-  const { high, back, front } = w;
-  g.save();
-  hullPath(g, w, 2);
-  g.clip();
-  const gap = g.createLinearGradient(0, high - 22, 0, high + 10);
-  gap.addColorStop(0, 'rgba(6, 3, 1, 0)');
-  gap.addColorStop(0.5, 'rgba(6, 3, 1, .75)');
-  gap.addColorStop(1, 'rgba(6, 3, 1, .95)');
-  g.fillStyle = gap;
-  g.fillRect(back - 12, high - 22, front - back + 24, 40);
-  g.restore();
-  for (let k = 0; k < 4; k++) {
-    const y = high - 18 + k * 6 + roll(k, 120) * 2, bend = 6 + roll(k, 121) * 4;
-    g.lineCap = 'round';
-    for (const [width, color] of [[3.4, '#1c1009'], [2.4, '#6b4a2a'], [0.9, '#a77b4a']]) {
-      g.beginPath();
-      g.moveTo(front - 1, y);
-      g.quadraticCurveTo((front + back) / 2, y + bend, back + 2, y + roll(k, 122) * 3);
-      g.lineWidth = width;
-      g.strokeStyle = color;
-      g.stroke();
-    }
-  }
-}
-
 const HULL_WOOD = [[118, 84, 50], [128, 92, 56], [108, 76, 46], [134, 100, 62], [112, 86, 60], [100, 74, 50]];
 
 function clearOfDoors(w, u, v, pad) {
@@ -933,6 +956,8 @@ function hullTexel(w, u, v, d, lit, breaches) {
       if (splinter > 0.45) return mix([170, 128, 80], [92, 62, 34], (r - 1) / 0.22);
     }
   }
+  const t = (v-w.low)/(w.high-w.low);
+  u += 12*(t-0.32)**2 - 2.2*Math.sin(t*5) + 0.33*noise(v/6,u/9,82);
   const row = Math.floor((u - w.back) / 4.4), across = (u - w.back) / 4.4 - row - 0.5, px = across * 4.4;
   const len = 15 + hash(row, w.seed, 374) * 20, shift = hash(row, w.seed, 375) * len;
   const seg = Math.floor((v + shift) / len);
@@ -948,7 +973,7 @@ function hullTexel(w, u, v, d, lit, breaches) {
     if (end > ragged - 0.9) return mix([176, 134, 84], [96, 64, 36], (end - ragged + 0.9) / 0.9);
   }
   const base = HULL_WOOD[Math.floor(hash(seed, w.seed, 376) * HULL_WOOD.length)];
-  const tone = 0.86 + 0.24 * hash(seed, 1, 377);
+  const tone = 1.04 + 0.41 * hash(seed, 1, 377);
   let warp = noise(v / 12, px / 1.6 + seed, 378) * 2.2 + noise(v / 4, px * 1.4 + seed, 379) * 0.5;
   let knot = 0;
   if (hash(seed, 2, 380) < 0.45) {
@@ -1102,7 +1127,7 @@ function doorways(g, w) {
     edge.push([w.front + 3, h - half - 1]);
     for (let k = 0; k <= 6; k++) {
       const f = k / 6, x = w.front - rim - (deep - rim) * f;
-      edge.push([x, h - half + (roll(k, 1) - 0.5) * 3 + (k % 2 ? 1.2 : -0.6)]);
+      edge.push([x, h - half + (roll(k, 1) - 0.5) * 5 + (k % 2 ? 1.5 : -0.9)]);
     }
     for (let k = 1; k < 6; k++) {
       const f = k / 6, y = h - half + half * 2 * f;
@@ -1110,7 +1135,7 @@ function doorways(g, w) {
     }
     for (let k = 6; k >= 0; k--) {
       const f = k / 6, x = w.front - rim - (deep - rim) * f;
-      edge.push([x, h + half + (roll(k, 3) - 0.5) * 3 + (k % 2 ? -1.2 : 0.6)]);
+      edge.push([x, h + half + (roll(k, 3) - 0.5) * 5 + (k % 2 ? -1.5 : 0.9)]);
     }
     edge.push([w.front + 3, h + half + 1]);
     const outline = () => {
@@ -1119,17 +1144,13 @@ function doorways(g, w) {
       g.closePath();
     };
     g.save();
-    g.globalCompositeOperation = 'destination-out';
-    outline();
-    g.fill();
-    g.restore();
-    g.save();
     outline();
     g.clip();
+    g.clearRect(-deep - 14, h - half - 5, deep + w.front + 20, half * 2 + 10);
     const hold = g.createLinearGradient(w.front + 2, 0, -deep - 8, 0);
     hold.addColorStop(0, 'rgba(46, 30, 16, .1)');
-    hold.addColorStop(0.45, 'rgba(30, 19, 10, .55)');
-    hold.addColorStop(1, 'rgba(16, 10, 5, .9)');
+    hold.addColorStop(0.55, 'rgba(20, 12, 20, .28)');
+    hold.addColorStop(1, 'rgba(8, 6, 17, .98)');
     g.fillStyle = hold;
     g.fillRect(-deep - 12, h - half - 4, deep + w.front + 16, half * 2 + 8);
     for (const side of [-1, 1]) {
@@ -1140,6 +1161,20 @@ function doorways(g, w) {
       g.fillRect(-deep - 12, Math.min(h + side * (half + 1), h + side * (half - 5)), deep + w.front + 16, 6);
     }
     g.restore();
+    for (let j=1;j<edge.length-2;j++) {
+      const [x,y]=edge[j], [u,v]=edge[j+1];
+      const top = y<h-half+3;
+      g.beginPath();
+      g.moveTo(x,y);
+      g.lineTo(u,v);
+      g.strokeStyle=top ? '#4b2d1a' : '#c68a47';
+      g.lineWidth=0.75;
+      g.stroke();
+      if (j%2===0) {
+        g.fillStyle='#e7b975';
+        g.fillRect(x-0.6,y-0.6,1.1,1.2);
+      }
+    }
     for (const side of [-1, 1]) {
       const y0 = h + side * (half + 0.5);
       for (let k = 0; k < 3; k++) {
@@ -1158,17 +1193,95 @@ function doorways(g, w) {
   }
 }
 
-function debris(g, w, roll) {
-  const { low, high, back, front } = w, spots = [];
-  for (let k = 0; k < 9; k++) {
-    const end = k % 2 ? low - 6 - roll(k, 150) * 26 : high + 8 + roll(k, 150) * 24;
-    spots.push([back + 6 + (front + 6 - back) * roll(k, 151), end, k]);
+function shipDetails(g, w) {
+  const { low, high, back, front } = w, mid = (back+5+front)/2;
+  const nose = mid-6, roll = (i,j) => hash(i,j,w.seed+768);
+  const timber = (x,y,u,v,r,light = '#ddaa65') => {
+    for (const [dx,dy,width,c] of [[1,2,r+1,'rgba(16,9,7,.66)'],[0,0,r,'#452a1b'],
+      [-0.2,-0.35,r*0.73,'#9a6034'],[-0.55,-0.8,r*0.28,light]]) {
+      g.beginPath();
+      g.moveTo(x+dx,y+dy);
+      g.lineTo(u+dx,v+dy);
+      g.lineWidth=width;
+      g.strokeStyle=c;
+      g.stroke();
+    }
+  };
+  g.save();
+  g.lineCap='butt';
+  timber(nose+4,low+11,nose-6,low-13,3.3);
+  for(let i=0;i<3;i++) timber(nose-6+i*0.7,low-7+i*2,nose-2+i*0.7,low-8+i*2,0.9);
+  for(let i=-2;i<=2;i++){
+    const x=mid+i*8;
+    timber(x+4,high-20,x-4,high+10+roll(i,9)*9-Math.abs(i)*4,3.4);
   }
-  for (const [x, y, k] of spots) {
-    const kind = roll(k, 152);
-    if (kind < 0.55) plankAt(g, x, y, 9 + roll(k, 153) * 9, 2.6 + roll(k, 154), roll(k, 155) * Math.PI, '#8a6238');
-    else if (kind < 0.8) keg(g, x, y, 2.2 + roll(k, 156), roll(k, 157) * Math.PI);
-    else crate(g, x, y, 5 + roll(k, 158) * 2, roll(k, 159), w.seed + k);
+  hullPath(g,w);
+  g.clip();
+  const sun=g.createLinearGradient(back,low,front,low+22);
+  sun.addColorStop(0,'rgba(255,205,110,.04)');
+  sun.addColorStop(0.32,'rgba(255,191,90,.26)');
+  sun.addColorStop(0.64,'rgba(62,26,7,.07)');
+  sun.addColorStop(1,'rgba(13,14,24,.58)');
+  g.fillStyle=sun;
+  g.fillRect(back,low,front-back+4,high-low+6);
+  for(let i=0;i<4;i++){
+    const x=mid-11+roll(i,8)*15, y=low+(high-low)*[0.18,0.38,0.61,0.79][i];
+    for(let j=-1;j<=1;j++){
+      const a=x+4*j, v=y-5-roll(i,j)*6, b=y+3+roll(i,j+5)*7;
+      g.fillStyle='#241710';
+      g.fillRect(a,v,4.1,b-v);
+      g.fillStyle='#110f0e';
+      g.fillRect(a,v+2,4.1,b-v-3);
+      timber(a,v-2,a+0.4,v+2+roll(j,i)*4,1.1);
+      timber(a+3,b+2,a+3,b-3*roll(i,j),1.25);
+    }
+    timber(x-6,y+1,x+9,y-1,1.7,'#966339');
+  }
+  for(let i=0;i<3;i++){
+    const x=front-1-i*3.5;
+    for(const [off,width,color] of [[1.5,3.6,'#241819'],[0,2.6,'#754226'],[-0.8,0.85,'#d79b51']]){
+      g.beginPath();
+      g.moveTo(nose,low+2+i*2);
+      g.bezierCurveTo(nose+28,low+12,x+off,low+32,x+off,low+56);
+      g.quadraticCurveTo(x+off+3,high-23,x+off-17,high+2);
+      g.strokeStyle=color;
+      g.lineWidth=width;
+      g.stroke();
+    }
+  }
+  for(let i=0;i<12;i++){
+    const v=low+18+(high-low-39)*i/11;
+    const x=mid-19+roll(i,7)*9;
+    timber(x,v,x+4+roll(i,3)*6,v+roll(i,4)*3-1,1.8);
+    if(i%3===1) timber(x+3,v-4,x+6,v+10,2.4);
+  }
+  timber(nose,low+1,mid+5,low+28,3);
+  timber(mid-18,low+23,mid+19,low+18,2.4);
+  timber(mid-8,low+27,mid+21,low+25,2.5);
+  for (const h of w.holes) {
+    for(const side of [-1,1]) for(let i=0;i<7;i++){
+      const x=-4-i*3.8, v=h+side*(10+roll(i,side)*5);
+      const length=4+roll(i,side+5)*7;
+      timber(x,v+side*length,x+0.7,v,2.8,'#f4be74');
+      g.fillStyle='#51301a';
+      g.fillRect(x-0.3,v+side*3,0.85,0.92);
+    }
+  }
+  g.restore();
+}
+
+function ribs(g,w) {
+  const {back,high,front}=w;
+  for(let j=0;j<3;j++){
+    const y=high-23+6*j, x=back+8+j*2;
+    for(const [dy,width,c] of [[1.8,4.5,'rgba(15,10,12,.75)'],[0,3.4,'#623c24'],[-0.8,1.3,'#c89150']]){
+      g.beginPath();
+      g.moveTo(x,y+dy-4);
+      g.quadraticCurveTo((back+front)/2,y+dy+7,front-6-j*3,y+dy-5);
+      g.lineWidth=width;
+      g.strokeStyle=c;
+      g.stroke();
+    }
   }
 }
 
@@ -1177,7 +1290,7 @@ function wreck(g, w, sea) {
   g.save();
   g.translate(w.x, w.y);
   g.rotate(w.angle);
-  debris(g, w, roll);
+
   for (const [dx, alpha] of [[6, 0.18], [4, 0.22], [2, 0.3]]) {
     g.save();
     g.translate(dx * 0.6, dx * 0.9);
@@ -1195,7 +1308,10 @@ function wreck(g, w, sea) {
   g.save();
   g.translate(w.x, w.y);
   g.rotate(w.angle);
-  ribs(g, w, roll);
+
+  g.save();
+  hullPath(g, w);
+  g.clip();
   for (let k = 0; k < 5; k++) {
     const y = w.low + (w.high - w.low) * (0.3 + roll(k, 40) * 0.55);
     const x = w.back + (w.front - w.back) * (0.15 + roll(k, 41) * 0.4);
@@ -1205,6 +1321,9 @@ function wreck(g, w, sea) {
     else keg(g, x, y, 2.3 + roll(k, 45), roll(k, 46));
   }
   wreckage(g, w, roll);
+  g.restore();
+  shipDetails(g, w);
+  ribs(g,w);
   doorways(g, w);
   g.restore();
 }
@@ -1260,7 +1379,7 @@ function paintWreck(ctx, battle) {
   if (sea.wreck) wreck(ctx, sea.wreck, sea);
 }
 
-const DRIFT = ['kelp', 'kelp', 'reef', 'barrel', 'log', 'buoy'];
+const DRIFT = ['kelp', 'crate', 'reef', 'barrel', 'log', 'buoy'];
 
 function drifts(battle) {
   const list = [], road = new Set(battle.road.map(([x, y]) => y * SIZE + x)), busy = (x, y) => {
@@ -1274,7 +1393,7 @@ function drifts(battle) {
   battle.tiles.forEach((tile, cell) => {
     const x = cell % SIZE, y = Math.floor(cell / SIZE);
     if (tile !== 'lake' || busy(x, y) || hash(x, y, 120) > 0.2) return;
-    list.push({ kind: DRIFT[Math.floor(hash(x, y, 121) * DRIFT.length)], x: field(x + 0.25 + hash(x, y, 122) * 0.5),
+    list.push({ kind: hash(x, y, 199) < 0.22 ? 'kelp' : DRIFT[Math.floor(hash(x, y, 121) * DRIFT.length)], x: field(x + 0.25 + hash(x, y, 122) * 0.5),
       y: field(y + 0.25 + hash(x, y, 123) * 0.5), turn: hash(x, y, 124) * Math.PI * 2, seed: cell });
   });
   return list;
@@ -1335,70 +1454,102 @@ function drift(g, item) {
     g.setLineDash([2, 1.4, 0.8, 1.8]);
     g.stroke();
     g.setLineDash([]);
-  } else if (item.kind === 'barrel') {
-    g.fillStyle = 'rgba(4, 24, 46, .4)';
-    g.fillRect(-3.4, -4.6, 8, 10);
+  } else if (item.kind === 'crate') {
+    crate(g,0,0,10,0,seed);
+    g.strokeStyle='#e9b570';
+    g.lineWidth=1;
+    g.strokeRect(-4,-4,8,8);
     g.beginPath();
-    g.moveTo(-4, -4.4);
-    g.quadraticCurveTo(0, -5.4, 4, -4.4);
-    g.lineTo(4, 4.4);
-    g.quadraticCurveTo(0, 5.4, -4, 4.4);
-    g.closePath();
-    const wood = g.createLinearGradient(-4, 0, 4, 0);
-    wood.addColorStop(0, '#5a3d22');
-    wood.addColorStop(0.4, '#a67a48');
-    wood.addColorStop(1, '#4a3019');
-    g.fillStyle = wood;
-    g.fill();
-    g.fillStyle = '#3a3a3e';
-    for (const y of [-2.6, 2.4]) g.fillRect(-4.1, y, 8.2, 0.8);
-    ripple(g, 4.5, 5.5, seed);
-  } else if (item.kind === 'log') {
-    g.beginPath();
-    g.moveTo(-9, -1.6);
-    g.quadraticCurveTo(0, -2.6, 9, -1.2);
-    g.lineTo(9.6, 1.4);
-    g.quadraticCurveTo(0, 2.6, -9, 1.8);
-    g.closePath();
-    g.fillStyle = 'rgba(4, 24, 46, .4)';
-    g.save();
-    g.translate(1, 1.4);
-    g.fill();
-    g.restore();
-    const bark = g.createLinearGradient(0, -2, 0, 2);
-    bark.addColorStop(0, '#8a6a4a');
-    bark.addColorStop(1, '#3e2c1c');
-    g.fillStyle = bark;
-    g.fill();
-    g.strokeStyle = 'rgba(30, 20, 10, .5)';
-    g.lineWidth = 0.3;
-    g.beginPath();
-    g.moveTo(-7, -0.4);
-    g.quadraticCurveTo(0, -1, 7, 0);
+    g.moveTo(-4,4);
+    g.lineTo(4,-4);
+    g.moveTo(-4,-4);
+    g.lineTo(4,4);
     g.stroke();
-    ripple(g, 9.5, 2.5, seed);
+    ripple(g,6,6,seed);
+  } else if (item.kind === 'barrel') {
+    g.fillStyle='#20171e';
+    g.fillRect(-4.7,-5.8,9.4,11.6);
+    const colors=['#744127','#b27038','#ebb76c','#bf7b40','#774022'];
+    colors.forEach((color,i)=>{
+      g.fillStyle=color;
+      g.fillRect(-4.5+i*1.8,-5.5,1.72,11);
+    });
+    for (const y of [-4,2.4]) {
+      g.fillStyle='#222737';
+      g.fillRect(-5,y,10,1.8);
+      g.fillStyle='#99b3bc';
+      g.fillRect(-4.7,y,7,0.7);
+      g.fillStyle='#dfedf1';
+      g.fillRect(-2,y,2.7,0.8);
+    }
+    ripple(g,5,6,seed);
+  } else if (item.kind === 'log') {
+    plankAt(g,0,-1.8,18,3.4,-0.12,'#ad6941');
+    plankAt(g,-1,1.65,14,3,0.08,'#cf9150');
+    plankAt(g,-3,0,9,1.3,1.32,'#65412b');
+    g.fillStyle='#f0c581';
+    g.fillRect(-7,-2.2,13,0.54);
+    g.fillRect(-7,0.6,8,0.45);
+    ripple(g,9,4,seed);
   } else {
-    g.fillStyle = 'rgba(4, 24, 46, .4)';
-    g.fillRect(-1.8, -2, 5, 6);
-    g.beginPath();
-    g.moveTo(-2.6, -2.8);
-    g.quadraticCurveTo(0, -4.2, 2.6, -2.8);
-    g.lineTo(2.9, 2.6);
-    g.quadraticCurveTo(0, 4, -2.9, 2.6);
-    g.closePath();
-    g.fillStyle = '#d23b2a';
-    g.fill();
-    g.save();
-    g.clip();
-    g.fillStyle = '#f4f1ea';
-    g.fillRect(-4, -0.8, 8, 1.8);
-    g.fillStyle = 'rgba(255, 255, 255, .35)';
-    g.fillRect(-2.6, -3, 1.4, 6);
-    g.restore();
-    ripple(g, 3.4, 3.8, seed);
+    for (const [r,w,c] of [[4.3,3.9,'#41242b'],[4.3,3.1,'#fa4d24'],[4.95,0.7,'#ffae5c']]) {
+      g.strokeStyle=c;
+      g.lineWidth=w;
+      g.beginPath();
+      g.arc(0,0,r,0,2*Math.PI);
+      g.stroke();
+    }
+    g.lineWidth=3.25;
+    g.strokeStyle='#fff1cd';
+    for(let n=0;n<4;n++) {
+      g.beginPath();
+      g.arc(0,0,4.3,n*Math.PI/2-0.28,n*Math.PI/2+0.28);
+      g.stroke();
+    }
+    ripple(g,6,6,seed);
   }
   g.restore();
 }
+
+const flotsamKinds = ['barrel','log','crate','buoy'];
+function driftAtlas(battle, k) {
+  const size = Math.ceil(30*k), atlas = canvasOf(size*2), g = atlas.getContext('2d');
+  flotsamKinds.forEach((kind,i)=>{
+    g.setTransform(k,0,0,k,(i%2+0.5)*size,(Math.floor(i/2)+0.5)*size);
+    drift(g,{kind,seed:i,x:0,y:0,turn:0});
+  });
+  const wreck = wreckOf(battle);
+  const items = drifts(battle).filter(item=>{
+    if (!flotsamKinds.includes(item.kind)) return false;
+    if (!wreck) return true;
+    const dx=item.x-wreck.x, dy=item.y-wreck.y;
+    const u=dx*Math.cos(wreck.angle)+dy*Math.sin(wreck.angle);
+    const v=dy*Math.cos(wreck.angle)-dx*Math.sin(wreck.angle);
+    return u>8 || u< wreck.back || v< wreck.low-24 || v> wreck.high+29;
+  });
+  for (const item of items) {
+    const i=flotsamKinds.indexOf(item.kind);
+    item.sx=i%2*size;
+    item.sy=Math.floor(i/2)*size;
+    item.phase=hash(item.seed,0,805)*Math.PI*2;
+  }
+  return {items,atlas,size};
+}
+
+function rockDebris(g, driftSet, time, k) {
+  const {items,atlas,size} = driftSet;
+  for(const item of items) {
+    const phase=time*1.72+item.phase;
+    const x=item.x-EDGE+Math.sin(phase*0.54)*1.55;
+    const y=item.y-EDGE+Math.cos(phase)*1.18;
+    const a=item.turn+0.15*Math.sin(phase*0.76);
+    const c=Math.cos(a), s=Math.sin(a);
+    g.setTransform(c,s,-s,c,x*k,y*k);
+    g.drawImage(atlas,item.sx,item.sy,size,size,-size/2,-size/2,size,size);
+  }
+  g.setTransform(1,0,0,1,0,0);
+}
+
 
 export function seaRelief(ctx, battle) {
   const sea = seaOf(battle, scaleOf(ctx));
@@ -1494,7 +1645,7 @@ export function paintSeaGround(ctx, battle) {
   ctx.beginPath();
   ctx.rect(EDGE, EDGE, side, side);
   ctx.clip();
-  for (const item of drifts(battle)) drift(ctx, item);
+  for (const item of drifts(battle)) if (!flotsamKinds.includes(item.kind)) drift(ctx, item);
   if (battle.liquid === 'ice') paintPondIce(ctx, battle, sea);
   paintPiers(ctx, battle, sea.deck);
   paintBoardwalk(ctx, battle, linesOf(battle, field));
@@ -1518,27 +1669,68 @@ function swellTile(res) {
   const T = Math.round(SWELL * res), canvas = canvasOf(T), g = canvas.getContext('2d');
   g.scale(res, res);
   g.lineCap = 'round';
-  for (let k = 0; k < 70; k++) {
-    const x = hash(k, 1, 151) * SWELL, y = hash(k, 2, 151) * SWELL, len = 3 + hash(k, 3, 151) * 7;
-    const bow = (hash(k, 4, 151) - 0.5) * 2.2, alpha = 0.16 + hash(k, 5, 151) * 0.3;
-    for (const [ox, oy] of [[0, 0], [-SWELL, 0], [0, -SWELL], [-SWELL, -SWELL]]) {
-      g.strokeStyle = 'rgba(240, 252, 255, ' + alpha + ')';
-      g.lineWidth = 0.55 + hash(k, 6, 151) * 0.5;
-      g.beginPath();
-      g.moveTo(x + ox - len / 2, y + oy);
-      g.quadraticCurveTo(x + ox, y + oy + bow, x + ox + len / 2, y + oy - bow * 0.3);
-      g.stroke();
+  for (let k = 0; k < 58; k++) {
+    const x = hash(k, 1, 151) * SWELL, y = hash(k, 2, 151) * SWELL;
+    const angle = hash(k, 3, 151) * 0.53 - 0.47;
+    for (let j = 0; j < 4; j++) {
+      const px = x + (hash(k, j, 152) - 0.5) * 12, py = y + (hash(k, j, 153) - 0.5) * 5;
+      const r = 0.48 + hash(k, j, 154) * (j === 0 ? 5 : 2.5);
+      g.lineWidth = 0.42 + hash(k, j, 155) * 0.52;
+      g.strokeStyle = 'rgba(215,255,248,' + (0.13 + hash(k, j, 156) * 0.45) + ')';
+      for (const dx of [-SWELL, 0, SWELL]) for (const dy of [-SWELL, 0, SWELL]) {
+        const u = px + dx, v = py + dy;
+        if (u < -7 || u > SWELL + 7 || v < -5 || v > SWELL + 5) continue;
+        g.beginPath();
+        g.moveTo(u - r, v - angle * r);
+        g.quadraticCurveTo(u, v + r * 0.35, u + r, v + angle * r);
+        g.stroke();
+      }
     }
   }
   return canvas;
 }
+
+function surfOf(d, W, k) {
+  const points=[], stride=Math.max(1,Math.round(3*k)), r=Math.ceil(k);
+  for(let y=r;y<W-r;y+=stride) for(let x=r;x<W-r;x+=stride) {
+    const i=y*W+x, depth=d[i]/k;
+    if(depth<1 || depth>4.5) continue;
+    const dx=d[i+r]-d[i-r], dy=d[i+r*W]-d[i-r*W], len=Math.hypot(dx,dy);
+    if(len<0.5) continue;
+    const nx=dx/len, ny=dy/len;
+    points.push({x:x/k-depth*nx,y:y/k-depth*ny,nx,ny,
+      phase:x/k*0.076+y/k*0.052+hash(x,y,664)*1.24, size:0.65+hash(x,y,665)*2.45});
+  }
+  return points;
+}
+
+function wash(g, points, time, k) {
+  g.setTransform(k,0,0,k,0,0);
+  g.lineCap='round';
+  for(let layer=0;layer<2;layer++){
+    g.beginPath();
+    for(const p of points){
+      const phase=p.phase+time*2.8+layer*1.08, pulse=Math.sin(phase);
+      if(pulse < -0.28) continue;
+      const distance=2.6+layer*2.1+2*Math.cos(phase)+p.size*0.44;
+      const x=p.x+p.nx*distance, y=p.y+p.ny*distance, t=(pulse+0.32)*p.size*0.65;
+      g.moveTo(x-p.ny*t,y+p.nx*t);
+      g.quadraticCurveTo(x+p.nx*0.8,y+p.ny*0.8,x+p.ny*t,y-p.nx*t);
+    }
+    g.lineWidth=layer ? 0.73 : 1.15;
+    g.strokeStyle=layer ? 'rgba(178,255,246,.49)' : 'rgba(244,255,249,.76)';
+    g.stroke();
+  }
+  g.setTransform(1,0,0,1,0,0);
+}
+
 
 export function paintSeaWaves(ctx, battle, clock) {
   const k = scaleOf(ctx), sea = seaOf(battle, k), W = sea.W;
   let kept = waves.get(battle);
   if (!kept || Math.abs(kept.res - k) > 0.01) {
     const canvas = canvasOf(W);
-    kept = { res: k, canvas, pattern: canvas.getContext('2d').createPattern(swellTile(k), 'repeat'), at: -1 };
+    kept = { res: k, canvas, floating: driftAtlas(battle,k), pattern: canvas.getContext('2d').createPattern(swellTile(k), 'repeat'), at: -1 };
     waves.set(battle, kept);
   }
   const frame = Math.floor(clock * WAVE_RATE);
@@ -1557,6 +1749,8 @@ export function paintSeaWaves(ctx, battle, clock) {
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
+    wash(g, sea.surf, time, k);
+    rockDebris(g, kept.floating, time, k);
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(sea.open, 0, 0);
     if (battle.liquid === 'ice' && battle.ponds.size) {
@@ -1570,3 +1764,4 @@ export function paintSeaWaves(ctx, battle, clock) {
   const side = SIZE * CELL;
   ctx.drawImage(kept.canvas, EDGE, EDGE, side, side);
 }
+

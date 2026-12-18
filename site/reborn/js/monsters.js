@@ -91,7 +91,22 @@ function beast(m, f, o) {
   if (o.face) o.face(c, y, s, step);
 }
 
+function tucked(m, f, o) {
+  const c = m.w / 2, s = o.s || 1, y = c + (o.dy || 0), step = f ? 1.6 : -1.6;
+  legs(m, c, y + 8 * s, o.claw || o.tip || o.wing, f, 2.4 * s, 1.3 * s, 1.9 * s);
+  m.limb(c - 1.5 * s, y + 6 * s, 2.5, c - 2.2 * s, y + 9 * s + step * s, 2, 0.8 * s, o.claw || o.tip || o.wing);
+  m.limb(c + 1.5 * s, y + 6 * s, 2.5, c + 2.2 * s, y + 9 * s - step * s, 2, 0.8 * s, o.claw || o.tip || o.wing);
+  [-1, 1].forEach((side) => {
+    m.limb(c + side * 3.4 * s, y - 1.5 * s, 5.4, c + side * 4.4 * s, y + 7.5 * s, 4.6, 2.1 * s, o.wing, 0, 1 * s);
+    m.limb(c + side * 3.8 * s, y + 0.5 * s, 5.8, c + side * 3.4 * s, y + 9.5 * s, 5, 1.2 * s, o.tip || o.wing, 0, 0.5 * s);
+  });
+}
+
 function wings(m, f, o) {
+  if (folded) {
+    tucked(m, f, o);
+    return;
+  }
   const c = m.w / 2, s = o.s || 1, y = c + (o.dy || 0), up = f ? -2.5 : 1.5;
   [-1, 1].forEach((side) => {
     const sx = c + side * 3 * s, sy = y, ex = c + side * 7.5 * s, ey = y + (up - 1.6) * s;
@@ -1202,9 +1217,13 @@ export const MOB_IDS = Object.keys(MOBS);
 export const gooColor = (id) => (GOOS[id] ? GOOS[id].color : null);
 const scaleOf = (size) => (size >= 50 ? 1.22 : size >= 38 ? 1.14 : 1.1);
 
-export function drawMob(id, frame = 0) {
+let folded = false;
+
+export function drawMob(id, frame = 0, down = false) {
   const [size, draw] = MOBS[id], m = new Model(size, scaleOf(size));
+  folded = down;
   draw(m, frame);
+  folded = false;
   return m.paint();
 }
 

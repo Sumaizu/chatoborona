@@ -499,7 +499,7 @@ export class View {
       this._sound('zap');
     } else if (kind === 'flame' || kind === 'beam') {
       this._sound('flame');
-    } else if (kind === 'boom' || kind === 'flashbang') {
+    } else if (kind === 'boom' || kind === 'shell') {
       this._sound('boom');
     } else if (kind === 'thunderbolt' || kind === 'skybolt') {
       this._sound('storm');
@@ -507,7 +507,7 @@ export class View {
       this._sound('kill');
     } else if (kind === 'hold') {
       this._sound(event.by === 'frost' ? 'freeze' : 'stun');
-    } else if (kind === 'execute') {
+    } else if (kind === 'headshot') {
       this._sound('execute');
     } else if (kind === 'arrive') {
       this._sound(event.mob.info.boss ? 'roar' : 'growl');
