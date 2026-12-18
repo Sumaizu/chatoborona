@@ -1094,6 +1094,29 @@ test('камень навыка: игра идёт дальше, игрок пи
   eq(game.members.get('рина').skills, [], 'в новой игре навыков нет');
 });
 
+test('камень навыка: о том, что пришла очередь выбирать, игра сообщает один раз — навык или подкласс', () => {
+  const { game } = makeGame();
+  const turns = [];
+  game.listeners.push((event) => { if (event.kind === 'turn') turns.push(event.login + ' ' + event.pick); });
+  game.open();
+  earth(game, 'Рина');
+  earth(game, 'Миша');
+  toWave(game);
+  const rina = game.members.get('рина'), misha = game.members.get('миша');
+  rina.skills = ['geo'];
+  game._refresh(rina);
+  rina.xp = xpForLevel(30);
+  ok(stone(game, 'рина').took);
+  ok(stone(game, 'миша').took);
+  runFor(game, 5);
+  eq(turns, ['рина skill'], 'Миша ещё ждёт своей очереди');
+  eq(say(game, 'Рина', '2'), 'skill');
+  runFor(game, 1);
+  eq(turns, ['рина skill', 'миша style']);
+  runFor(game, 40);
+  eq(turns.filter((turn) => turn === 'миша style').length, 1, 'опоздал и снова на экране — второй раз не зовём');
+});
+
 test('камень навыка: маг огня сперва выбирает стиль — меняется скин и набор навыков', () => {
   const { game } = makeGame();
   game.open();

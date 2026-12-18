@@ -631,12 +631,11 @@ test('чат-бот: оповещения Реборна — старт с ка�
   eq(chatEvent({ kind: 'paragon', login: 'vasya', paragon: 2 }, fake), { kind: 'парагон', data: { nick: 'Вася', level: 2 } });
   eq(chatEvent({ kind: 'divine', login: 'nobody' }, fake), { kind: 'божественное', data: { nick: 'nobody' } });
   eq(chatEvent({ kind: 'particle', login: 'vasya' }, fake), { kind: 'частица', data: { nick: 'Вася' } });
-  eq(chatEvent({ kind: 'rerolled', login: 'vasya', cls: 'sniper' }, fake), { kind: 'реролл', data: { nick: 'Вася', cls: 'Стрелок' } });
-  const shooter = { members: new Map([['vasya', { name: 'Вася', cls: 'sniper' }]]) };
-  eq(chatEvent({ kind: 'skill', login: 'vasya', skill: 'scope', auto: false }, shooter),
-    { kind: 'подкласс', data: { nick: 'Вася', style: 'Снайпер', cls: 'Стрелок' } });
-  eq(chatEvent({ kind: 'skill', login: 'vasya', skill: 'steady', auto: true }, shooter), { kind: 'навык', data: { nick: 'Вася', skill: 'Донаводка' } });
-  eq(chatEvent({ kind: 'skill', login: 'nobody', skill: 'steady' }, shooter), null);
+  eq(chatEvent({ kind: 'turn', login: 'vasya', pick: 'skill' }, fake), { kind: 'навык', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'turn', login: 'vasya', pick: 'style' }, fake), { kind: 'подкласс', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'turn', login: 'vasya', pick: 'reroll' }, fake), { kind: 'реролл', data: { nick: 'Вася' } });
+  eq(chatEvent({ kind: 'skill', login: 'vasya', skill: 'steady' }, fake), null);
+  eq(chatEvent({ kind: 'rerolled', login: 'vasya', cls: 'sniper' }, fake), null);
   const said = chatEvent({ kind: 'over', passed: 12, record: false }, fake);
   eq(chatNote('reborn', { channel: 'some_one', chat_bot: false }, '123', said), null, 'галочка «Чат-бот Серука» снята');
   eq(chatNote('reborn', { channel: 'some_one' }, '', said), null, 'нет номера канала');

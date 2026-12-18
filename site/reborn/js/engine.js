@@ -877,6 +877,11 @@ export class Game {
       this.choices.splice(this.choices.indexOf(mate), 1);
       this.choices.splice(this.choices.indexOf(panel[0]) + 1, 0, Object.assign(mate, { shown: true, mate: panel[0].id }));
     }
+    for (const choice of this.picking) {
+      if (choice.called || choice.kind === 'skills') continue;
+      choice.called = true;
+      this._emit('turn', { login: choice.login, pick: choice.kind === 'reroll' ? 'reroll' : this._styling(choice) ? 'style' : 'skill' });
+    }
   }
 
   _stoneDue(member) {

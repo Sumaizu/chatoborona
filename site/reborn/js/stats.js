@@ -1,8 +1,8 @@
 import { BIOME_RULES } from './balance.js';
-import { CLASS_BY_ID, skillOf } from './classes.js';
 
 const STATS_URL = 'https://gos-stats.smayztv.workers.dev';
 const SITE = 'gamesonstream.ru';
+const TURNS = new Map([['skill', 'навык'], ['style', 'подкласс'], ['reroll', 'реролл']]);
 const ROOM_RE = /^\d+$/;
 const BOARD_MAX = 50;
 
@@ -88,18 +88,6 @@ export function chatEvent(event, game) {
   if (event.kind === 'paragon') return { kind: 'парагон', data: { nick: nameOf(event.login), level: event.paragon } };
   if (event.kind === 'divine') return { kind: 'божественное', data: { nick: nameOf(event.login) } };
   if (event.kind === 'particle') return { kind: 'частица', data: { nick: nameOf(event.login) } };
-  if (event.kind === 'rerolled') {
-    const cls = CLASS_BY_ID.get(event.cls);
-    return { kind: 'реролл', data: { nick: nameOf(event.login), cls: cls ? cls.name : '' } };
-  }
-  if (event.kind === 'skill') {
-    const member = game.members.get(event.login), skill = member ? skillOf(member.cls, event.skill) : null;
-    if (!skill) return null;
-    if (skill.kind === 'style') {
-      const cls = CLASS_BY_ID.get(member.cls);
-      return { kind: 'подкласс', data: { nick: member.name, style: skill.name, cls: cls ? cls.name : '' } };
-    }
-    return { kind: 'навык', data: { nick: member.name, skill: skill.name } };
-  }
+  if (event.kind === 'turn' && TURNS.has(event.pick)) return { kind: TURNS.get(event.pick), data: { nick: nameOf(event.login) } };
   return null;
 }
