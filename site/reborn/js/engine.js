@@ -29,6 +29,7 @@ export const ACTIONS = new Map([
   ['навыки', 'skills'],
   ['улучшить', 'upgrade'],
   ['реролл', 'reroll'],
+  ['выбор', 'prefer'],
 ]);
 export const STARS = new Map([
   ['sumaizu', 'rainbow'],
@@ -370,6 +371,8 @@ export class Game {
       done = this.showSkills(other);
     } else if (action === 'skills') {
       done = member ? this.showSkills(member) : null;
+    } else if (action === 'prefer') {
+      done = member ? this.prefer(member, Number(amount) || 0) : null;
     } else if (action === 'reroll') {
       done = this.reroll(member);
     } else if (action === 'upgrade') {
@@ -823,9 +826,12 @@ export class Game {
       slot.took = choiceOf(member.cls, member.skills).some((option) => option.state === 'open');
       if (!slot.took) return;
       Object.assign(slot, { real: true, left: HOLD_SHOW });
-      this.choices.push({ id: ++this._choiceNo, login: member.login, cls: member.cls, left: PICK_TIME,
-        span: PICK_TIME });
+      const choice = { id: ++this._choiceNo, login: member.login, cls: member.cls, left: PICK_TIME, span: PICK_TIME };
+      this.choices.push(choice);
       this._emit('stone', { login: member.login });
+      const wish = member.wish || 0;
+      member.wish = 0;
+      if (wish) this._choose(choice, wish - 1);
       return;
     }
     if (outcome.coins) {
@@ -936,6 +942,11 @@ export class Game {
       else this._choose(choice, open[Math.floor(this.random() * open.length)], true);
     }
     this._showChoices();
+  }
+
+  prefer(member, number) {
+    member.wish = number;
+    return 'prefer';
   }
 
   _choose(choice, index, auto = false) {

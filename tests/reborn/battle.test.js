@@ -1025,6 +1025,30 @@ test('лесник-друид: сам не стреляет, птица лети
   eq(hit(close), 0, 'ближнего друид не трогает');
 });
 
+test('друид: потеряла цель — птица берёт ближайшего к себе, а не того, кто впереди через всю карту', () => {
+  const battle = makeBattle(), t = forester(battle, 8, 4, ['druid']);
+  const first = walker(battle, 9, 1e9), lead = walker(battle, 18, 1e9), close = walker(battle, 7, 1e9);
+  still(first, lead, close);
+  battle.step(TICK);
+  const bird = battle.drones.find((d) => d.tower === t);
+  ok(bird.target === lead, 'сначала — кто впереди');
+  runFor(battle, 4);
+  lead.dead = true;
+  battle.mobs = battle.mobs.filter((mob) => mob !== lead);
+  bird.x = first.x;
+  bird.y = first.y;
+  battle.step(TICK);
+  ok(bird.target === first, 'потом — ближайший к птице');
+});
+
+test('летуны встают над жерлом, котлом и родником; без полёта — нет', () => {
+  const battle = makeBattle(), x = 3, y = 3;
+  battle.springs.push({ tower: null, x, y, cx: x + 0.5, cy: y + 0.5 });
+  ok(battle.free(x, y, true), 'летун — можно');
+  no(battle.free(x, y), 'пеший — нельзя');
+  no(battle.free(x, y, 'sea'));
+});
+
 test('друид, стена корней: 5 клеток дороги рядом — замедляет и понемногу бьёт ядом', () => {
   const battle = makeBattle(), t = forester(battle, 10, 4, ['druid', 'roots']);
   const cells = battle._blazeOf(t, WOOD.roots.cells).cells;
@@ -3887,6 +3911,21 @@ test('Диабло: каменную стену любой прочности л
   cold.walls.push(ice);
   cold._batter(ice, cold._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 1), TICK, cold.time);
   no(cold.walls.includes(ice), 'ледяная — с одного удара');
+});
+
+test('Диабло: баррикада из трёх стен держит его втрое дольше — по 5 секунд за каждую стену', () => {
+  const battle = makeBattle(), a = earth(battle, 4, 4, ['keeper', 'barricade']), b = earth(battle, 6, 4, ['keeper']);
+  const c = earth(battle, 8, 4, ['keeper']);
+  battle.setMods(a, { runes: ['keeper', 'barricade'], power: 1000 });
+  for (const t of [b, c]) battle.setMods(t, { runes: ['keeper'], power: 1000 });
+  runFor(battle, 0.2);
+  for (const t of [a, b, c]) t.busy = 1e9;
+  const wall = battle.walls.find((w) => w.tower === b), devil = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 1);
+  eq(battle._barricade(wall).length, 3);
+  battle._batter(wall, devil, 14, battle.time);
+  eq(battle.walls.length, 3, 'за 14 секунд стоят все три');
+  battle._batter(wall, devil, 1, battle.time);
+  eq(battle.walls.length, 0, 'за 15 — рухнули');
 });
 
 test('хранитель: стальная стена вдвое прочнее; острый камень ранит грызущих; обвал оглушает всех вокруг, даже боссов', () => {

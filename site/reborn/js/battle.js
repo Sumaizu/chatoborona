@@ -86,7 +86,7 @@ const DAMAGE_UP = { pyro: 1.25, thunder: 1.25, sorceress: 1.25 };
 const DRONE_KINDS = [['droneAttack', 'attack'], ['droneLaser', 'laser'], ['droneAir', 'air']];
 export const WOOD = { bow: { reload: 0.8 }, grace: { radius: 2.5, haste: 0.15 }, hunter: { range: 2, interval: 0.4, mul: 3.4, reload: 2.4 },
   witch: { range: 0, interval: 1.8, mul: 1.5, flight: FIREBALL_FLIGHT }, bird: { every: 0.9, mul: 0.45, speed: 5, orbit: 0.7 },
-  hawk: { every: 1.4, mul: 1.6, speed: 5.5, poison: 0.5, orbit: 0.95 }, flock: { birds: [1, 2, 4], poison: 0.5 },
+  hawk: { every: 1.4, mul: 1.6, speed: 5.5, poison: 0.5, orbit: 0.95 }, flock: { birds: [1, 2, 4], poison: 0.5 }, perch: 3,
   roots: { cells: 5, reach: 0.7, slow: 0.4, mul: 0.15 }, snare: { chance: 0.15, time: 2.5, gap: 3 },
   catcher: { chance: 0.3, time: 2.5, dps: 0.25 }, trophy: { radius: 4.5, bonus: 0.25 },
   beartrap: { time: 3, reopen: 10, dps: 0.3, reach: 0.45 }, hail: { every: 10, radius: 4, fall: 0.6, poison: 0.5 },
@@ -471,9 +471,13 @@ export class Battle {
     const at = y * SIZE + x;
     return inside(x, y) && !this.blocked.has(at) && (over === true || !this.rough.has(at)
       || over === 'sea' && this.seaOf[at] >= 0 || over === 'lava' && this.molten(x, y)) && !this.byCell.has(at)
-      && !this.vents.some((vent) => vent.x === x && vent.y === y)
-      && !this.springs.some((spring) => spring.x === x && spring.y === y)
-      && !this.cauldrons.some((pot) => pot.x === x && pot.y === y);
+      && (over === true || !this.occupied(x, y));
+  }
+
+  occupied(x, y) {
+    return this.vents.some((vent) => vent.x === x && vent.y === y)
+      || this.springs.some((spring) => spring.x === x && spring.y === y)
+      || this.cauldrons.some((pot) => pot.x === x && pot.y === y);
   }
 
   bestCell(range) {
@@ -683,7 +687,8 @@ export class Battle {
 
   _ground(tower) {
     const over = flier(tower.runes);
-    if (this.aloft(tower) && over !== true && !(over === 'sea' && this.sea(tower.x, tower.y) >= 0)
+    if (over !== true && this.occupied(tower.x, tower.y)) this._land(tower);
+    else if (this.aloft(tower) && over !== true && !(over === 'sea' && this.sea(tower.x, tower.y) >= 0)
       && !(over === 'lava' && this.molten(tower.x, tower.y))) this._land(tower);
   }
 
@@ -2010,6 +2015,10 @@ export class Battle {
       const sky = (mob) => (kind === 'hawk' && mob.flying ? 1 : 0);
       const pool = this.mobs.filter((mob) => this._droneCan(crew[0], mob))
         .sort((a, b) => sky(b) - sky(a) || this.ahead(b) - this.ahead(a));
+      if (WOOD[kind]) {
+        this._perch(crew, pool, sky);
+        continue;
+      }
       const front = new Set(pool.slice(0, crew.length)), kept = new Set(), idle = [];
       for (const drone of crew) {
         if (drone.target && front.has(drone.target) && !kept.has(drone.target)) kept.add(drone.target);
@@ -2018,6 +2027,25 @@ export class Battle {
       const open = pool.filter((mob) => front.has(mob) && !kept.has(mob));
       let extra = 0;
       for (const drone of idle) drone.target = open.shift() || (pool.length ? pool[extra++ % pool.length] : null);
+    }
+  }
+
+  _perch(crew, pool, sky) {
+    const live = new Set(pool), taken = new Set();
+    for (const drone of crew) {
+      if (drone.target && live.has(drone.target)) taken.add(drone.target);
+      else drone.target = null;
+    }
+    for (const drone of crew) {
+      if (drone.target) continue;
+      const gap = (mob) => Math.hypot(mob.x - drone.x, mob.y - drone.y) - sky(mob) * WOOD.perch;
+      const free = pool.filter((mob) => !taken.has(mob)), list = free.length ? free : pool;
+      const best = drone.hunted ? list.reduce((a, b) => (!a || gap(b) < gap(a) ? b : a), null) : list[0] || null;
+      drone.target = best;
+      if (best) {
+        taken.add(best);
+        drone.hunted = true;
+      }
     }
   }
 
@@ -2108,7 +2136,7 @@ export class Battle {
     }
     const t = wall.tower, group = this._barricade(wall), total = group.reduce((sum, w) => sum + Math.max(0, w.hp), 0);
     let bite = this._wallUnit() * mob.info.leak * WALL_BITE * dt * (1 + (mob.rage || 0));
-    if (mob.kind && mob.kind.smash) bite = Math.max(bite, group.reduce((sum, w) => sum + w.max, 0) * dt / mob.kind.smash);
+    if (mob.kind && mob.kind.smash) bite = Math.max(bite, group.reduce((sum, w) => sum + w.max, 0) * dt / (mob.kind.smash * group.length));
     for (const w of group) {
       w.hp -= total > 0 ? bite * Math.max(0, w.hp) / total : bite;
       w.hitAt = now;

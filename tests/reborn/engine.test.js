@@ -546,6 +546,25 @@ test('итог рана: в отряд для рекордов — кто на �
   eq(SQUAD, { least: 5, share: 0.5 });
 });
 
+test('выбор Х: следующий камень сразу даёт навык под этой цифрой; нельзя взять — обычный выбор', () => {
+  const { game } = makeGame();
+  game.open();
+  say(game, 'Аня', 'привет');
+  toWave(game);
+  const ann = game.members.get('аня');
+  eq(say(game, 'Аня', 'выбор 2'), 'prefer');
+  const stone = (m) => game._apply({ login: m.login, outcome: { kind: 'stone' }, phase: 'spin' });
+  const wanted = game.optionsOf({ login: 'аня', cls: ann.cls })[1].skill.id;
+  stone(ann);
+  eq(ann.skills, [wanted], 'взят сразу');
+  eq(game.choices.filter((c) => c.login === 'аня').length, 0, 'без очереди');
+  say(game, 'Аня', 'выбор 99');
+  stone(ann);
+  eq(ann.skills.length, 1, 'такого нет — не взят');
+  eq(game.choices.filter((c) => c.login === 'аня').length, 1, 'обычный выбор');
+  eq(ann.wish, 0, 'предвыбор израсходован');
+});
+
 test('события: противоположные благословение и проклятие гасят друг друга', () => {
   const { game } = makeGame();
   game.open();

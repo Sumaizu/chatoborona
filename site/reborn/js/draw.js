@@ -3993,9 +3993,9 @@ export class Scene {
       ctx.globalAlpha = 1;
       if (share < 1) {
         ctx.fillStyle = '#15111d';
-        ctx.fillRect(Math.round(x - 12) - 1, Math.round(y - 19) - 1, 26, 5);
+        ctx.fillRect(Math.round(x - 12) - 1, Math.round(y + 3) - 1, 26, 5);
         ctx.fillStyle = wall.ice ? '#a5f3fc' : '#c4b8a6';
-        ctx.fillRect(Math.round(x - 12), Math.round(y - 19), Math.round(24 * share), 3);
+        ctx.fillRect(Math.round(x - 12), Math.round(y + 3), Math.round(24 * share), 3);
       }
     }
   }
