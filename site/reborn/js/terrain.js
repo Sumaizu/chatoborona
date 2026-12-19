@@ -1449,7 +1449,9 @@ function paintWatches(ctx, battle) {
 export function paintPeaks(ctx, battle) {
   if (!battle.tiles) return;
   ctx.drawImage(reliefOf(battle, ctx).high, EDGE, EDGE, SIDE, SIDE);
-  if (battle.biome !== 'sea') for (const mouth of mouthsOf(battle)) throat(ctx, mouth);
+  if (battle.biome !== 'sea') for (const mouth of mouthsOf(battle)) {
+    if (battle.biome !== 'grass' || !mouth.spawn) throat(ctx, mouth);
+  }
   paintStructures(ctx, battle);
   paintWatches(ctx, battle);
 }
@@ -1567,7 +1569,7 @@ export function paintRoof(ctx, battle) {
   ctx.drawImage(image, EDGE, EDGE, SIDE, SIDE);
   ctx.restore();
   for (const mouth of mouthsOf(battle)) {
-    if (sea && mouth.spawn) continue;
+    if ((sea || battle.biome === 'grass') && mouth.spawn) continue;
     facing(ctx, mouth, () => {
       ctx.globalCompositeOperation = 'destination-out';
       mouthPath(ctx);

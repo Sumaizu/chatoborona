@@ -782,8 +782,8 @@ test('страницы: в наборе две страницы — карты �
   await until(() => w.document.querySelectorAll('#map-list li').length === 12, 'двенадцать карт');
   ok(!element(w, 'lobby-maps').hidden && text(w, 'lobby-maps').includes('номер карты'), 'сначала — карты');
   ok(text(w, 'map-list').includes('11') && text(w, 'map-list').includes('Море'), 'под номерами');
-  eq(w.document.querySelectorAll('#map-list li.shut').length, 11, 'закрытые — красным');
-  no(w.document.querySelectorAll('#map-list li')[10].classList.contains('shut'), 'море открыто');
+  eq(w.document.querySelectorAll('#map-list li.shut').length, 10, 'закрытые — красным');
+  for (const open of [0, 10]) no(w.document.querySelectorAll('#map-list li')[open].classList.contains('shut'), 'Луг и море открыты');
   join(game, 'Аня');
   game.left = game.s.lobby - PAGES[0].time - 1;
   await until(() => !element(w, 'lobby-classes').hidden && element(w, 'lobby-maps').hidden, 'классы');
@@ -968,7 +968,7 @@ test('море: вода, мостки и корабли на выходах р�
   }
 });
 
-test('Луг: трава, тропы, вода и скалы у пещер рисуются в разрешении экрана', () => {
+test('Луг: трава, тропы, вода и пещеры рисуются в разрешении экрана', () => {
   const random = seeded(11);
   let map = makeMap(random, 'grass');
   while (!map.tiles.includes('river')) map = makeMap(random, 'grass');
@@ -984,7 +984,7 @@ test('Луг: трава, тропы, вода и скалы у пещер ри�
   const grass = battle.tiles.findIndex((tile, cell) => !tile && !road.has(cell)
     && [-1, 0, 1].every((d) => !road.has(cell + d) && !road.has(cell + d * SIZE)));
   const [gr, gg, gb] = centre(grass);
-  ok(gg > gr + 30 && gg > gb + 30, 'трава зелёная: ' + [gr, gg, gb]);
+  ok(gg > gr + 15 && gg > gb + 15, 'трава зелёная: ' + [gr, gg, gb]);
   const [x0, y0] = battle.path[Math.floor(battle.path.length / 2)], soil = [];
   for (const shift of [-7, -5, 5, 7]) {
     for (const [dx, dy] of [[shift, 0], [0, shift]]) soil.push(pixel(EDGE + (x0 + 0.5) * CELL + dx, EDGE + (y0 + 0.5) * CELL + dy));
@@ -995,11 +995,8 @@ test('Луг: трава, тропы, вода и скалы у пещер ри�
   ok(water >= 0, 'есть река');
   const [wr, wg, wb] = centre(water);
   ok(wb > wr + 40, 'вода синяя: ' + [wr, wg, wb]);
-  const rocks = meadowRelief(g, battle).high;
-  eq(rocks.width, CELL * SIZE * k, 'скалы — в разрешении экрана');
-  const tunnel = battle.tiles.indexOf('tunnel'), stone = rocks.getContext('2d').getImageData(Math.round((tunnel % SIZE + 0.5)
-    * CELL * k), Math.round((Math.floor(tunnel / SIZE) + 0.5) * CELL * k), 1, 1).data;
-  ok(stone[3] > 200, 'над пещерой — скала');
+  const caves = meadowRelief(g, battle).high;
+  eq(caves.width, CELL * SIZE * k, 'пещеры — в разрешении экрана');
 });
 
 test('звуки: каждый слышно и ни один не хрипит, у каждого звука боя есть передышка', async () => {

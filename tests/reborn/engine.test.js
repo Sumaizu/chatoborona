@@ -195,7 +195,7 @@ test('игра: в наборе стример пишет номер карты 
   say(game, 'streamer', '13');
   say(game, 'streamer', '0');
   eq(game.state, 'lobby', 'нет такой карты');
-  say(game, 'streamer', '1');
+  say(game, 'streamer', '2');
   eq(game.state, 'lobby', 'закрытая карта не выбирается');
   say(game, 'streamer', '11');
   eq(game.state, 'placing', 'сразу началась');
@@ -205,14 +205,17 @@ test('игра: в наборе стример пишет номер карты 
   eq(game.battle.biome, BIOMES[10], 'после набора номер карту не меняет');
 });
 
-test('игра: пока открыто только море — и случайная карта всегда море', () => {
-  eq(OPEN_BIOMES, ['sea']);
-  for (let seed = 1; seed <= 5; seed++) {
+test('игра: пока открыты только Луг и море — случайная карта всегда одна из них', () => {
+  eq(OPEN_BIOMES, ['grass', 'sea']);
+  const seen = new Set();
+  for (let seed = 1; seed <= 8; seed++) {
     const { game } = makeGame({ seed });
     game.open();
     game._placing();
-    eq(game.battle.biome, 'sea');
+    ok(OPEN_BIOMES.includes(game.battle.biome));
+    seen.add(game.battle.biome);
   }
+  eq(seen.size, 2, 'выпадают обе');
 });
 
 test('камни навыков: без вебки и при очереди больше 3 человек выбирают сразу двое, у каждого свой отсчёт', () => {

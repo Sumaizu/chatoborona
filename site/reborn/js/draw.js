@@ -1,3 +1,4 @@
+import { paintMeadowWind } from './meadow.js';
 import { LETTERS, SIZE } from './field.js';
 import { CELL, EDGE, MOUTH, mouthPath, mouthsOf, paintGround, paintPeaks, paintRoadMask, paintRoof, waterOf } from './terrain.js';
 import { paintSeaWaves } from './sea.js';
@@ -1304,6 +1305,7 @@ export class Scene {
   }
 
   _glints(ctx, battle) {
+    if (battle.biome === 'grass' && battle.tiles) return paintMeadowWind(ctx, battle, this.clock);
     if (!battle.tiles) return;
     if (battle.biome === 'sea') {
       paintSeaWaves(ctx, battle, this.clock);
@@ -1470,7 +1472,7 @@ export class Scene {
   }
 
   _gates(ctx, battle) {
-    if (battle.biome === 'sea') return;
+    if (battle.biome === 'sea' || battle.biome === 'grass') return;
     for (const mouth of mouthsOf(battle)) if (mouth.spawn) this._portal(ctx, mouth);
   }
 
@@ -4171,15 +4173,16 @@ export class Scene {
       let spot = this.shown.get(mob.id);
       if (!spot) {
         spot = { x: mob.x, y: mob.y, dx: 0, dy: -1, walk: mob.id * 1.7, trail: 0, angle: 0, image: null, lift: 0 };
-        if (!still && battle.biome === 'sea') {
+        if (!still && (battle.biome === 'sea' || battle.biome === 'grass')) {
           const lane = mob.r || 0, start = battle.starts[lane], route = battle.routes[lane];
           const i = Math.floor(start);
           if (i >= 1 && route[i + 1] && mob.d <= start + 0.38) {
             const [x, y] = route[i], [u, v] = route[i + 1];
             spot.dx = u - x;
             spot.dy = v - y;
-            spot.x = x - 0.46 * spot.dx;
-            spot.y = y - 0.46 * spot.dy;
+            const offset = battle.biome === 'grass' ? -.16 : .46;
+            spot.x = x - offset * spot.dx;
+            spot.y = y - offset * spot.dy;
             spot.exit = { x: spot.x, y: spot.y, time: now };
           }
         }
@@ -4234,7 +4237,19 @@ export class Scene {
           this._sparks(mob.wall.x, mob.wall.y, ['#9a8f80', '#c4b8a6', '#6b6258'], 2, 1.4, 0.3);
         }
       }
-      const lift = mob.flying ? LIFT + Math.sin(this.clock * 4 + mob.id) * 1.5 : 0, top = y - lift - size / 2 - 3;
+      const emerging = battle.biome === 'grass' && spot.exit;
+      const progress = emerging ? Math.min(1,(now-spot.exit.time)/.38) : 1;
+      if (emerging) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(EDGE,EDGE,SIZE*CELL,SIZE*CELL);
+        ctx.clip();
+        const scale = .38 + .62*progress;
+        ctx.translate(x,y);
+        ctx.scale(scale,scale);
+        ctx.translate(-x,-y);
+      }
+      const lift = mob.flying ? progress * (LIFT + Math.sin(this.clock * 4 + mob.id) * 1.5) : 0, top = y - lift - size / 2 - 3;
       spot.angle = angle;
       spot.image = image;
       spot.lift = lift;
@@ -4268,6 +4283,7 @@ export class Scene {
         spot.screenX = x;
         spot.top = top;
         spot.size = size;
+        if (emerging) ctx.restore();
         continue;
       }
       if (mob.burrow && risen >= 0 && risen < DIG.rise && !still) {
@@ -4326,6 +4342,7 @@ export class Scene {
       spot.screenX = x;
       spot.top = top;
       spot.size = size;
+      if (emerging) ctx.restore();
     }
     for (const id of Array.from(this.shown.keys())) if (!alive.has(id)) this.shown.delete(id);
     for (const id of Array.from(this.trails.keys())) if (!alive.has(id)) this.trails.delete(id);

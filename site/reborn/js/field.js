@@ -35,7 +35,7 @@ const SHAPES = {
 const RELICS = { desert: ['bones'], volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
 export const BIOMES = ['grass', 'volcano', 'swamp', 'snow', 'desert', 'graveyard', 'jungle', 'canyon', 'cave', 'ruins',
   'sea', 'sky'];
-export const OPEN_BIOMES = ['sea'];
+export const OPEN_BIOMES = ['grass', 'sea'];
 const LOOKALIKE = new Map([['a', 'а'], ['b', 'в'], ['e', 'е'], ['k', 'к'], ['m', 'м'], ['h', 'н'], ['o', 'о'],
   ['p', 'р'], ['c', 'с'], ['t', 'т'], ['y', 'у']]);
 const LOWER = LETTERS.toLowerCase();
@@ -175,6 +175,34 @@ function forkCells(fork, merge) {
     cells.push([x * 2 + 1 + next[0] - x, y * 2 + 1 + next[1] - y]);
   });
   return cells;
+}
+
+function meadowHill(tiles, seed, size, open, random) {
+  const cells = [seed];
+  tiles[seed] = 'hill';
+  const cx = seed % SIZE, cy = Math.floor(seed / SIZE);
+  while (cells.length < size) {
+    const front = new Set();
+    for (const cell of cells) around(cell, next => {
+      if (open(next)) front.add(next);
+    });
+    let best = -1, score = -Infinity;
+    for (const next of front) {
+      const x = next % SIZE, y = Math.floor(next / SIZE);
+      const dist = Math.hypot(x-cx,y-cy);
+      if (dist > 2.3) continue;
+      let room = 0, contact = 0;
+      around(next, other => {
+        if (open(other)) room++;
+        if (cells.includes(other)) contact++;
+      });
+      const rank = room*.41 + contact*.8 - dist*.65 + random()*1.65;
+      if (rank > score) { best = next; score = rank; }
+    }
+    if (best < 0) break;
+    tiles[best] = 'hill';
+    cells.push(best);
+  }
 }
 
 function grow(tiles, seed, size, kind, open, random) {
@@ -495,7 +523,10 @@ function terrain(path, forks, random, biome) {
   const [fewest, most, low, high] = shape.hills, hills = fewest + Math.floor(random() * (most - fewest + 1));
   for (let n = 0; n < hills; n++) {
     const seeds = free().filter((at) => near.has(at));
-    if (seeds.length) grow(tiles, pick(seeds), low + Math.floor(random() * (high - low + 1)), 'hill', open, random);
+    if (!seeds.length) continue;
+    const seed = pick(seeds), amount = low + Math.floor(random() * (high - low + 1));
+    if (biome === 'grass') meadowHill(tiles, seed, amount, open, random);
+    else grow(tiles, seed, amount, 'hill', open, random);
   }
   const [fewWatches, manyWatches] = shape.watches, placed = [];
   const watches = fewWatches + Math.floor(random() * (manyWatches - fewWatches + 1));
