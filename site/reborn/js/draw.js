@@ -5,7 +5,7 @@ import { FIRE, HOLY, MANTRAS, MECH, SHOT, SPELL, STORM, WATER, WOLF, WOOD, bubbl
   pullAt, roadCurve } from './battle.js';
 import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, bubbleSprite, lavaPoolSprite, orbSprite, puddleSprite, seaArmSprite, springSprite, bulletSprite, clodSprite,
   coinSprite, fireballSprite, heartSprite, gooColor, heroSprite, hookSprite, iceWallSprite, icicleSprite, linkSprite, meltSprite,
-  boulderSprite, hillockSprite, grenadeSprite, droneSprite, birdSprite, hawkSprite, snareSprite, trapSprite, cauldronSprite, mobSprite, moundSprite, nukeSprite, phoenixSprite, pixelsOf,
+  boulderSprite, hillockSprite, grenadeSprite, droneSprite, miniTurretSprite, birdSprite, hawkSprite, snareSprite, trapSprite, cauldronSprite, mobSprite, moundSprite, nukeSprite, phoenixSprite, pixelsOf,
   rocketSprite, shellSprite, splitSprite, starSprite, tintSprite, ventSprite, wallSprite } from './sprites.js';
 import { BREWS, SOILS, drawRootWall } from './props.js';
 import { ANGEL_BODY, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
@@ -24,11 +24,9 @@ const SHOT_HOLD = 0.15;
 const SHOT_WAIT = 0.5;
 const SHOT_QUEUE = 4;
 const FLIGHT_MIN = 0.05;
-const COG = ['.#.#.', '#####', '##.##', '#####', '.#.#.'];
 const SHELL = ['oo', '##', '##', '##', '##'];
 const LEAF = ['.#', '##', '#o', 'o.'];
-const AURAS = { team: { glow: 'rgba(100, 116, 139, 1)', tones: ['#64748b', '#475569', '#7c8a9e'], shape: COG },
-  tuning: { glow: 'rgba(250, 204, 21, 1)', tones: ['#facc15', '#eab308', '#d4a017'], shape: SHELL, tip: '#b45309' },
+const AURAS = { tuning: { glow: 'rgba(250, 204, 21, 1)', tones: ['#facc15', '#eab308', '#d4a017'], shape: SHELL, tip: '#b45309' },
   grace: { glow: 'rgba(132, 204, 22, 1)', tones: ['#84cc16', '#65a30d', '#a3e635'], shape: LEAF, tip: '#3f6212' } };
 const RETICLES = { red: { line: '#b91c1c', dot: '#fca5a5' }, green: { line: '#16a34a', eye: true } };
 const BLAST_TONES = { warm: ['#fff3b0', '#ffd84a', '#ff9a1f', '#e2531f', '#6b5a50'],
@@ -41,7 +39,6 @@ const BLAST_TONES = { warm: ['#fff3b0', '#ffd84a', '#ff9a1f', '#e2531f', '#6b5a5
   emp: ['#ecfeff', '#a5f3fc', '#22d3ee', '#0e7490', '#164e63'],
   steel: ['#f8fafc', '#e2e8f0', '#94a3b8', '#64748b', '#334155'] };
 const DRONE_LIFT = 18;
-const AIRBURST = 22;
 const NUKE_ARC = 90;
 const SHARD_ARC = 12;
 const LEAF_TONES = ['#86efac', '#4ade80', '#bbf7d0'];
@@ -2817,7 +2814,19 @@ export class Scene {
   }
 
   _drones(ctx, battle, dt) {
+    for (const mini of battle.minis) {
+      const x = at(mini.cx), y = at(mini.cy);
+      ctx.fillStyle = 'rgba(0, 0, 0, .3)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, 9, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      sprite(ctx, miniTurretSprite(), x, y, mini.angle, 1.6, 0, 64);
+    }
     for (const drone of battle.drones) {
+      if (drone.backAt > battle.time) {
+        this.droneSpots.delete(drone);
+        continue;
+      }
       let spot = this.droneSpots.get(drone);
       if (!spot) {
         spot = { x: drone.x, y: drone.y, angle: 0 };
@@ -2856,8 +2865,7 @@ export class Scene {
         if (t.style === 'hunter' && t.runes.has('trophy')) this._trophy(ctx, t);
       }
       if (t.cls.id !== 'mechanic') continue;
-      const own = ['team', 'tuning'].filter((id) => t.runes.has(id));
-      own.forEach((id, n) => this._aura(ctx, t, AURAS[id], MECH[id].radius, n));
+      if (t.runes.has('tuning')) this._aura(ctx, t, AURAS.tuning, MECH.tuning.radius, 0);
     }
   }
 
@@ -4084,7 +4092,9 @@ export class Scene {
       ctx.fill();
       if (mob.kind) glow(ctx, x, y - lift, size * 0.85, mob.kind.glow, 0.45 + 0.2 * Math.sin(this.clock * 4 + mob.id));
       if (mob.power && (mob.power.id === 'mend' || mob.power.id === 'fury')) this._motes(ctx, mob, x, y);
-      const buried = mob.underUntil > now || Boolean(mob.power) && mob.power.id === 'tunnel' && mob.powerUntil <= now;
+      const quiet = mob.muteUntil > now;
+      const buried = !quiet && (mob.underUntil > now
+        || Boolean(mob.power) && mob.power.id === 'tunnel' && mob.powerUntil <= now);
       const soil = SOILS[battle.biome] || SOILS.grass, dirt = [soil.soil, soil.light, soil.dark];
       if (spot.buried !== undefined && buried !== spot.buried && !still) {
         this._sparks(spot.x, spot.y, dirt, 9, 1.8, 0.45, 2);
@@ -4112,9 +4122,9 @@ export class Scene {
         this._mound(ctx, x, y, size, mob, battle);
         ctx.globalAlpha = 1;
       }
-      const veil = mob.power && mob.power.id === 'veil' && mob.powerUntil > now;
+      const veil = !quiet && mob.power && mob.power.id === 'veil' && mob.powerUntil > now;
       if (veil) ctx.globalAlpha = mob.revealed ? 0.8 : 0.28 + 0.12 * Math.sin(this.clock * 12 + mob.id);
-      else if (mob.phase) ctx.globalAlpha = mob.phaseUntil > now ? 0.3 : 0.8;
+      else if (mob.phase) ctx.globalAlpha = mob.phaseUntil > now && !quiet ? 0.3 : 0.8;
       if (mob.wild || mob.power && mob.power.steady && mob.powerUntil > now) {
         glow(ctx, x, y - lift, size * 0.9, 'rgba(239, 68, 68, .95)', 0.55);
       }
@@ -4504,6 +4514,13 @@ export class Scene {
         if (t.style === 'hydro') this._waterBow(ctx, t, x, y + lift, facing, look);
       } else if (heavyGun(t)) smooth(ctx, heroSprite(look, reload), x, y + lift, pose.angle, ZOOM);
       else sprite(ctx, heroSprite(look, reload), x, y, pose.angle, ZOOM, lift, HERO_TURN_STEPS);
+      if (t.overUntil > now) {
+        const flicker = 0.55 + 0.3 * Math.sin(this.clock * 17 + t.x) * Math.sin(this.clock * 7.3 + t.y);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        this._blaze(ctx, x, y + 4, 13, (t.x * 7 + t.y * 13) % 9, flicker, false, 26);
+        ctx.restore();
+      }
       if (t.cls.id === 'priest' && t.style !== 'monk' && t.style !== 'angel') this._holyTip(ctx, t);
       if (t.cls.id === 'sorceress') this._spellGlow(ctx, t);
       if (t.style === 'caller') this._staffZap(ctx, t);
@@ -4946,15 +4963,12 @@ export class Scene {
     } else if (event.kind === 'shard') {
       add({ kind: 'shard', life: event.time, x1: event.sx, y1: event.sy, x2: event.x, y2: event.y, mob: event.mob,
         arc: SHARD_ARC });
-    } else if (event.kind === 'airburst') {
-      add({ kind: 'airburst', life: event.time, x: event.x, y: event.y, points: event.points });
-      this._sparks(event.x, event.y - AIRBURST / CELL, ['#e5e7eb', '#9ca3af', '#fff3b0'], 10, 2, 0.35, 2);
     } else if (event.kind === 'mortar') {
       this._fire(t, event.x, event.y, event.mob, (x2, y2, late) => {
         const tip = this._muzzle(t);
         add({ kind: 'mortar', life: Math.max(FLIGHT_MIN, event.time - late), x1: tip.x, y1: tip.y, x2, y2,
           mob: event.mob, arc: event.nuke ? NUKE_ARC : arcOf(tip.x, tip.y, x2, y2), nuke: event.nuke,
-          radius: event.radius, shrapnel: event.shrapnel });
+          radius: event.radius, heavy: event.heavy, napalm: event.napalm });
         this._sparks(tip.x, tip.y, ['#e5e7eb', '#9ca3af', '#fff3b0'], 5, 1.2, 0.35, 2);
       });
     } else if (event.kind === 'arrow') {
@@ -5159,9 +5173,6 @@ export class Scene {
       if (event.toxic) this._sparks(event.x, event.y, ['#a3e635', '#65a30d'], 3, 1, 0.3, 2);
     } else if (event.kind === 'snare') {
       this._sparks(event.mob.x, event.mob.y, ['#5e4429', '#4d7c0f', '#84cc16'], 8, 1.4, 0.4, 2);
-    } else if (event.kind === 'ray') {
-      add({ kind: 'ray', life: 0.18, x1: event.sx, y1: event.sy - DRONE_LIFT / CELL, x2: event.x, y2: event.y });
-      this._sparks(event.x, event.y, ['#ecfeff', '#22d3ee'], 4, 1.2, 0.25, 2);
     } else if (event.kind === 'net') {
       const tip = event.sx === undefined ? this._muzzle(t) : { x: event.sx, y: event.sy - DRONE_LIFT / CELL };
       add({ kind: 'chain', life: 0.3, points: [[tip.x, tip.y], [event.mob.x, event.mob.y]],
@@ -5646,22 +5657,14 @@ export class Scene {
         const { x, y } = this._lofted(ctx, e, share);
         glow(ctx, x, y, 4, 'rgba(255, 160, 40, .95)', 0.6);
         square(ctx, x, y, 3, '#3f3f46');
-      } else if (e.kind === 'airburst') {
-        const top = at(e.y) - AIRBURST;
-        glow(ctx, at(e.x), top, 14 * (1 - share) + 4, 'rgba(214, 211, 209, 1)', 0.6 * (1 - share));
-        for (const [px, py] of e.points) {
-          const k = share * share, x = at(e.x + (px - e.x) * share), y = top + (at(py) - top) * k;
-          square(ctx, x, y, 2, '#52525b');
-          glow(ctx, x, y, 3, 'rgba(255, 200, 120, 1)', 0.4);
-        }
       } else if (e.kind === 'mortar') {
-        const { x, y: high, angle } = this._lofted(ctx, e, share), y = high - (e.shrapnel ? share * AIRBURST : 0);
+        const { x, y, angle } = this._lofted(ctx, e, share), scale = e.heavy ? 1.9 : 1;
         for (let i = 1; i <= 5; i++) {
           const [px, py] = this._arcAt(e, Math.max(0, share - i * 0.025));
-          glow(ctx, px, py, 2 + i, 'rgba(200, 196, 210, 1)', 0.35 * (1 - i / 6));
+          glow(ctx, px, py, (2 + i) * scale, e.napalm ? 'rgba(255, 120, 40, 1)' : 'rgba(200, 196, 210, 1)', 0.35 * (1 - i / 6));
         }
-        glow(ctx, x, y, 5, 'rgba(255, 160, 40, .95)', 0.7);
-        sprite(ctx, rocketSprite(), x, y, angle, 1, 0, 64);
+        glow(ctx, x, y, 5 * scale, 'rgba(255, 160, 40, .95)', 0.7);
+        sprite(ctx, rocketSprite(), x, y, angle, scale, 0, 64);
       } else if (e.kind === 'smog') {
         const time = share * e.life, fade = Math.min(1, time / 0.6, (e.life - time) / 1.2), r = e.r * CELL;
         for (let i = 0; i < 14; i++) {
@@ -5670,18 +5673,6 @@ export class Scene {
           glow(ctx, px, py, r * (0.35 + 0.2 * noise(i, 37)), SMOG[i % SMOG.length],
             fade * (0.32 + 0.08 * Math.sin(this.clock * 1.5 + i)));
         }
-      } else if (e.kind === 'ray') {
-        ctx.save();
-        ctx.globalAlpha = fade;
-        for (const [width, color] of [[5, 'rgba(34, 211, 238, .45)'], [1.5, '#ecfeff']]) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = width;
-          ctx.beginPath();
-          ctx.moveTo(at(e.x1), at(e.y1));
-          ctx.lineTo(at(e.x2), at(e.y2));
-          ctx.stroke();
-        }
-        ctx.restore();
       } else if (e.kind === 'drop') {
         const x = at(e.x), y = at(e.y) - DRONE_LIFT * (1 - share * share);
         ctx.fillStyle = 'rgba(0, 0, 0, .25)';

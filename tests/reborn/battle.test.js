@@ -692,31 +692,34 @@ test('механик-ракетчик: через всю карту в того,
   near(hit(buddy), u.damage, 'цель погибла — ракета упала там же и задела соседа');
 });
 
-test('механик: команда поддержки — механики рядом стреляют быстрее, тем быстрее, чем их больше', () => {
-  const battle = makeBattle(), lead = mechanic(battle, 10, 2, ['team']), mate = mechanic(battle, 11, 2, ['turret']);
-  const far = mechanic(battle, 14, 2, []), gun = battle.place(player(), 'frost', 10, 3);
+test('механик: перегрузка — раз в 15 секунд на 5 секунд стреляет вдвое быстрее', () => {
+  const battle = makeBattle(), t = mechanic(battle, 10, 2, ['overload']), calm = mechanic(battle, 12, 2, []);
   battle.step(TICK);
-  near(lead.boost.rate, MECH.team.per * 2, 'двое механиков — каждому по двойной прибавке');
-  near(mate.boost.rate, MECH.team.per * 2);
-  ok(mate.boostBy.has(lead));
-  eq(far.boost.rate, 0, 'дальний — без прибавки');
-  eq(gun.boost.rate, 0, 'не механик — без прибавки');
-  mechanic(battle, 9, 3, ['mortar']);
+  eq(t.overUntil || 0, 0, 'мобов нет — не разгоняется');
+  still(walker(battle, 5, 1e9));
   battle.step(TICK);
-  near(lead.boost.rate, MECH.team.per * 3, 'трое — ещё быстрее, и по диагонали тоже');
-  ok(battle._intervalOf(lead, battle.time) < lead.interval);
+  ok(t.overUntil > battle.time + MECH.overload.time - 0.1, 'разогнался на 5 секунд');
+  near(battle._intervalOf(t, battle.time), battle._intervalOf(calm, battle.time) / MECH.overload.haste, 'вдвое быстрее');
+  runFor(battle, MECH.overload.time + 0.1);
+  near(battle._intervalOf(t, battle.time), battle._intervalOf(calm, battle.time), 'потом — как обычно');
+  ok(t.nextOver - (t.overUntil - MECH.overload.time) > MECH.overload.every - 0.1, 'следующий раз — через 15 секунд');
 });
 
-test('механик: тюнинг — стрелки в клетке вокруг стреляют быстрее, другие классы — нет', () => {
+test('механик: тюнинг — он сам, механики и стрелки рядом стреляют на 20% быстрее, по правилу аур', () => {
   const battle = makeBattle(), tuner = mechanic(battle, 10, 2, ['tuning']);
   const near1 = battle.place(player(), 'sniper', 11, 3), far = battle.place(player(), 'sniper', 14, 2);
-  const gun = battle.place(player(), 'frost', 9, 2);
+  const gun = battle.place(player(), 'frost', 9, 2), mate = mechanic(battle, 9, 3, ['demo']);
   battle.step(TICK);
+  near(MECH.tuning.haste, 0.2);
   near(near1.boost.rate, MECH.tuning.haste);
   ok(near1.boostBy.has(tuner));
+  near(tuner.boost.rate, MECH.tuning.haste, 'себе — тоже');
+  near(mate.boost.rate, MECH.tuning.haste, 'механику рядом — тоже');
   eq(far.boost.rate, 0);
   eq(gun.boost.rate, 0);
-  eq(tuner.boost.rate, 0, 'себе — нет');
+  mechanic(battle, 11, 2, ['tuning']);
+  battle.step(TICK);
+  near(near1.boost.rate, MECH.tuning.haste * 1.5, 'второй тюнинг — вполовину');
 });
 
 test('механик: стальной щит — за волну принимает один удар по сердцу, щиты механиков складываются', () => {
@@ -814,41 +817,57 @@ test('механик-подрывник: кассетный снаряд, бол
   ok(shots().some((e) => e.mob === lead), 'прицельный выстрел через всю карту');
 });
 
-test('механик-ракетчик: напалм, корректировка, шрапнель, ядерка', () => {
-  const battle = makeBattle(), t = mechanic(battle, 1, 4, ['mortar', 'napalm']);
+test('механик-ракетчик: напалм, тяжёлая ракета, перезарядка на лету, ядерка', () => {
+  const battle = makeBattle(), t = mechanic(battle, 1, 4, ['mortar', 'napalm']), shells = firedBy(battle, 'mortar');
   const mob = walker(battle, 10, 1e9);
   still(mob);
-  battle._fire(t);
-  runFor(battle, MECH.mortar.flight + 10 * MECH.mortar.pace + 0.1);
-  const fire = battle.patches.find((patch) => patch.tower === t);
-  ok(fire && fire.mark, 'напалм: земля горит');
-  ok(fire.until - battle.time <= MECH.napalm.time + 1e-9);
+  battle.step(TICK);
+  const strip = shells().filter((e) => e.napalm);
+  eq(strip.length, MECH.napalm.cells, 'полоса из 6 взрывов');
+  const first = battle._roadPoint(mob.r, mob.d + MECH.napalm.ahead), last = battle._roadPoint(mob.r, mob.d + MECH.napalm.ahead - 5);
+  near(strip[0].x, first.x, 'начинает за 3 клетки перед целью');
+  near(strip[0].y, first.y);
+  near(strip[5].x, last.x, 'и ведёт полосу назад по дороге');
+  near(strip[5].y, last.y);
+  ok(strip[5].time > strip[0].time, 'взрывы идут друг за другом');
+  ok(t.nextNapalm > battle.time + MECH.napalm.every - 1, 'следующий — через 15 секунд');
+  runFor(battle, Math.max(...strip.map((e) => e.time)) + 0.05);
+  const fires = battle.patches.filter((patch) => patch.tower === t);
+  eq(fires.length, MECH.napalm.cells, 'на месте каждого взрыва горит земля');
+  ok(fires.every((fire) => fire.mark && Math.abs(fire.until - fire.born - MECH.napalm.time) < 1e-9), 'три секунды');
+  ok(hit(mob) > 0, 'и бьёт');
   const before = hit(mob);
   runFor(battle, 0.5);
   ok(hit(mob) > before, 'огонь жжёт');
   ok(mob.marks && mob.marks.has('fire'), 'метка огня для реакций');
-  const pick = makeBattle(), p = mechanic(pick, 1, 4, ['mortar', 'adjust']), shells = firedBy(pick, 'mortar');
-  const front = walker(pick, 15, 1e9), elite = quiet(put(pick, special(pick, 'elite', 'vampire', 1e9), 9));
-  still(front);
-  pick._fire(p);
-  ok(shells()[0].mob === elite, 'корректировка: сперва элитный, хоть он и позади');
-  const shine = makeBattle(), q = mechanic(shine, 1, 4, ['mortar', 'adjust']), aimed = firedBy(shine, 'mortar');
-  const lead = walker(shine, 15, 1e9), silver = walker(shine, 9, 1e9);
-  silver.silver = AFFIXES[0];
-  still(lead, silver);
-  shine._fire(q);
-  ok(aimed()[0].mob === silver, 'и серебряный элитный тоже');
-  const rain = makeBattle(), r = mechanic(rain, 1, 4, ['mortar', 'shrapnel', 'napalm']);
-  const bursts = firedBy(rain, 'airburst'), aim = walker(rain, 10, 1e9), side = walker(rain, 11.5, 1e9);
-  still(aim, side);
-  rain._fire(r);
-  runFor(rain, MECH.mortar.flight + 10 * MECH.mortar.pace + 0.1);
-  const burst = bursts()[0];
-  ok(burst && burst.points.length === MECH.shrapnel.count, 'рвётся в воздухе на осколки');
-  ok(burst.points.every(([x, y]) => Math.hypot(x - burst.x, y - burst.y) <= MECH.shrapnel.spread + 1e-9));
-  runFor(rain, MECH.shrapnel.fall + 0.05);
-  eq(rain.patches.filter((patch) => patch.tower === r).length, MECH.shrapnel.count, 'каждый осколок поджёг землю');
-  ok(rain.patches.every((patch) => patch.radius === MECH.shrapnel.fire));
+  const plain = mechanic(makeBattle(), 1, 4, ['mortar']);
+  const heavyBattle = makeBattle(), h = mechanic(heavyBattle, 1, 4, ['mortar', 'heavy']), rocks = firedBy(heavyBattle, 'mortar');
+  near(h.interval, plain.interval * MECH.heavy.rate, 'тяжёлая — в 1,5 раза реже');
+  const rock = walker(heavyBattle, 10, 1e9);
+  still(rock);
+  heavyBattle._fire(h);
+  ok(rocks()[0].heavy, 'крупная ракета');
+  runFor(heavyBattle, rocks()[0].time + 0.05);
+  near(hit(rock), h.damage * MECH.heavy.mul, 'урон вдвое');
+  ok(rock.holdUntil > heavyBattle.time, 'оглушение');
+  for (const runes of [['mortar', 'refire'], ['mortar']]) {
+    const chain = makeBattle(), c = mechanic(chain, 1, 4, runes), volleys = firedBy(chain, 'mortar');
+    const weak = walker(chain, 14, 1), next = walker(chain, 6, 1e9);
+    still(weak, next);
+    chain._fire(c);
+    runFor(chain, volleys()[0].time + 0.05);
+    ok(weak.dead);
+    const again = volleys().slice(1);
+    if (runes.includes('refire')) ok(again.length === 1 && again[0].mob === next, 'убил — сразу следующая в другую цель');
+    else eq(again.length, 0, 'без навыка — нет');
+  }
+  const nukes = makeBattle(), nn = mechanic(nukes, 1, 4, ['mortar', 'nuke', 'refire']), bigs = firedBy(nukes, 'mortar');
+  still(walker(nukes, 13, 1), walker(nukes, 4, 1e9));
+  nukes.step(TICK);
+  const due = nn.nextNuke;
+  runFor(nukes, bigs()[0].time + 0.05);
+  ok(bigs().filter((e) => e.nuke).length >= 2, 'ядерка убила — следующая ядерка');
+  near(nn.nextNuke, due, 'отсчёт до ядерки не сбрасывается');
   const bomb = makeBattle(), n = mechanic(bomb, 1, 4, ['mortar', 'nuke']), launched = firedBy(bomb, 'mortar');
   const mole = walker(bomb, 13.5, 1e9), buddy = walker(bomb, 12, 1e9);
   still(mole, buddy);
@@ -858,12 +877,11 @@ test('механик-ракетчик: напалм, корректировка,
   ok(big && big.mob === mole, 'ядерка — и в того, кто под землёй');
   ok(n.nextNuke > bomb.time + MECH.nuke.every - 1, 'следующая — через 20 секунд');
   runFor(bomb, big.time + 0.05);
-  ok(bomb.events.some((e) => e.kind === 'nuke' && e.radius === MECH.nuke.radius && e.poison === MECH.nuke.poison),
-    'ядовитое облако на всё время яда');
+  ok(bomb.events.some((e) => e.kind === 'nuke' && e.radius === MECH.nuke.radius && !e.poison), 'взрыв без ядовитого облака');
   near(hit(mole), n.damage * MECH.nuke.mul, 'огромный урон и под землёй');
   near(hit(buddy), n.damage * MECH.nuke.mul, 'на 3 клетки вокруг');
   ok(buddy.holdUntil > bomb.time, 'оглушение');
-  ok(buddy.marks && buddy.marks.has('poison'), 'метка яда для реакций');
+  ok(!(buddy.marks && buddy.marks.size), 'без меток для реакций');
 });
 
 test('механик-турельщик: гигантская турель — строчит без перерывов и перезарядки, веером по разным мобам', () => {
@@ -905,44 +923,30 @@ test('механик-турельщик: дроны ПВО держат кажд
   for (const mob of [front, last]) ok(mob.slowUntil > battle.time, 'оба держатся сетями');
 });
 
-test('механик-турельщик: дроны — до трёх каждого вида, летают по всей карте и бьют своих целей', () => {
-  const battle = makeBattle(), t = mechanic(battle, 1, 4, ['turret', 'droneAttack', 'droneAttack', 'droneLaser',
-    'droneAir']);
-  const lead = walker(battle, 17, 1e9), elite = quiet(put(battle, special(battle, 'elite', 'vampire', 1e9), 12));
-  const flyer = walker(battle, 8, 1e9, bat());
-  still(lead, flyer);
-  elite.armor = 0.5;
+test('механик-турельщик: камикадзе — пикируют каждый на своего самого толстого, взрыв на 2 клетки, новый через 3 секунды', () => {
+  const battle = makeBattle(), t = mechanic(battle, 1, 4, ['turret', 'droneAttack', 'droneAttack']);
+  const fat = walker(battle, 12, 1e9), thin = walker(battle, 13.5, 1e6), side = walker(battle, 13, 1e9 - 1);
+  still(fat, thin, side);
   battle.step(TICK);
-  eq(battle.drones.map((d) => d.kind).sort(), ['air', 'attack', 'attack', 'laser'], 'два атакующих, лазерный, ПВО');
+  eq(battle.drones.map((d) => d.kind), ['attack', 'attack'], 'два дрона');
+  eq(battle.drones.map((d) => d.target).sort((a, b) => a.id - b.id), [fat, side].sort((a, b) => a.id - b.id),
+    'каждый — на своего самого толстого');
+  const booms = firedBy(battle, 'boom');
   runFor(battle, 6);
-  const of = (kind) => battle.drones.filter((d) => d.kind === kind);
-  const hunted = of('attack').map((d) => d.target);
-  ok(hunted.includes(lead) && hunted.includes(elite), 'у каждого атакующего свой моб из передних');
-  ok(of('attack').every((d) => near1(d, d.target)), 'и каждый у своей цели');
-  ok(of('laser')[0].target === elite && near1(of('laser')[0], elite), 'лазерный — у элитного');
-  ok(of('air')[0].target === flyer, 'ПВО — у летучего');
-  ok(hit(lead) > 0, 'атакующие бьют');
-  ok(battle.events.some((e) => e.kind === 'ray' && e.mob === elite), 'лазер');
-  ok(hit(elite) >= t.damage * MECH.droneLaser.mul - 1e-6, 'лазер сквозь броню');
-  ok(flyer.slowUntil > battle.time && flyer.slow >= MECH.droneAir.slow * (1 - flyer.resist) - 1e-6, 'сеть замедляет');
-  ok(flyer.netUntil > battle.time);
-  const pair = makeBattle();
-  mechanic(pair, 1, 4, ['turret', 'droneAttack', 'droneAttack', 'droneAttack']);
-  const only = walker(pair, 15, 1e9);
-  still(only);
-  pair.step(TICK);
-  ok(pair.drones.every((d) => d.target === only), 'цель одна — бьют её втроём');
-  const second = walker(pair, 12, 1e9);
-  still(second);
-  pair.step(TICK);
-  ok(pair.drones.filter((d) => d.target === second).length === 1, 'появилась вторая — к ней уходит один');
-  const silverField = makeBattle(), s = mechanic(silverField, 1, 4, ['turret', 'droneLaser']);
-  const shiny = walker(silverField, 9, 1e9), plain = walker(silverField, 15, 1e9);
-  shiny.silver = AFFIXES[0];
-  still(shiny, plain);
-  runFor(silverField, 4);
-  ok(silverField.drones[0].target === shiny, 'лазерный дрон бьёт и серебряного элитного');
-  ok(s.damage > 0 && hit(shiny) > 0);
+  ok(booms().some((e) => e.radius === MECH.droneAttack.radius), 'взрыв на 2 клетки');
+  ok(hit(fat) >= t.damage * MECH.droneAttack.mul - 1e-6);
+  ok(hit(thin) > 0, 'задевает соседей');
+  const one = battle.drones[0];
+  one.backAt = 0;
+  one.target = fat;
+  one.x = fat.x;
+  one.y = fat.y;
+  battle.step(TICK);
+  ok(one.backAt > battle.time + MECH.droneAttack.rebuild - 0.1, 'взорвался — новый собирается 3 секунды');
+  eq(one.target, null);
+  near(one.x, t.cx, 'на месте турельщика');
+  runFor(battle, MECH.droneAttack.rebuild + 0.1);
+  ok(one.target, 'собрался — снова в деле');
   battle.setMods(t, { runes: ['turret', 'droneAttack'] });
   battle.step(TICK);
   eq(battle.drones.length, 1, 'навыков меньше — дронов меньше');
@@ -951,19 +955,70 @@ test('механик-турельщик: дроны — до трёх каждо
   eq(battle.drones.length, 0, 'ушёл — и дроны с ним');
 });
 
-test('механик: ЭМИ-гранату сбрасывает дрон под себя, если у турельщика есть атакующие или лазерные дроны', () => {
+test('механик-турельщик: маленькие турели — на соседних клетках, бьют ту же цель', () => {
+  const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'miniTurret', 'miniTurret', 'miniTurret']);
+  battle.step(TICK);
+  eq(battle.minis.length, 3, 'три турели');
+  ok(battle.minis.every((m) => Math.max(Math.abs(m.x - t.x), Math.abs(m.y - t.y)) === 1), 'рядом с ним');
+  eq(new Set(battle.minis.map((m) => m.x + ',' + m.y)).size, 3, 'каждая на своей клетке');
+  ok(battle.minis.every((m) => !battle.free(m.x, m.y)), 'клетка занята');
+  const mob = walker(battle, 10, 1e9), other = walker(battle, 12, 1e9);
+  still(mob, other);
+  t.aimAt = mob;
+  runFor(battle, 1);
+  ok(hit(mob) >= 3 * t.damage * MECH.miniTurret.mul - 1e-6, 'бьют его цель');
+  eq(hit(other), 0, 'и только её');
+  battle.setMods(t, { runes: ['turret', 'miniTurret'] });
+  battle.step(TICK);
+  eq(battle.minis.length, 1, 'навыков меньше — турелей меньше');
+  battle.remove(t);
+  battle.step(TICK);
+  eq(battle.minis.length, 0, 'ушёл — и турели с ним');
+});
+
+test('механик-турельщик: сеть-ловушка — сбивает летучего на 4 секунды и бьёт его вдвое сильнее', () => {
+  const battle = makeBattle(), t = mechanic(battle, 1, 4, ['turret', 'droneAir']), flyer = walker(battle, 8, 1e9, bat());
+  still(flyer);
+  const nets = firedBy(battle, 'net');
+  runFor(battle, 6);
+  ok(nets().length >= 2, 'бьёт сетями');
+  ok(!flyer.flying && flyer.downUntil > battle.time, 'летучий сбит');
+  ok(battle.drones[0].target === flyer, 'и дрон его не бросает');
+  const before = hit(flyer);
+  battle.drones[0].next = 0;
+  battle.drones[0].x = flyer.x;
+  battle.drones[0].y = flyer.y;
+  battle.step(TICK);
+  ok(hit(flyer) - before >= t.damage * MECH.droneAir.mul * MECH.droneAir.boost - 1e-6, 'вдвое сильнее');
+});
+
+test('механик: ЭМИ отключает и врождённое — невидимость, подкоп, призрачность, броню, щит спереди, огнеупорность', () => {
+  const battle = makeBattle(), t = mechanic(battle, 1, 4, ['mortar']), shells = firedBy(battle, 'mortar');
+  const mole = walker(battle, 14, 1e9), plain = walker(battle, 10, 1e9);
+  still(mole, plain);
+  mole.underUntil = 1e9;
+  battle._fire(t);
+  ok(shells()[0].mob === plain, 'под землёй — не видно');
+  mole.muteUntil = 1e9;
+  battle._fire(t);
+  ok(shells()[1].mob === mole, 'заглушён — вылез наружу');
+  const tank = walker(battle, 8, 1e9);
+  Object.assign(tank, { armor: 0.5, front: 0.5, fireproof: 0.5, phaseUntil: 1e9, muteUntil: 1e9 });
+  battle._hurt(tank, 100, t, 'fire', true);
+  near(hit(tank), 100 * (1 + t.boost.damage) * (1 + t.boost.might) * battle._frailty(tank, 'fire'), 'всё врождённое молчит');
+});
+
+test('механик: ЭМИ-гранату сбрасывает дрон-камикадзе под себя', () => {
   const battle = makeBattle(), t = mechanic(battle, 1, 4, ['turret', 'droneAttack', 'emp']);
   const lead = walker(battle, 15, 1e9);
   still(lead);
   t.nextEmp = 1e9;
-  runFor(battle, 5);
+  battle.step(TICK);
   t.nextEmp = 0;
   battle.step(TICK);
   const drop = battle.events.find((e) => e.kind === 'grenade' && e.grenade === 'emp');
   ok(drop && drop.drone && drop.drone.kind === 'attack', 'сбросил дрон');
-  ok(Math.hypot(drop.x - lead.x, drop.y - lead.y) < MECH.drone.hover + 0.3, 'под собой, у цели');
-  runFor(battle, MECH.emp.drop + 0.05);
-  ok(lead.muteUntil > battle.time, 'и сработала');
+  ok(Math.hypot(drop.x - drop.drone.x, drop.y - drop.drone.y) < 0.5, 'под собой');
 });
 
 const offRoad = (battle, x, y) => {
@@ -983,15 +1038,6 @@ test('механик: осколки кассетного снаряда и шр
   runFor(battle, 1.2);
   eq(shards().length, MECH.cluster.count);
   ok(shards().every((e) => offRoad(battle, e.x, e.y) < 0.05), 'рядом мобов нет — осколки на дорогу');
-  const rain = makeBattle(), r = mechanic(rain, 1, 4, ['mortar', 'shrapnel']), aim = walker(rain, 10, 1e9);
-  still(aim);
-  const bursts = firedBy(rain, 'airburst');
-  rain._fire(r);
-  runFor(rain, MECH.mortar.flight + 10 * MECH.mortar.pace + 0.1);
-  const points = bursts()[0].points;
-  ok(points.every(([x, y]) => offRoad(rain, x, y) <= MECH.shrapnel.side + 0.05), 'шрапнель — вдоль дороги');
-  runFor(rain, MECH.shrapnel.fall + 0.05);
-  ok(hit(aim) > 0, 'и попадает');
 });
 
 test('механик-подрывник: прицельный выстрел — после 5 секунд без стрельбы, и отсчёт идёт заново', () => {
@@ -1423,7 +1469,7 @@ test('баланс: урон снайперов, штурмовиков, мар�
   };
   eq([SHOT.scope.mul, SHOT.assault.mul, SHOT.marksman.mul, HOLY.inquisitor.mul, MECH.turret.mul, WOOD.witch.mul],
     [11.7, 0.61, 2.8, 3, 0.39, 1.5]);
-  eq([MECH.droneAttack.mul, MECH.droneLaser.mul, MECH.droneAir.mul], [0.6, 1.7, 0.35]);
+  eq([MECH.droneAttack.mul, MECH.miniTurret.mul, MECH.droneAir.mul, MECH.giant.mul], [6, 0.7, 0.35, 1.5]);
   near(damage('pyro', []), 1.25);
   near(damage('thunder', []), 1.25);
   near(damage('sorceress', []), 1.25);

@@ -1,6 +1,6 @@
 import { HERO, HERO_IDS, drawHero, drawPhoenix, drawSeaArm } from './models.js';
 import { MOB_IDS, drawMelt, drawMob, drawSplit, gooColor } from './monsters.js';
-import { LAVA_POOL_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, drawIceWall, drawIcicle, drawLavaPool, drawPuddle, drawSpring, drawWaterOrb, drawCauldron, drawClod, drawBird, drawHawk, drawSnare, drawTrap, drawDrone, drawEmblem, drawFireball, drawGrenade, drawHeart,
+import { LAVA_POOL_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, drawIceWall, drawIcicle, drawLavaPool, drawPuddle, drawSpring, drawWaterOrb, drawCauldron, drawClod, drawBird, drawHawk, drawSnare, drawTrap, drawDrone, drawMiniTurret, drawEmblem, drawFireball, drawGrenade, drawHeart,
   drawBoulder, drawHillock, drawMound, drawNuke, drawVent, drawRocket, drawWall } from './props.js';
 
 const OUTLINE = '#15111d';
@@ -306,6 +306,7 @@ export const clodSprite = (biome, seed) => remember('clod:' + biome + ':' + seed
 export const nukeSprite = () => remember('nuke', () => drawNuke());
 
 export const droneSprite = (kind, frame) => remember('drone:' + kind + frame, () => drawDrone(kind, frame));
+export const miniTurretSprite = () => remember('miniturret', () => drawMiniTurret());
 export const birdSprite = (frame) => remember('bird:' + frame, () => drawBird(frame));
 export const hawkSprite = (frame) => remember('hawk:' + frame, () => drawHawk(frame));
 export const snareSprite = (r) => remember('snare:' + r, () => drawSnare(r));

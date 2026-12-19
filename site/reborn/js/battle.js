@@ -19,6 +19,7 @@ const HOLD_GAP = 1;
 const NO_MODS = { damage: 0, rate: 0, range: 0, crit: 0, xp: 0, coins: 0, stats: null, runes: null, paragon: 0 };
 const NO_EARN = { xp: 1, coins: 1 };
 const FLOOR = 0.1;
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const SPREAD = 0.35;
 const EVENTS_MAX = 2000;
 const RANGE_MIN = 1;
@@ -75,17 +76,18 @@ export const SHOT = { scope: { mul: 11.7, aim: 2, reload: 3, steady: 2.5, far: 0
 export const MECH = { turret: { range: -1.5, interval: 1, mul: 0.39, count: 3, gap: 0.08, radius: 1, mag: 15,
   reload: 3 }, demo: { range: 0, interval: 3, mul: 1.6, radius: 1, flight: 0.25, pace: 0.12 },
   mortar: { interval: 2.4, mul: 0.85, radius: 0.8, flight: 0.7, pace: 0.06 },
-  team: { radius: 1.5, per: 0.1 }, tuning: { radius: 1.5, haste: 0.3 },
+  overload: { every: 15, time: 5, haste: 2 }, tuning: { radius: 1.5, haste: 0.2 },
   emp: { every: 8, radius: 2, stun: 3, mute: 4, drop: 0.35 },
   cluster: { count: 2, share: 0.5, reach: 1, radius: 0.9, flight: 0.35 }, caliber: 2, salvo: { chance: 0.3, gap: 0.25 },
-  aimed: { idle: 5 }, napalm: { radius: 0.8, time: 2, dps: 0.5, mark: 2 },
-  shrapnel: { count: 8, spread: 2, side: 0.3, mul: 0.35, hit: 0.45, fall: 0.3, fire: 0.35 },
-  nuke: { every: 20, radius: 3, mul: 12, stun: 2, poison: 5, flight: 1.8 },
-  giant: { gap: 0.07 }, drone: { speed: 4, hover: 0.6, reach: 1.6, spin: 1.3 },
-  droneAttack: { every: 1.2, count: 3, gap: 0.08, mul: 0.6 }, droneLaser: { every: 1.5, mul: 1.7 },
-  droneAir: { every: 1.5, mul: 0.35, slow: 0.6, time: 2 } };
+  aimed: { idle: 5 }, napalm: { every: 15, ahead: 3, cells: 6, gap: 0.15, radius: 0.8, time: 3, dps: 0.5, mark: 2 },
+  heavy: { rate: 1.5, mul: 2, stun: 1 },
+  nuke: { every: 20, radius: 3, mul: 12, stun: 2, flight: 1.8 },
+  giant: { gap: 0.07, mul: 1.5 }, drone: { speed: 4, hover: 0.6, reach: 1.6, spin: 1.3 },
+  droneAttack: { every: 0.3, speed: 6, rebuild: 3, mul: 6, radius: 2, hit: 0.3 },
+  droneAir: { every: 1.5, mul: 0.35, slow: 0.6, time: 2, down: 4, boost: 2 },
+  miniTurret: { every: 0.6, mul: 0.7 } };
 const DAMAGE_UP = { pyro: 1.25, thunder: 1.25, sorceress: 1.25 };
-const DRONE_KINDS = [['droneAttack', 'attack'], ['droneLaser', 'laser'], ['droneAir', 'air']];
+const DRONE_KINDS = [['droneAttack', 'attack'], ['droneAir', 'air']];
 export const WOOD = { bow: { reload: 0.8 }, grace: { radius: 2.5, haste: 0.15 }, hunter: { range: 2, interval: 0.4, mul: 3.4, reload: 2.4 },
   witch: { range: 0, interval: 1.8, mul: 1.5, flight: FIREBALL_FLIGHT }, bird: { every: 0.9, mul: 0.45, speed: 5, orbit: 0.7 },
   hawk: { every: 1.4, mul: 1.6, speed: 5.5, poison: 0.5, orbit: 0.95 }, flock: { birds: [1, 2, 4], poison: 0.5 }, perch: 3,
@@ -160,7 +162,7 @@ export const flier = (runes) => {
 const STYLE_ELEMENTS = { witch: 'poison', cryo: 'ice' };
 const STYLE_BALL = 11;
 const ROAD_ROUND = 0.9;
-const DRONE_SHOTS = { attack: MECH.droneAttack, laser: MECH.droneLaser, air: MECH.droneAir, bird: WOOD.bird,
+const DRONE_SHOTS = { attack: MECH.droneAttack, air: MECH.droneAir, bird: WOOD.bird,
   hawk: WOOD.hawk };
 export const EARTH = { pile: { speed: 7 }, keeper: { mul: 1.2 }, serpent: { mul: 2.2, speed: 6 }, geo: { mul: 1.3, speed: 5 },
   wall: { hold: 15, heal: 10, steel: 2 }, sharp: { mul: 1, every: 1 }, collapse: { radius: 1.5, stun: 2 },
@@ -244,10 +246,11 @@ const big = (mob) => elite(mob) || mob.info.boss;
 const lookOfMob = (mob) => Object.values(LOOKS).flat().find((look) => look.id === mob.look) || null;
 const steady = (mob, now) => mob.rage >= 1 || Boolean(mob.power) && (Boolean(mob.power.firm)
   || mob.power.steady && mob.powerUntil > now);
-const veiled = (mob, now) => Boolean(mob.power) && mob.power.id === 'veil' && mob.powerUntil > now;
-const underground = (mob, now) => !mob.solid && (mob.underUntil > now
+const muted = (mob, now) => mob.muteUntil > now;
+const veiled = (mob, now) => !muted(mob, now) && Boolean(mob.power) && mob.power.id === 'veil' && mob.powerUntil > now;
+const underground = (mob, now) => !mob.solid && !muted(mob, now) && (mob.underUntil > now
   || Boolean(mob.power) && mob.power.id === 'tunnel' && mob.powerUntil <= now);
-const ghostly = (mob, now) => mob.phaseUntil > now;
+const ghostly = (mob, now) => !muted(mob, now) && mob.phaseUntil > now;
 const concealed = (mob, now) => veiled(mob, now) || underground(mob, now);
 const hidden = (mob, now) => !mob.revealed && concealed(mob, now);
 const grounded = (mob, now) => !mob.flying && !underground(mob, now) && !ghostly(mob, now);
@@ -339,6 +342,7 @@ export class Battle {
     this.puddles = [];
     this.phoenixes = [];
     this.drones = [];
+    this.minis = [];
     this.steel = 0;
     this.pulseAt = 0;
     this.births = [];
@@ -480,7 +484,8 @@ export class Battle {
   occupied(x, y) {
     return this.vents.some((vent) => vent.x === x && vent.y === y)
       || this.springs.some((spring) => spring.x === x && spring.y === y)
-      || this.cauldrons.some((pot) => pot.x === x && pot.y === y);
+      || this.cauldrons.some((pot) => pot.x === x && pot.y === y)
+      || this.minis.some((mini) => mini.x === x && mini.y === y);
   }
 
   bestCell(range) {
@@ -710,7 +715,7 @@ export class Battle {
     this.towers.splice(at, 1);
     this.byCell.delete(tower.y * SIZE + tower.x);
     for (const list of ['walls', 'patches', 'banners', 'rods', 'arrows', 'springs',
-      'zones', 'phoenixes', 'drones', 'globes', 'traps', 'clouds', 'puddles']) {
+      'zones', 'phoenixes', 'drones', 'minis', 'globes', 'traps', 'clouds', 'puddles']) {
       this[list] = this[list].filter((item) => item.tower !== tower);
     }
     this._flags();
@@ -822,7 +827,7 @@ export class Battle {
   leave(tower) {
     this.towers.splice(this.towers.indexOf(tower), 1);
     this.byCell.delete(tower.y * SIZE + tower.x);
-    for (const list of ['zones', 'phoenixes', 'drones', 'globes', 'arrows', 'springs']) {
+    for (const list of ['zones', 'phoenixes', 'drones', 'minis', 'globes', 'arrows', 'springs']) {
       this[list] = this[list].filter((item) => item.tower !== tower);
     }
     if (LEFT_ITEMS.some((list) => this[list].some((item) => item.tower === tower))) this.left.push(tower);
@@ -1011,6 +1016,7 @@ export class Battle {
     this._leftovers(now);
     this._storms(now);
     this._drones(dt, now);
+    this._minis(now);
     if (this.mobs.some((m) => m.dead)) this.mobs = this.mobs.filter((m) => !m.dead);
     if (this.births.some((birth) => birth.at <= now)) {
       const ready = this.births.filter((birth) => birth.at <= now);
@@ -1426,6 +1432,7 @@ export class Battle {
     tower.interval = (shot && shot.interval || base.interval) / Math.max(FLOOR, 1 + (mods.rate || 0));
     if (tower.style === 'dragon') tower.interval = PULSE / Math.max(FLOOR, 1 + (mods.rate || 0));
     if (tower.style === 'angel' && tower.runes.has('smite')) tower.interval = HOLY.smite.every;
+    if (tower.style === 'mortar' && tower.runes.has('heavy')) tower.interval *= MECH.heavy.rate;
     if (tower.style === 'turret' && tower.runes.has('giant')) {
       tower.interval = MECH.giant.gap / Math.max(FLOOR, 1 + (mods.rate || 0));
     }
@@ -2030,6 +2037,10 @@ export class Battle {
         this._perch(crew, pool, sky);
         continue;
       }
+      if (kind === 'attack') {
+        this._dive(crew, pool);
+        continue;
+      }
       const front = new Set(pool.slice(0, crew.length)), kept = new Set(), idle = [];
       for (const drone of crew) {
         if (drone.target && front.has(drone.target) && !kept.has(drone.target)) kept.add(drone.target);
@@ -2060,9 +2071,24 @@ export class Battle {
     }
   }
 
+  _dive(crew, pool) {
+    const now = this.time, live = new Set(pool), taken = new Set();
+    for (const drone of crew) {
+      if (drone.backAt > now) drone.target = null;
+      else if (drone.target && live.has(drone.target)) taken.add(drone.target);
+      else drone.target = null;
+    }
+    for (const drone of crew) {
+      if (drone.target || drone.backAt > now) continue;
+      const free = pool.filter((mob) => !taken.has(mob)), list = free.length ? free : pool;
+      drone.target = list.reduce((a, b) => (!a || b.hp > a.hp ? b : a), null);
+      if (drone.target) taken.add(drone.target);
+    }
+  }
+
   _droneCan(drone, mob) {
     return !mob.dead && !hidden(mob, this.time) && !this.covered(mob.x, mob.y)
-      && (drone.kind !== 'laser' || big(mob)) && (drone.kind !== 'air' || Boolean(mob.flying));
+      && (drone.kind !== 'air' || Boolean(mob.flying) || mob.netDown === drone.tower && mob.downUntil > this.time);
   }
 
   _pilot(drone, dt, now) {
@@ -2071,6 +2097,10 @@ export class Battle {
     const pet = WOOD[drone.kind], hover = pet ? pet.orbit : s.hover, lead = this.packLead ? 1 + WOLF.pack.boost : 1;
     const a = now * s.spin + (pet ? drone.slot * Math.PI * 2
       : drone.n * 2.1 + DRONE_KINDS.findIndex(([rune]) => rune === drone.rune) * 0.7);
+    if (drone.kind === 'attack') {
+      this._kamikaze(drone, dt, now, a);
+      return;
+    }
     const dx = goal.x + Math.cos(a) * hover - drone.x, dy = goal.y + Math.sin(a) * hover - drone.y;
     const gap = Math.hypot(dx, dy), step = (shot.speed || s.speed) * lead * dt;
     drone.x += gap <= step ? dx : dx / gap * step;
@@ -2080,14 +2110,7 @@ export class Battle {
     drone.next = now + shot.every / lead;
     t.striking = false;
     const from = () => ({ x: drone.x, y: drone.y, high: true });
-    if (drone.kind === 'attack') {
-      const one = () => {
-        const mob = target.dead ? drone.target : target;
-        if (mob && !mob.dead && this.drones.includes(drone)) shoot(this, t, mob, { mul: shot.mul * lead, from: from() });
-      };
-      one();
-      for (let k = 1; k < shot.count; k++) this._later(k * shot.gap, one);
-    } else if (drone.kind === 'bird' || drone.kind === 'hawk') {
+    if (drone.kind === 'bird' || drone.kind === 'hawk') {
       const owner = drone.source || t, peck = owner.damage * shot.mul * lead * this.roaring(), hawk = drone.kind === 'hawk';
       const toxic = !hawk && owner.runes.has('flock');
       this._event({ kind: 'peck', tower: t, mob: target, x: target.x, y: target.y, hawk, toxic });
@@ -2100,18 +2123,73 @@ export class Battle {
       }
       this._torchHit(t, target, peck);
       this._snare(owner, target, t);
-    } else if (drone.kind === 'laser') {
-      this._event({ kind: 'ray', tower: t, sx: drone.x, sy: drone.y, x: target.x, y: target.y, mob: target });
-      this._hurt(target, t.damage * shot.mul * lead, t, null, false, ARMOR);
-      this._torchHit(t, target, t.damage * shot.mul * lead);
     } else {
+      const grounded = target.netDown === t && target.downUntil > now, damage = t.damage * shot.mul * lead
+        * (grounded ? shot.boost : 1);
       this._event({ kind: 'net', tower: t, mob: target, sx: drone.x, sy: drone.y });
-      this._hurt(target, t.damage * shot.mul * lead, t);
-      this._torchHit(t, target, t.damage * shot.mul * lead);
+      this._hurt(target, damage, t);
+      this._torchHit(t, target, damage);
       if (!target.dead) {
         this._slow(target, shot.slow, shot.time, null, t);
         target.netUntil = Math.max(target.netUntil, now + shot.time);
+        if (target.flying) {
+          knock(this, t, target, shot.down * t.knack);
+          if (!target.flying) target.netDown = t;
+        }
       }
+    }
+  }
+
+  _kamikaze(drone, dt, now, spin) {
+    const s = MECH.droneAttack, t = drone.tower;
+    if (drone.backAt > now) {
+      drone.x = t.cx;
+      drone.y = t.cy;
+      return;
+    }
+    const target = drone.target;
+    if (!target) {
+      const hx = t.cx + Math.cos(spin) * MECH.drone.hover, hy = t.cy + Math.sin(spin) * MECH.drone.hover;
+      const dx = hx - drone.x, dy = hy - drone.y, gap = Math.hypot(dx, dy), step = MECH.drone.speed * dt;
+      drone.x += gap <= step ? dx : dx / gap * step;
+      drone.y += gap <= step ? dy : dy / gap * step;
+      return;
+    }
+    const dx = target.x - drone.x, dy = target.y - drone.y, gap = Math.hypot(dx, dy), step = s.speed * dt;
+    if (gap > s.hit + step) {
+      drone.x += dx / gap * step;
+      drone.y += dy / gap * step;
+      return;
+    }
+    const x = target.x, y = target.y;
+    this._blast(t, x, y, s.radius, t.damage * s.mul, null);
+    drone.target = null;
+    drone.backAt = now + s.rebuild / t.knack;
+    drone.x = t.cx;
+    drone.y = t.cy;
+  }
+
+  _minis(now) {
+    const s = MECH.miniTurret;
+    this.minis = this.minis.filter((mini) => this.towers.includes(mini.tower)
+      && Math.max(Math.abs(mini.x - mini.tower.x), Math.abs(mini.y - mini.tower.y)) === 1
+      && mini.n < (mini.tower.style === 'turret' ? mini.tower.stacks.get('miniTurret') || 0 : 0));
+    for (const t of this.towers) {
+      if (t.style !== 'turret') continue;
+      const want = t.stacks.get('miniTurret') || 0;
+      for (let n = 0; n < want; n++) {
+        if (this.minis.some((mini) => mini.tower === t && mini.n === n)) continue;
+        const cell = AROUND.map(([dx, dy]) => [t.x + dx, t.y + dy]).find(([x, y]) => this.free(x, y));
+        if (!cell) break;
+        this.minis.push({ tower: t, n, x: cell[0], y: cell[1], cx: cell[0] + 0.5, cy: cell[1] + 0.5, next: now, angle: 0 });
+      }
+    }
+    for (const mini of this.minis) {
+      const t = mini.tower, target = t.aimAt;
+      if (!target || target.dead || now < mini.next) continue;
+      mini.next = now + s.every / Math.max(FLOOR, 1 + t.boost.rate);
+      mini.angle = Math.atan2(target.x - mini.cx, -(target.y - mini.cy));
+      shoot(this, t, target, { mul: s.mul, from: { x: mini.cx, y: mini.cy } });
     }
   }
 
@@ -2205,7 +2283,8 @@ export class Battle {
   }
 
   _intervalOf(t, now) {
-    return t.interval * (t.webUntil > now ? t.web : 1) / ((1 + t.boost.rate) * (t.frenzyUntil > now ? STORM.frenzy.haste : 1) * (t.style === 'raiju' ? this._wolfRate(t) : 1)
+    return t.interval * (t.webUntil > now ? t.web : 1) / ((1 + t.boost.rate) * (t.frenzyUntil > now ? STORM.frenzy.haste : 1)
+      * (t.overUntil > now ? MECH.overload.haste : 1) * (t.style === 'raiju' ? this._wolfRate(t) : 1)
       * (1 + godHaste(t)));
   }
 
@@ -2218,7 +2297,7 @@ export class Battle {
   }
 
   _buffs(now) {
-    const pyros = [], mechanics = [], teams = [], tuners = [], graces = [], monks = [], bards = [], belts = [];
+    const pyros = [], mechanics = [], tuners = [], graces = [], monks = [], bards = [], belts = [];
     const priests = this.towers.filter((t) => t.cls.id === 'priest');
     const graced = (id) => priests.filter((t) => t.runes.has(id)).length;
     const bless = 1 + HOLY.blessing * graced('blessing'), sanctity = graced('sanctity') > 0;
@@ -2232,7 +2311,6 @@ export class Battle {
     for (const t of this.towers) {
       if (t.cls.id === 'mechanic') {
         mechanics.push(t);
-        if (t.runes.has('team')) teams.push(t);
         if (t.runes.has('tuning')) tuners.push(t);
       }
       if (t.cls.id === 'forester' && t.runes.has('grace')) graces.push(t);
@@ -2251,7 +2329,7 @@ export class Battle {
     }
     for (const t of this.towers) {
       const boost = t.boost, by = t.boostBy;
-      const team = [], grace = [], tuning = [], mantras = { mantraSpeed: [], mantraPower: [], mantraRange: [] };
+      const grace = [], tuning = [], mantras = { mantraSpeed: [], mantraPower: [], mantraRange: [] };
       const might = [];
       by.clear();
       for (const g of graces) {
@@ -2265,17 +2343,10 @@ export class Battle {
         if (MANTRAS.every((id) => monk.runes.has(id))) might.push(HOLY.mantra.might);
         by.add(monk);
       }
-      if (t.cls.id === 'mechanic') {
-        for (const head of teams) {
-          if (!close(head, t, MECH.team.radius)) continue;
-          team.push(MECH.team.per * mechanics.filter((m) => close(head, m, MECH.team.radius)).length);
-          by.add(head);
-        }
-      }
-      if (t.cls.id === 'sniper') {
+      if (t.cls.id === 'sniper' || t.cls.id === 'mechanic') {
         for (const m of tuners) {
           if (!close(m, t, MECH.tuning.radius)) continue;
-          tuning.push(MECH.tuning.haste);
+          tuning.push(MECH.tuning.haste * m.knack);
           by.add(m);
         }
       }
@@ -2292,7 +2363,7 @@ export class Battle {
       }
       const home = t.runes.has('home') && this.nearWater(t) ? WATER.home : 0;
       const tide = t.runes.has('tide') ? WATER.tide * this.weather : 0;
-      boost.rate = bless * (fade(team) + fade(grace) + fade(tuning) + chant('mantraSpeed', HOLY.mantra.haste)
+      boost.rate = bless * (fade(grace) + fade(tuning) + chant('mantraSpeed', HOLY.mantra.haste)
         + fade(howls) + son.haste * (kinship + sons.length)) + home;
       boost.damage = bless * (chant('mantraPower', HOLY.mantra.damage) + fade(howls) + son.damage * kinship
         + this._totems({ x: t.cx, y: t.cy }, 'power')) + home + tide;
@@ -2733,12 +2804,13 @@ export class Battle {
       * (1 - this._resistOf(mob));
     let dealt = amount * (1 + vulnerable) * (1 + t.boost.damage) * (1 + t.boost.might) * this._frailty(mob, element)
       * (1 + FIRE.black.damage * stacksOf(mob, t));
-    const cut = Math.max(power && power.cut || 0, mob.armor) - (this.state(mob, 'disease') ? REACTIONS.disease.armor : 0);
+    const quiet = muted(mob, now);
+    const cut = Math.max(power && power.cut || 0, quiet ? 0 : mob.armor) - (this.state(mob, 'disease') ? REACTIONS.disease.armor : 0);
     if (cut && !pierce) dealt *= 1 - cut;
     if (mob.eyed && !dot && !t.striking) dealt *= t.critMul;
-    if (mob.front && !dot && !pierce && this._facing(mob, t)) dealt *= 1 - mob.front;
+    if (mob.front && !quiet && !dot && !pierce && this._facing(mob, t)) dealt *= 1 - mob.front;
     if (ghostly(mob, now) && element !== 'holy') dealt *= GHOST_CUT;
-    if (element === 'fire' && mob.fireproof) dealt *= 1 - mob.fireproof;
+    if (element === 'fire' && mob.fireproof && !quiet) dealt *= 1 - mob.fireproof;
     if (mob.ward > 0 && !guard) {
       const kept = Math.min(mob.ward, dealt);
       mob.ward -= kept;
@@ -3590,11 +3662,11 @@ function windOf(b, t) {
   return b.time <= t.windUntil || t.style === 'scope' && t.windOne ? SHOT.wind.crit : 0;
 }
 
-function knock(b, t, mob) {
+function knock(b, t, mob, time = SHOT.down * t.knack) {
   if (steady(mob, b.time)) return;
   mob.flying = false;
   mob.wings = true;
-  mob.downUntil = b.time + SHOT.down * t.knack;
+  mob.downUntil = b.time + time;
   b._event({ kind: 'downed', mob, tower: t });
 }
 
@@ -4061,7 +4133,7 @@ function stream(b, t, first) {
     && (mob !== t.sweep || mob === first));
   const next = pool.length > 1 ? pool.filter((mob) => mob !== t.sweep) : pool, mob = next.length
     ? next[Math.floor(b.random() * next.length)] : first;
-  shoot(b, t, mob);
+  shoot(b, t, mob, { mul: MECH.giant.mul });
   t.sweep = mob;
 }
 
@@ -4105,7 +4177,7 @@ function cluster(b, t, target, damage) {
     const mob = pool.length ? pool[Math.floor(b.random() * pool.length)] : null;
     const spot = mob || alongRoad(b, target, (k % 2 ? 1 : -1) * s.reach * (0.5 + b.random() * 0.5));
     b._event({ kind: 'shard', tower: t, sx: x, sy: y, x: spot.x, y: spot.y, mob, time: s.flight });
-    b._later(s.flight, () => b._blast(t, spot.x, spot.y, s.radius, damage * s.share, null), t);
+    b._later(s.flight, () => b._blast(t, spot.x, spot.y, s.radius, damage * Math.min(1, s.share * t.knack), null), t);
   }
 }
 
@@ -4117,84 +4189,82 @@ function aimed(b, t, now) {
 }
 
 function leading(b, t, deep = false) {
-  const pick = (only) => {
-    let best = null;
-    for (const mob of b.mobs) {
-      if (mob.dead || b.covered(mob.x, mob.y) || !deep && hidden(mob, b.time) || only && !big(mob)) continue;
-      if (!best || b.ahead(mob) > b.ahead(best)) best = mob;
-    }
-    return best;
-  };
-  return t.runes.has('adjust') && pick(true) || pick(false);
+  let best = null;
+  for (const mob of b.mobs) {
+    if (mob.dead || b.covered(mob.x, mob.y) || !deep && hidden(mob, b.time)) continue;
+    if (!best || b.ahead(mob) > b.ahead(best)) best = mob;
+  }
+  return best;
+}
+
+function slain(b, x, y, radius, strike) {
+  const near0 = b._around(x, y, radius);
+  strike();
+  return near0.some((mob) => mob.dead);
+}
+
+function refire(b, t, launch) {
+  if (t.runes.has('refire') && b.towers.includes(t)) launch();
 }
 
 function mortar(b, t) {
   const s = MECH.mortar, target = leading(b, t);
   if (!target) return false;
-  const crit = rollCrit(b, t), time = s.flight + Math.hypot(target.x - t.cx, target.y - t.cy) * s.pace;
-  const shards = t.runes.has('shrapnel');
-  b._event({ kind: 'mortar', tower: t, mob: target, x: target.x, y: target.y, time, crit, shrapnel: shards });
+  const heavy = t.runes.has('heavy'), crit = rollCrit(b, t);
+  const time = s.flight + Math.hypot(target.x - t.cx, target.y - t.cy) * s.pace;
+  b._event({ kind: 'mortar', tower: t, mob: target, x: target.x, y: target.y, time, crit, heavy });
   b._later(time, () => {
-    const x = target.x, y = target.y, damage = t.damage * (crit ? t.critMul : 1);
-    if (shards) {
-      scatter(b, t, target, damage);
-      return;
-    }
-    b._blast(t, x, y, s.radius, damage, null);
-    if (t.runes.has('napalm')) burn(b, t, x, y, MECH.napalm.radius);
+    const x = target.x, y = target.y, damage = t.damage * (crit ? t.critMul : 1) * (heavy ? MECH.heavy.mul : 1);
+    const killed = slain(b, x, y, s.radius, () => b._blast(t, x, y, s.radius, damage, null));
+    if (heavy) for (const mob of b._around(x, y, s.radius)) b._hold(mob, MECH.heavy.stun * t.knack, t);
+    if (killed) refire(b, t, () => mortar(b, t));
   }, t);
   return true;
 }
 
+function carpet(b, t, now, again = false) {
+  const s = MECH.napalm, target = leading(b, t);
+  if (!target) return;
+  if (!again) t.nextNapalm = now + s.every;
+  let killed = false;
+  for (let k = 0; k < s.cells; k++) {
+    const spot = alongRoad(b, target, s.ahead - k);
+    const time = MECH.mortar.flight + Math.hypot(spot.x - t.cx, spot.y - t.cy) * MECH.mortar.pace + k * s.gap;
+    b._event({ kind: 'mortar', tower: t, mob: null, x: spot.x, y: spot.y, time, napalm: true });
+    b._later(time, () => {
+      if (slain(b, spot.x, spot.y, s.radius, () => b._blast(t, spot.x, spot.y, s.radius, t.damage, null))) killed = true;
+      burn(b, t, spot.x, spot.y, s.radius);
+      if (k === s.cells - 1 && killed) refire(b, t, () => carpet(b, t, b.time, true));
+    }, t);
+  }
+}
+
 function burn(b, t, x, y, radius) {
   const s = MECH.napalm;
-  b.patches.push({ tower: t, x, y, radius, dps: t.damage * s.dps, until: b.time + s.time, born: b.time, mark: s.mark });
+  b.patches.push({ tower: t, x, y, radius, dps: t.damage * s.dps, until: b.time + s.time * t.knack, born: b.time, mark: s.mark });
 }
 
-function scatter(b, t, target, damage) {
-  const s = MECH.shrapnel, x = target.x, y = target.y, points = [];
-  for (let k = 0; k < s.count; k++) {
-    const offset = -s.spread + (k + 0.25 + b.random() * 0.5) * s.spread * 2 / s.count;
-    const spot = alongRoad(b, target, offset, (b.random() * 2 - 1) * s.side);
-    points.push([spot.x, spot.y]);
-  }
-  b._event({ kind: 'airburst', tower: t, x, y, points, time: s.fall });
-  b._later(s.fall, () => {
-    for (const [px, py] of points) {
-      let hit = null, gap = Infinity;
-      for (const mob of b._around(px, py, s.hit)) {
-        const d = Math.hypot(mob.x - px, mob.y - py);
-        if (d < gap) {
-          gap = d;
-          hit = mob;
-        }
-      }
-      if (hit) {
-        b._hurt(hit, damage * s.mul, t);
-        b._torchHit(t, hit, damage * s.mul);
-      }
-      if (t.runes.has('napalm')) burn(b, t, px, py, s.fire);
-    }
-  }, t);
-}
-
-function nuke(b, t, now) {
+function nuke(b, t, now, again = false) {
   const s = MECH.nuke, target = leading(b, t, true);
   if (!target) return;
-  t.nextNuke = now + s.every;
+  if (!again) t.nextNuke = now + s.every;
   t.striking = false;
   const time = s.flight + Math.hypot(target.x - t.cx, target.y - t.cy) * MECH.mortar.pace;
   b._event({ kind: 'mortar', tower: t, mob: target, x: target.x, y: target.y, time, nuke: true, radius: s.radius });
   b._later(time, () => {
     const x = target.x, y = target.y;
-    b._event({ kind: 'nuke', tower: t, x, y, radius: s.radius, poison: s.poison });
+    b._event({ kind: 'nuke', tower: t, x, y, radius: s.radius });
+    let killed = false;
     for (const mob of b.mobs.slice()) {
       if (mob.dead || !near(mob, x, y, s.radius)) continue;
       b._hurt(mob, t.damage * s.mul, t, null, false, 0, true);
-      if (mob.dead) continue;
-      b._hold(mob, s.stun, t);
-      b._mark(mob, 'poison', t, s.poison);
+      if (mob.dead) {
+        killed = true;
+        continue;
+      }
+      b._hold(mob, s.stun * t.knack, t);
     }
+    if (killed) refire(b, t, () => nuke(b, t, b.time, true));
   }, t);
 }
 
@@ -4223,8 +4293,8 @@ function pulse(b, t, x, y) {
   const s = MECH.emp;
   b._event({ kind: 'emp', tower: t, x, y, radius: s.radius });
   for (const mob of b._around(x, y, s.radius)) {
-    b._hold(mob, s.stun, t);
-    mob.muteUntil = Math.max(mob.muteUntil, b.time + s.mute);
+    b._hold(mob, s.stun * t.knack, t);
+    mob.muteUntil = Math.max(mob.muteUntil, b.time + s.mute * t.knack);
   }
 }
 
@@ -4475,13 +4545,14 @@ const SKILLS = {
       const giant = t.style === 'turret' && t.runes.has('giant'), target = giant ? skyFirst(b, t) : b._target(t);
       if (!target) return false;
       t.lastFire = now;
+      t.aimAt = target;
       if (giant) stream(b, t, target);
       else if (t.style === 'turret') {
         volley(b, t, target, MECH.turret, true);
         spend(b, t, now, MECH.turret.count, target);
       } else if (t.style === 'demo') {
         rocket(b, t, target);
-        if (t.runes.has('salvo') && b.random() < MECH.salvo.chance) {
+        if (t.runes.has('salvo') && b.random() < Math.min(1, MECH.salvo.chance * t.knack)) {
           b._later(MECH.salvo.gap, () => {
             const next = !target.dead ? target : b._target(t);
             if (next && b.towers.includes(t)) rocket(b, t, next);
@@ -4494,9 +4565,15 @@ const SKILLS = {
       if (t.lastFire === undefined) t.lastFire = now;
       if (!alive) return;
       if (t.runes.has('emp') && now >= (t.nextEmp || 0)) emp(b, t, now);
+      if (t.runes.has('overload') && now >= (t.nextOver || 0) && b.mobs.some((mob) => !mob.dead)) {
+        t.nextOver = now + MECH.overload.every;
+        t.overUntil = now + MECH.overload.time * t.knack;
+        b._event({ kind: 'overload', tower: t });
+      }
       if (t.style === 'mortar' && t.runes.has('nuke') && now >= (t.nextNuke || 0)) nuke(b, t, now);
+      if (t.style === 'mortar' && t.runes.has('napalm') && now >= (t.nextNapalm || 0)) carpet(b, t, now);
       if (t.style === 'demo' && t.runes.has('aimed') && t.reloadUntil <= now
-        && now - t.lastFire >= MECH.aimed.idle) aimed(b, t, now);
+        && now - t.lastFire >= MECH.aimed.idle / t.knack) aimed(b, t, now);
     },
   },
 

@@ -316,9 +316,9 @@ test('классы: девять, у каждого свой склад и на�
   eq(skinOf('forester', ['witch', 'plague']), 'forester-witch-plague', 'с чумой у ведьмы чёрный яд в руке');
   eq(['forester-ragged', 'forester-druid', 'forester-hunter', 'forester-witch'],
     [[], ['druid'], ['hunter'], ['witch']].map((taken) => skinOf('forester', taken)));
-  eq(names('mechanic'), ['Турельщик', 'Подрывник', 'Ракетчик', 'Гигантская турель', 'Атакующий дрон', 'Лазерный дрон',
-    'Противовоздушный дрон', 'Кассетный снаряд', 'Большой калибр', 'Залп', 'Прицельный выстрел', 'Напалм',
-    'Корректировка', 'Шрапнель', 'Ядерка', 'Команда поддержки', 'ЭМИ-граната', 'Стальной щит', 'Тюнинг']);
+  eq(names('mechanic'), ['Турельщик', 'Подрывник', 'Ракетчик', 'Гигантская турель', 'Камикадзе', 'Маленькая турель',
+    'Сеть-ловушка', 'Кассетный снаряд', 'Большой калибр', 'Залп', 'Прицельный выстрел', 'Напалм',
+    'Перезарядка на лету', 'Тяжёлая ракета', 'Ядерка', 'Перегрузка', 'ЭМИ-граната', 'Стальной щит', 'Тюнинг']);
   eq(['mechanic-ragged', 'mechanic-turret', 'mechanic-turret-giant', 'mechanic-demo', 'mechanic-mortar'],
     [[], ['turret'], ['turret', 'giant'], ['demo'], ['mortar']].map((taken) => skinOf('mechanic', taken)));
   const drones = (taken) => choiceOf('mechanic', taken).find((option) => option.skill.id === 'droneAttack');

@@ -50,7 +50,7 @@ const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build'
   hex: 'hex', blink: 'leap', burrow: 'burrow', leech: 'summon', steal: 'clink', loot: 'treasure', reflect: 'block',
   swallow: 'burrow', breath: 'flame', web: 'hex', ward: 'block', mirage: 'summon', dig: 'burrow', drop: 'summon',
   hook: 'chain', yank: 'yank', charge: 'charge', reload: 'reload', ricochet: 'ricochet', burst: 'mine',
-  rocket: 'launch', mortar: 'launch', peck: 'hit', emp: 'zap', steel: 'block', airburst: 'boom', flash: 'flash',
+  rocket: 'launch', mortar: 'launch', peck: 'hit', emp: 'zap', steel: 'block', flash: 'flash',
   ignite: 'ignite', oil: 'splash',
   oilfire: 'flame', net: 'snap', snare: 'snap', trap: 'snap', hail: 'wind', blob: 'splash', absorb: 'summon',
   trophy: 'clink', cauldron: 'splash',

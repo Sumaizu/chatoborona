@@ -33,7 +33,17 @@ const GRENADES = {
   },
 };
 
-const DRONES = { attack: ['#57534e', '#f97316'], laser: ['#1e3a8a', '#22d3ee'], air: ['#3f6212', '#a3e635'] };
+const DRONES = { attack: ['#57534e', '#f97316'], air: ['#3f6212', '#a3e635'] };
+
+export function drawMiniTurret() {
+  const m = new Model(18, 1);
+  m.egg(9, 9.4, 1.6, 5.6, 5.6, 1.6, '#3f3f46', 0.3);
+  m.egg(9, 9.6, 3.4, 4, 4, 2, '#78716c', 0.5);
+  m.limb(9, 9, 4.6, 9, 1.4, 4.6, 0.95, '#27272a', 0.6);
+  m.limb(9, 3, 4.8, 9, 1.2, 4.8, 1.15, '#18181b', 0.4);
+  m.ball(9, 9.4, 5.6, 1.4, '#f43f5e', 0.8);
+  return m.paint();
+}
 
 export function drawDrone(kind, frame) {
   const m = new Model(18, 1), [body, light] = DRONES[kind];
@@ -45,8 +55,10 @@ export function drawDrone(kind, frame) {
     m.ball(x, y, 4.3, 0.6, '#27272a');
   }
   m.egg(9, 9.4, 3.4, 3.4, 4.2, 2.2, body, 0.5);
-  if (kind === 'attack') m.limb(9, 7, 3.6, 9, 2.6, 3.6, 0.55, '#1f2937', 0.5);
-  if (kind === 'laser') m.ball(9, 5.6, 4.4, 1.3, light, 1);
+  if (kind === 'attack') {
+    m.egg(9, 9.6, 6, 2.3, 3.2, 1.8, '#b91c1c', 0.6);
+    m.limb(9, 6.2, 6.6, 9, 4.6, 7.4, 0.35, '#3f3f46');
+  }
   if (kind === 'air') m.egg(9, 12.4, 4.6, 2, 1.4, 1, '#d6b478');
   m.ball(9, 7.4, 5.4, 0.8, light, 1);
   return m.paint();
