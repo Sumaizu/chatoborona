@@ -66,8 +66,7 @@ const KINDS = { normal: 'Обычные', fast: 'Быстрые', tough: 'Кре
 const KIND_TEXT = { normal: 'основа любой волны', fast: 'бегут быстро, но хрупкие', tough: 'медленные и крепкие',
   swarm: 'хрупкие, но идут толпой', elite: 'у каждого своя особенность', boss: 'каждая 10-я волна' };
 const ELEMENTS = { fire: 'Огонь', water: 'Вода', earth: 'Земля', lightning: 'Молния', poison: 'Яд' };
-const REACTS = { fireReact: 'fire', waterReact: 'water', earthReact: 'earth', stormReact: 'lightning',
-  poisonReact: 'poison' };
+const REACTS = { fireReact: 'fire', waterReact: 'water', earthReact: 'earth', stormReact: 'lightning' };
 
 function lead() {
   return h('div', 'hero-line',
@@ -235,8 +234,8 @@ function mobs() {
       fromWave(boss.from)), p(...mobPower(boss.power), boss.skill ? ['; ', ...mobPower(boss.skill)] : [], '.')))),
     h('div', 'cards wide', card(picture(mobUrl(DIABLO.id)), DIABLO.name + ' — ' + DIABLO.title.toLowerCase(),
       h('p', 'when', 'каждая 100-я волна'),
-      p('Выходит один. Огонь его не берёт; не замедляется, не оглушается и не отбрасывается; сеть охотника держит его, но '
-        + 'после неё ' + DIABLO.netGap + ' с не берёт. Каменную стену ломает за '
+      p('Выходит один. Огонь его не берёт; не замедляется, не оглушается и не отбрасывается; держит его только медвежий капкан охотника. '
+        + 'Каменную стену ломает за '
         + DIABLO.smash + ' с, ледяную — с одного удара. Дойдёт до сердца — разобьёт его одним ударом, ни щит, ни '
         + 'второй шанс не спасают. Победили — ещё сто волн, если стример захочет.'))),
     h('h3', '', 'События перед волной'),
@@ -296,11 +295,12 @@ function classCard(cls) {
     const order = choiceOf(cls.id, [style.id]).map((option) => option.skill.id);
     return (skill) => order.indexOf(skill.id) + 1;
   };
+  const shared = cls.styles.every((style) => common.every((skill) => numbers(style)(skill) === numbers(cls.styles[0])(skill)));
   const node = h('article', 'class', h('header', 'class-head', picture(heroUrl(skinOf(cls.id), 128), 'face'),
     h('div', '', h('h3', '', cls.name), p(cls.summary + '.'))),
   p(b('До стиля: '), capital(cls.main(cls.base)) + '.'),
   cls.styles.map((style, i) => {
-    const skills = cls.upgrades.filter(own(style)).concat(cls.abilities.filter(own(style)));
+    const skills = cls.upgrades.filter(own(style)).concat(cls.abilities.filter(own(style)), shared ? [] : common);
     const master = cls.master && cls.master.style === style.id ? cls.master : null;
     return h('div', 'style', h('div', 'style-head', picture(heroUrl(skinOf(cls.id, [style.id]), 112), 'face'),
       h('div', '', h('h4', '', h('i', 'num', String(i + 1)), style.name), p(capital(style.text) + '.'))),
@@ -308,7 +308,7 @@ function classCard(cls) {
     master ? p(b(master.name + ': '), 'если взять «' + master.parts.map((id) => (cls.upgrades.concat(cls.abilities)
       .find((skill) => skill.id === id) || {}).name).join('», «') + '», они сливаются: ' + master.text + '.') : null);
   }),
-  common.length ? h('div', 'style', h('h4', '', 'Способности для любого стиля'),
+  common.length && shared ? h('div', 'style', h('h4', '', 'Способности для любого стиля'),
     skillRow(common, numbers(cls.styles[0]))) : null);
   node.id = 'class-' + cls.id;
   node.style.setProperty('--tone', cls.color);

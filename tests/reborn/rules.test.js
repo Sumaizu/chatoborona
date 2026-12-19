@@ -311,9 +311,9 @@ test('классы: девять, у каждого свой склад и на�
     'bandolier', 'spotter', 'goldRounds', 'secondWind'], 'у штурмовика — только свои усиления');
   eq(['sniper-ragged', 'sniper-scope', 'sniper-assault', 'sniper-marksman'],
     [[], ['scope'], ['assault'], ['marksman']].map((taken) => skinOf('sniper', taken)));
-  eq(names('forester'), ['Друид', 'Охотник', 'Ведьма', 'Стена корней', 'Ястреб', 'Путы', 'Стая', 'Ловчий', 'Трофей',
-    'Медвежий капкан', 'Град стрел', 'Ядовитый взрыв', 'Котёл яда', 'Чума', 'Поглощение', 'Ядовитая реакция',
-    'Зов природы', 'Зоркий глаз', 'Природная ловкость']);
+  eq(names('forester'), ['Друид', 'Охотник', 'Ведьма', 'Стена корней', 'Зов природы', 'Путы', 'Стая', 'Ловчий', 'Трофей',
+    'Медвежий капкан', 'Град стрел', 'Тройной бросок', 'Ядовитый взрыв', 'Котёл яда', 'Чума', 'Зоркий глаз',
+    'Природная ловкость', 'Пень', 'Светлячок']);
   eq(skinOf('forester', ['witch', 'plague']), 'forester-witch-plague', 'с чумой у ведьмы чёрный яд в руке');
   eq(['forester-ragged', 'forester-druid', 'forester-hunter', 'forester-witch'],
     [[], ['druid'], ['hunter'], ['witch']].map((taken) => skinOf('forester', taken)));

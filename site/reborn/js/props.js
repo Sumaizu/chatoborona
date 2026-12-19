@@ -648,6 +648,43 @@ export function drawHillock() {
   return m.paint();
 }
 
+const STUMP = { bark: '#5a3a22', barkLit: '#7b5233', seam: '#3a2414', wood: '#d6ad72', ring: '#b08354', core: '#8f6238',
+  moss: '#5f9e3c', mossLit: '#86c25a', stalk: '#efe3cc', cap: '#d23b2f', spot: '#fff4e0' };
+
+export function drawStump() {
+  const c = STUMP, m = new Model(84, 3), o = 42, oy = 42.6;
+  around(5, 0.5, o, oy, 1, 1, (x, y, a, i) => {
+    const reach = 9.6 + (i % 3) * 0.7, bend = a + (i % 2 ? 0.16 : -0.12);
+    const x0 = o + Math.cos(a) * 5.8, y0 = oy + Math.sin(a) * 5.4;
+    const x1 = o + Math.cos(bend) * reach, y1 = oy + Math.sin(bend) * reach * 0.92;
+    const xm = (x0 * 3 + x1 * 2) / 5, ym = (y0 * 3 + y1 * 2) / 5;
+    m.limb(x0, y0, 3.6, xm, ym, 1.6, 2.3, c.bark, 0.25, 1.7);
+    m.limb(xm, ym, 1.6, x1, y1, 0.4, 1.7, c.bark, 0.2, 1.2);
+    m.limb(xm, ym, 2.6, x1, y1, 1.1, 0.5, c.barkLit, 0.3, 0.35);
+  });
+  m.limb(o, oy, 0, o, oy, 7.4, 7.6, c.bark, 0.3);
+  around(22, 0.1, o, oy, 7.4, 7.2, (x, y, a, i) => {
+    m.limb(x, y, 0.6, x, y, 7.3, 0.85, i % 3 ? c.barkLit : c.seam, 0.35);
+  });
+  m.egg(o, oy, 7.5, 6.3, 6, 0.45, c.ring, 0.15);
+  m.egg(o - 0.2, oy - 0.2, 7.8, 5.6, 5.3, 0.35, c.wood, 0.25);
+  for (const r of [4, 2.5]) around(Math.round(r * 9), 0, o - 0.2, oy - 0.2, r, r * 0.95, (x, y) => {
+    m.ball(x, y, 8.1, 0.26, c.ring, 0.1);
+  });
+  m.ball(o - 0.2, oy - 0.2, 8.1, 0.8, c.core, 0.2);
+  m.limb(o - 0.2, oy - 0.2, 8.2, o + 4.2, oy - 3, 8.2, 0.3, c.seam);
+  m.limb(o + 2, oy - 1.6, 8.2, o + 2.9, oy - 0.3, 8.2, 0.22, c.seam);
+  for (const [dx, dy, rx, ry] of [[-5.4, 3.6, 2.6, 1.6], [-3.4, 5.6, 2.2, 1.3], [-6.6, 0.8, 1.4, 2], [-1.2, 6.8, 1.5, 1]]) {
+    m.egg(o + dx, oy + dy, 7.3, rx, ry, 0.5, c.moss, 0.05);
+    m.egg(o + dx - 0.3, oy + dy - 0.3, 7.7, rx * 0.6, ry * 0.6, 0.35, c.mossLit, 0.05);
+  }
+  const mx = o + 8.4, my = oy + 5.2;
+  m.limb(mx, my, 0, mx, my, 2.6, 0.55, c.stalk, 0.3);
+  m.egg(mx, my, 2.8, 1.9, 1.8, 1.1, c.cap, 0.6);
+  for (const [dx, dy] of [[-0.7, -0.6], [0.8, 0.2], [-0.2, 0.9]]) m.ball(mx + dx, my + dy, 3.7, 0.3, c.spot, 0.6);
+  return m.paint();
+}
+
 const WATCHES = {
   grass: { post: '#6e4a2c', plank: '#a87a4a', seam: '#7c5634', face: '#5e3d22', flag: '#e23b3b' },
   swamp: { post: '#4e4129', plank: '#83704a', seam: '#5f5034', face: '#43381f', flag: '#a3e635' },

@@ -1158,38 +1158,66 @@ test('друид, стена корней: 5 клеток дороги рядо�
   eq(hit(ghost), 0, 'нежить яд не берёт');
 });
 
-test('друид, ястреб: до трёх, сперва летучих, у каждого своя цель, бьёт сильнее птицы — наполовину ядом', () => {
-  const battle = makeBattle(), t = forester(battle, 1, 4, ['druid', 'hawk', 'hawk', 'hawk']);
+test('друид, стая: на третий раз три птицы становятся ястребами — сперва летучих, цели разные, бьют сильнее, наполовину ядом', () => {
+  const battle = makeBattle(), t = forester(battle, 1, 4, ['druid', 'flock', 'flock', 'flock']);
   const lead = walker(battle, 17, 1e9), flyer = walker(battle, 6, 1e9, bat()), second = walker(battle, 9, 1e9);
   still(lead, flyer, second);
   battle.step(TICK);
   const hawks = battle.drones.filter((d) => d.tower === t && d.kind === 'hawk');
   eq(hawks.length, 3);
-  eq(battle.drones.filter((d) => d.tower === t && d.kind === 'bird').length, 1, 'и своя птица');
+  eq(battle.drones.filter((d) => d.tower === t && d.kind === 'bird').length, 0, 'птиц больше нет — только ястребы');
   ok(hawks[0].target === flyer, 'первый — к летучему, хоть тот и позади');
   eq(new Set(hawks.map((d) => d.target)).size, 3, 'цели разные');
-  ok(WOOD.hawk.mul / WOOD.hawk.every > 2 * WOOD.bird.mul / WOOD.bird.every, 'сильнее птицы');
+  ok(WOOD.hawk.mul / WOOD.hawk.every > WOOD.bird.mul * (1 + WOOD.flock.poison) / WOOD.bird.every, 'сильнее птицы');
   lead.dead = second.dead = true;
   battle.step(TICK);
   ok(hawks.every((d) => d.target === flyer), 'цель одна — бьют вместе');
   runFor(battle, 6);
   ok(hit(flyer) > 0 && battle.events.some((e) => e.kind === 'peck' && e.hawk), 'долетели и бьют');
-  const dead = makeBattle(), d = forester(dead, 16, 4, ['druid', 'hawk']), ghost = walker(dead, 17, 1e9);
+  const dead = makeBattle(), d = forester(dead, 16, 4, ['druid', 'flock', 'flock', 'flock']), ghost = walker(dead, 17, 1e9);
   ghost.undead = true;
   still(ghost);
   runFor(dead, 4);
   const claws = dead.events.filter((e) => e.kind === 'peck' && e.hawk).length;
-  const pecks = dead.events.filter((e) => e.kind === 'peck' && !e.hawk).length;
   ok(claws > 0, 'нежить ястреб тоже бьёт');
-  near(hit(ghost), claws * d.damage * WOOD.hawk.mul * (1 - WOOD.hawk.poison) + pecks * d.damage * WOOD.bird.mul,
-    'по нежити — только обычная половина');
+  near(hit(ghost), claws * d.damage * WOOD.hawk.mul * (1 - WOOD.hawk.poison), 'по нежити — только обычная половина');
+});
+
+test('друид, зов природы: копии птиц других друидов, сперва самых сильных, вместе со своими не больше 10; бьют его силой', () => {
+  const battle = makeBattle(), caller = forester(battle, 3, 4, ['druid', 'call', 'flock']);
+  const weak = forester(battle, 1, 4, ['druid', 'flock']), strong = forester(battle, 5, 4, ['druid', 'flock', 'flock', 'flock']);
+  const third = forester(battle, 7, 4, ['druid', 'flock', 'flock']), hunter = forester(battle, 9, 4, ['hunter']);
+  battle.step(TICK);
+  const mine = battle.drones.filter((drone) => drone.tower === caller);
+  eq(mine.length, 10, 'две свои и восемь копий');
+  eq(mine.filter((drone) => drone.source === strong && drone.kind === 'hawk').length, 3, 'сперва ястребы');
+  eq(mine.filter((drone) => drone.source === third).length, 3);
+  eq(mine.filter((drone) => drone.source === weak).length, 2, 'на слабого — что осталось');
+  no(mine.some((drone) => drone.source === hunter), 'у охотника птиц нет');
+  eq(battle.drones.filter((drone) => drone.tower === strong).length, 3, 'у друида свои остались');
+  const solo = makeBattle(), me = forester(solo, 3, 4, ['druid', 'call']), other = forester(solo, 1, 4, ['druid', 'snare']);
+  other.damage = 50;
+  me.damage = 5;
+  const mob = walker(solo, 17, 1e9);
+  still(mob);
+  runFor(solo, 6);
+  const copy = solo.drones.find((drone) => drone.tower === me && drone.source === other);
+  ok(copy && copy.kind === 'bird', 'копия птицы друида');
+  const pecks = solo.events.filter((e) => e.kind === 'peck' && e.tower === me).length;
+  ok(pecks > 0 && me.run.damage > 0, 'копии клюют — урон засчитан ему');
+  near(me.run.damage / pecks, me.damage * WOOD.bird.mul, 'его силой, а не хозяина');
+  no(mob.rootUntil > 0, 'пут хозяина у копий нет');
+  solo.remove(other);
+  solo.step(TICK);
+  eq(solo.drones.filter((drone) => drone.tower === me).length, 1, 'хозяина нет — и копии нет');
 });
 
 test('друид: птицы и ястребы кружат вокруг него в разных местах, а не в одной точке', () => {
-  const battle = makeBattle(), t = forester(battle, 10, 2, ['druid', 'flock', 'flock', 'hawk', 'hawk', 'hawk']);
+  const battle = makeBattle(), t = forester(battle, 10, 2, ['druid', 'flock', 'flock', 'flock', 'call']);
+  forester(battle, 1, 2, ['druid', 'flock', 'flock']);
   runFor(battle, 3);
   const pets = battle.drones.filter((d) => d.tower === t);
-  eq(pets.length, 7);
+  eq(pets.length, 6);
   let closest = Infinity;
   pets.forEach((a, i) => pets.slice(i + 1).forEach((b) => {
     closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y));
@@ -1222,15 +1250,22 @@ test('друид, путы: удары птиц иногда опутывают 
   battle.random = () => 0;
   battle._snare(plain, other, plain);
   eq(other.rootUntil, 0, 'без пут — никого');
+  ok(WOOD.snare.roots > 2 * WOOD.snare.chance, 'стена корней опутывает чаще');
+  const wall = makeBattle(), druid = forester(wall, 10, 4, ['druid', 'roots', 'snare']), inside = walker(wall, 9, 1e9);
+  still(inside);
+  let roll = 0;
+  wall.random = () => [WOOD.snare.roots - 0.01, 0.99][roll++ % 2];
+  runFor(wall, 0.6);
+  ok(inside.rootUntil > wall.time, 'корни опутали');
 });
 
-test('друид, стая: ещё птица, второй раз — ещё две; обычные птицы бьют и ядом', () => {
+test('друид, стая: ещё птица, второй раз — ещё одна; обычные птицы бьют и ядом', () => {
   const count = (runes) => {
     const battle = makeBattle(), t = forester(battle, 1, 4, runes);
     battle.step(TICK);
     return battle.drones.filter((d) => d.tower === t && d.kind === 'bird').length;
   };
-  eq([count(['druid']), count(['druid', 'flock']), count(['druid', 'flock', 'flock'])], [1, 2, 4]);
+  eq([count(['druid']), count(['druid', 'flock']), count(['druid', 'flock', 'flock'])], [1, 2, 3]);
   const battle = makeBattle(), t = forester(battle, 16, 4, ['druid', 'flock']);
   const mob = walker(battle, 17, 1e9);
   still(mob);
@@ -1240,7 +1275,7 @@ test('друид, стая: ещё птица, второй раз — ещё д
   near(hit(mob) / pecks, t.damage * WOOD.bird.mul * (1 + WOOD.flock.poison), 'клюёт и травит');
 });
 
-test('охотник, ловчий: сеть держит моба на месте и травит ядом; босса не держит', () => {
+test('охотник, ловчий: сеть держит моба на месте и бьёт обычным уроном, нежить тоже; босса и Диабло не держит', () => {
   const battle = makeBattle(), t = forester(battle, 10, 4, ['hunter', 'catcher']);
   const mob = walker(battle, 12, 1e9);
   battle.random = () => 0;
@@ -1250,9 +1285,17 @@ test('охотник, ловчий: сеть держит моба на мест
   const d = mob.d, was = hit(mob);
   runFor(battle, 1);
   eq(mob.d, d, 'стоит');
-  near(hit(mob) - was, t.damage * WOOD.catcher.dps, 'ядом — понемногу');
+  near(hit(mob) - was, t.damage * WOOD.catcher.dps, 'понемногу');
+  const ghost = walker(battle, 14, 1e9);
+  ghost.undead = true;
+  still(ghost);
+  ok(battle._stick(ghost, t, 'net', 2, 10));
+  runFor(battle, 1);
+  ok(hit(ghost) > 9, 'урон не ядом — нежить тоже теряет здоровье');
   const boss = special(battle, 'boss', 'crusher');
   no(battle._stick(boss, t, 'net', 1, 1), 'босса сеть не держит');
+  const devil = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 3);
+  no(battle._stick(devil, t, 'net', 1, 1), 'Диабло — тоже');
 });
 
 test('охотник, трофей: за мобов, погибших в ауре, монет на 25% больше; две ауры — ещё вполовину', () => {
@@ -1272,31 +1315,35 @@ test('охотник, трофей: за мобов, погибших в аур�
   near(coins(1, true), plain, 'вне ауры — как обычно');
 });
 
-test('охотник, медвежий капкан: сразу три на случайных клетках дороги в радиусе, держит даже босса, травит и снова открыт через 10 секунд', () => {
+test('охотник, медвежий капкан: сразу пять на случайных клетках дороги в радиусе, держит всех, даже Диабло, без урона, снова открыт через 10 секунд', () => {
   const battle = makeBattle(), t = forester(battle, 10, 4, ['hunter', 'beartrap']);
   t.reloadUntil = 1e9;
   battle.step(TICK);
-  eq(battle.traps.length, 3, 'одна прокачка — три капкана');
+  eq(battle.traps.length, 5, 'одна прокачка — пять капканов');
   ok(battle.traps.every((trap) => trap.y === 5.5 && Math.hypot(trap.x - t.cx, trap.y - t.cy) <= t.range + 0.75),
     'на дороге, в радиусе');
-  eq(new Set(battle.traps.map((trap) => trap.x)).size, 3, 'на разных клетках');
-  const trap = battle.traps[0], boss = special(battle, 'boss', 'crusher');
+  eq(new Set(battle.traps.map((trap) => trap.x)).size, 5, 'на разных клетках');
+  const trap = battle.traps[0];
   const mob = walker(battle, trap.x + 0.1, 1e9);
   runFor(battle, 0.5);
   ok(mob.stuck && mob.stuck.kind === 'trap', 'попал');
   const d = mob.d, was = hit(mob);
   runFor(battle, 1);
   eq(mob.d, d, 'стоит');
-  near(hit(mob) - was, t.damage * WOOD.beartrap.dps, 'травит ядом');
+  eq(hit(mob) - was, 0, 'урона нет');
   ok(trap.openAt > battle.time + 8, 'закрыт на 10 секунд');
-  ok(battle._stick(boss, t, 'trap', 1, 1, true), 'босса держит');
+  const devil = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 1);
+  ok(battle._stick(devil, t, 'trap', 1, 0), 'Диабло держит');
+  const at = devil.d;
+  runFor(battle, 0.5);
+  eq(devil.d, at, 'Диабло стоит');
   const left = battle.traps.find((item) => item.openAt === 0), flyer = walker(battle, left.x + 0.5, 1e9, bat());
   still(flyer);
   runFor(battle, 0.3);
   no(flyer.stuck, 'летучего капкан не ловит');
 });
 
-test('охотник, град стрел: раз в 10 секунд бьёт всех на 4 клетки вокруг цели как выстрел и ещё ядом', () => {
+test('охотник, град стрел: раз в 10 секунд бьёт всех на 4 клетки вокруг цели в полтора раза сильнее выстрела', () => {
   const battle = makeBattle(), t = forester(battle, 10, 4, ['hunter', 'hail']);
   t.reloadUntil = 1e9;
   const lead = walker(battle, 12, 1e9), side = walker(battle, 9, 1e9), far = walker(battle, 19, 1e9);
@@ -1304,7 +1351,7 @@ test('охотник, град стрел: раз в 10 секунд бьёт в
   battle.step(TICK);
   ok(battle.events.some((e) => e.kind === 'hail' && e.radius === WOOD.hail.radius));
   runFor(battle, WOOD.hail.fall + 0.05);
-  for (const mob of [lead, side]) near(hit(mob), t.damage * (1 + WOOD.hail.poison), 'выстрел и яд');
+  for (const mob of [lead, side]) near(hit(mob), t.damage * (1 + WOOD.hail.extra), 'в полтора раза сильнее');
   eq(hit(far), 0, 'дальше 4 клеток — мимо');
   runFor(battle, 5);
   eq(battle.events.filter((e) => e.kind === 'hail').length, 1, 'следующий — не раньше чем через 10 секунд');
@@ -1319,7 +1366,7 @@ test('охотник, град стрел: раз в 10 секунд бьёт в
   eq(crowd.filter((mob) => mob.stuck && mob.stuck.kind === 'net').length, 2, 'у каждого свой бросок: двое в сетях');
 });
 
-test('ведьма, ядовитый взрыв: где упал шар — облако на клетку, травит всех внутри; метит ядом только с реакцией', () => {
+test('ведьма, ядовитый взрыв: где упал шар — облако на клетку, травит всех внутри', () => {
   const battle = makeBattle(), t = forester(battle, 10, 4, ['witch', 'venomBurst']);
   const mob = walker(battle, 12, 1e9), other = walker(battle, 12.6, 1e9);
   still(mob, other);
@@ -1329,7 +1376,6 @@ test('ведьма, ядовитый взрыв: где упал шар — об
   const was = hit(other);
   runFor(battle, 1);
   near(hit(other) - was, t.damage * WOOD.venomBurst.dps, 'облако травит соседа');
-  no(other.marks && other.marks.has('poison'), 'без реакции — без метки');
   runFor(battle, WOOD.venomBurst.time);
   eq(battle.clouds.length, 0, 'облако рассеялось');
 });
@@ -1357,7 +1403,7 @@ test('ведьма, котёл яда: рядом котёл до конца и�
   eq(battle.cauldrons.length, 1, 'котёл остаётся');
 });
 
-test('ведьма, чума: чёрный яд бьёт нежить, остальных — на 10% сильнее', () => {
+test('ведьма, чума: чёрный яд бьёт нежить, остальных — на 30% сильнее', () => {
   const plain = makeBattle(), w = forester(plain, 10, 4, ['witch']), black = forester(plain, 10, 2, ['witch', 'plague']);
   const ghost = walker(plain, 12, 1e9), mob = walker(plain, 11, 1e9);
   ghost.undead = true;
@@ -1367,33 +1413,10 @@ test('ведьма, чума: чёрный яд бьёт нежить, оста�
   plain._hurt(ghost, 10, black, 'poison');
   near(hit(ghost), 10, 'чума — берёт');
   plain._hurt(mob, 10, black, 'poison');
-  near(hit(mob), 11);
+  near(hit(mob), 13);
   plain.random = () => 0.99;
   ok(plain._fire(black));
   ok(plain.events.some((e) => e.kind === 'shot' && e.tower === black && e.tone === 'plague'), 'шар чёрный');
-});
-
-test('ведьма, поглощение: втягивает все облака и лужи на карте — шар во столько раз сильнее; бросает так же часто', () => {
-  const battle = makeBattle(), t = forester(battle, 10, 4, ['witch', 'absorb', 'venomBurst']);
-  const plain = forester(battle, 10, 2, ['witch']);
-  near(t.interval, plain.interval);
-  plain.reloadUntil = 1e9;
-  const mob = walker(battle, 13, 1e9);
-  still(mob);
-  const pool = (x, list) => battle[list].push({ tower: plain, x, y: 5.5, radius: 0.6, until: 1e9, born: 0, dps: 0,
-    plague: false });
-  pool(12.5, 'clouds');
-  pool(11.5, 'clouds');
-  pool(9.5, 'puddles');
-  pool(19.5, 'puddles');
-  ok(battle._fire(t));
-  eq([battle.clouds.length, battle.puddles.length], [0, 0], 'и дальнюю лужу тоже');
-  ok(battle.events.some((e) => e.kind === 'absorb' && e.points.length === 4));
-  runFor(battle, WOOD.absorb.time + WOOD.witch.flight + 0.05);
-  ok(hit(mob) >= t.damage * 4 - 1e-6 && hit(mob) < t.damage * 4.3, 'втянула четыре — ×4');
-  ok(battle.events.some((e) => e.kind === 'shot' && e.tower === t && e.size > 11), 'шар крупнее');
-  eq(battle.clouds.length, 1);
-  near(battle.clouds[0].dps, t.damage * WOOD.venomBurst.dps * 4, 'и облако ×4');
 });
 
 function priest(battle, x, y, runes) {
@@ -2490,35 +2513,35 @@ test('жрец-инквизитор: светлый шар летит и бьё�
   ok(battle.events.some((e) => e.kind === 'shot' && e.tower === t && e.time === HOLY.inquisitor.flight), 'шар');
 });
 
-test('лесник, ядовитая реакция: метит ядом только ядовитые атаки — шары ведьмы', () => {
-  const battle = makeBattle(), witch = forester(battle, 10, 4, ['witch', 'poisonReact']);
-  const bow = forester(battle, 10, 2, ['poisonReact']);
-  const mob = walker(battle, 11, 1e9);
-  still(mob);
-  battle._hurt(mob, 1, bow);
-  no(mob.marks && mob.marks.has('poison'), 'удар лука — не яд');
-  ok(battle._fire(witch));
-  runFor(battle, WOOD.witch.flight + 0.05);
-  ok(mob.marks && mob.marks.has('poison'), 'метка яда для реакций');
-});
-
-test('лесник, зов природы: копии питомцев других лесников — с их силой; ушёл хозяин — пропала копия', () => {
-  const battle = makeBattle(), druid = forester(battle, 1, 4, ['druid']), caller = forester(battle, 3, 4, ['call']);
-  druid.damage = 50;
-  const mob = walker(battle, 17, 1e9);
-  still(mob);
-  battle.step(TICK);
-  const copy = battle.drones.find((drone) => drone.tower === caller);
-  ok(copy && copy.kind === 'bird' && copy.source === druid, 'копия птицы друида');
-  eq(battle.drones.filter((drone) => drone.tower === druid).length, 1, 'у друида своя птица осталась');
-  runFor(battle, 6);
-  ok(caller.run.damage > 0, 'копия клюёт — урон засчитан ему');
-  const pecks = battle.events.filter((e) => e.kind === 'peck' && e.tower === caller).length;
-  ok(pecks > 0);
-  near(caller.run.damage / pecks, druid.damage * WOOD.bird.mul, 'с силой друида');
-  battle.remove(druid);
-  battle.step(TICK);
-  no(battle.drones.some((drone) => drone.tower === caller), 'друида нет — и копии нет');
+test('лесник: мощь усиливает навыки — дольше путы, сети, капканы, облака и лужи, чаще сети, больше монет и скорости', () => {
+  const pair = (runes) => {
+    const battle = makeBattle(), weak = forester(battle, 4, 2, runes), strong = forester(battle, 14, 2, runes);
+    battle.setMods(strong, { runes, power: 900 });
+    return [battle, weak, strong];
+  };
+  const [, , mighty] = pair(['druid']);
+  ok(mighty.knack > 1.6, 'мощь 1000 — навыки в ' + mighty.knack.toFixed(2) + ' раза сильнее');
+  const [nets, a, b] = pair(['hunter', 'catcher']);
+  nets.random = () => WOOD.catcher.chance + 0.05;
+  const one = walker(nets, 9, 1e9), two = walker(nets, 9.2, 1e9);
+  still(one, two);
+  nets._fire(a);
+  no(one.stuck || two.stuck, 'обычному — мимо');
+  a.reloadUntil = 1e9;
+  b.reloadUntil = 0;
+  nets._fire(b);
+  ok([one, two].some((mob) => mob.stuck && mob.stuck.kind === 'net'), 'с мощью — сеть');
+  const caught = [one, two].find((mob) => mob.stuck);
+  near(caught.stuck.until - nets.time, WOOD.catcher.time * b.knack, 'и дольше');
+  const [graces, g, h] = pair(['grace']);
+  graces.step(TICK);
+  ok(h.boost.rate > g.boost.rate, 'ловкость сильнее');
+  const [roots, r, q] = pair(['druid', 'snare']);
+  roots.random = () => 0;
+  const slow = walker(roots, 3, 1e9), fast = walker(roots, 5, 1e9);
+  roots._snare(r, slow, r);
+  roots._snare(q, fast, q);
+  near((fast.rootUntil - roots.time) / (slow.rootUntil - roots.time), q.knack, 'путы дольше');
 });
 
 test('лесник, зоркий глаз: перед волной метит самого живучего, удары по нему — критические, у двух лесников — двоих', () => {
@@ -2962,19 +2985,11 @@ test('Диабло: на 100-й волне выходит один, без мо�
   const plain = battle._spawn({ type: 'boss', kind: kin, hp: 1e6 }, 4);
   near(battle._spawn(spawn, 3).speed, plain.speed * 2 / 3, 'в полтора раза медленнее');
   const hunter = forester(battle, 3, 2, ['hunter', 'catcher']), walking = battle._spawn(spawn, 6);
-  ok(battle._stick(walking, hunter, 'net', 2, 0), 'сеть охотника держит');
-  no(battle._stick(battle._spawn({ type: 'boss', kind: BOSSES[0], hp: 1e6 }, 7), hunter, 'net', 2, 0),
-    'других боссов — нет');
+  no(battle._stick(walking, hunter, 'net', 2, 0), 'сеть охотника не держит');
+  ok(battle._stick(walking, hunter, 'trap', 2, 0), 'капкан — держит');
   const at = walking.d;
   runFor(battle, 0.5);
-  eq(walking.d, at, 'в сети стоит');
-  eq(DIABLO.netGap, 10);
-  runFor(battle, 3);
-  no(battle._stick(walking, hunter, 'net', 2, 0), 'после сети 10 секунд её не берёт');
-  runFor(battle, DIABLO.netGap - 3.5 - 0.1);
-  no(battle._stick(walking, hunter, 'net', 2, 0), 'ещё рано');
-  runFor(battle, 0.2);
-  ok(battle._stick(walking, hunter, 'net', 2, 0), 'через 10 секунд после сети — снова');
+  eq(walking.d, at, 'в капкане стоит');
   battle.planFamily(200);
   eq(battle.nextFamily, FINALE, 'и на 200-й');
 });
@@ -4200,6 +4215,69 @@ test('терраформирование: каждое взятие — холм
   battle.remove(mage);
   eq(battle.mounds.length, 3, 'холмы стоят до конца игры');
   ok(battle.onWatch(gun));
+});
+
+test('лесник, пень: каждое взятие — пень-вышка до конца игры на его клетке, занята — на соседней; до 3, встать может любой', () => {
+  const battle = makeBattle(), t = forester(battle, 10, 3, ['hunter']), range = t.range;
+  battle.setMods(t, { runes: ['hunter', 'stump'] });
+  battle.step(TICK);
+  eq(battle.mounds.map((m) => [m.kind, m.x, m.y]), [['stump', 10, 3]]);
+  near(t.range - range, TERRAIN.watch, 'стоит на пне — как на вышке');
+  ok(battle.onWatch(t) && battle.screen(t) === null, 'стреляет поверх препятствий');
+  battle.setMods(t, { runes: ['hunter', 'stump', 'stump'] });
+  battle.step(TICK);
+  const second = battle.mounds[1];
+  ok(Math.max(Math.abs(second.x - 10), Math.abs(second.y - 3)) === 1, 'своя клетка занята — на соседней');
+  battle.setMods(t, { runes: ['hunter', 'stump', 'stump', 'stump'] });
+  runFor(battle, 1);
+  eq(battle.mounds.length, 3, 'больше трёх не бывает');
+  battle.remove(t);
+  const gun = battle.place(player(), 'mechanic', second.x, second.y), other = battle.place(player(), 'mechanic', 2, 3);
+  near(gun.range - other.range, TERRAIN.watch, 'чужой на пне — тоже как на вышке');
+  eq(battle.mounds.length, 3, 'пни стоят до конца игры');
+  eq(choiceOf('forester', ['druid']).find((option) => option.skill.id === 'stump').skill.max, 3);
+});
+
+test('лесник, светлячок: на его клетке до конца игры, свет на 3 клетки и невидимые в нём видны; до 3', () => {
+  const battle = makeBattle(), t = forester(battle, 10, 4, ['witch', 'firefly']);
+  battle.step(TICK);
+  eq(battle.fireflies.map((f) => [f.x, f.y]), [[10, 4]]);
+  battle.setMods(t, { runes: ['witch', 'firefly', 'firefly', 'firefly'] });
+  runFor(battle, 1);
+  eq(battle.fireflies.length, 3, 'три взятия — три светлячка');
+  eq(choiceOf('forester', ['witch']).find((option) => option.skill.id === 'firefly').skill.max, 3, 'не больше трёх');
+  battle.remove(t);
+  eq(battle.fireflies.length, 3, 'светят до конца игры');
+  const near3 = walker(battle, 12, 1e9), far = walker(battle, 17, 1e9);
+  for (const mob of [near3, far]) {
+    mob.power = POWERS.veil;
+    mob.powerUntil = 1e9;
+  }
+  still(near3, far);
+  battle.step(TICK);
+  ok(near3.revealed, 'в свете — видно');
+  no(far.revealed, 'вдали — нет');
+  battle.rules = Object.assign({}, battle.rules, { dark: TERRAIN.light });
+  ok(battle.lit(12.5, 5.5), 'в пещере светло рядом со светлячком');
+  no(battle.lit(18.5, 5.5), 'а дальше — темно');
+});
+
+test('ведьма, тройной бросок: три шара в разные цели; её облака в одном месте не складываются', () => {
+  const battle = makeBattle(), t = forester(battle, 10, 4, ['witch', 'triple', 'venomBurst']);
+  const mobs = [11, 12, 13, 8].map((d) => walker(battle, d, 1e9));
+  still(...mobs);
+  ok(battle._fire(t));
+  eq(battle.events.filter((e) => e.kind === 'shot' && e.tower === t).length, 3, 'три шара');
+  eq(new Set(battle.events.filter((e) => e.kind === 'shot' && e.tower === t).map((e) => e.mob)).size, 3, 'в разные цели');
+  const lone = makeBattle(), w = forester(lone, 10, 4, ['witch', 'triple']), one = walker(lone, 11, 1e9);
+  still(one);
+  ok(lone._fire(w));
+  eq(lone.events.filter((e) => e.kind === 'shot').length, 1, 'цель одна — шар один');
+  const fog = makeBattle(), f = forester(fog, 10, 4, ['witch', 'venomBurst']), mob = walker(fog, 12, 1e9);
+  still(mob);
+  for (let i = 0; i < 3; i++) fog._cloud(f, mob.x, mob.y);
+  fog._venom(1, fog.time);
+  near(hit(mob), f.damage * WOOD.venomBurst.dps, 'три облака — как одно');
 });
 
 test('терраформирование в лаве: холм — на ближайшей клетке суши, не в лаве', () => {

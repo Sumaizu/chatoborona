@@ -90,11 +90,11 @@ const DAMAGE_UP = { pyro: 1.25, thunder: 1.25, sorceress: 1.25 };
 const DRONE_KINDS = [['droneAttack', 'attack'], ['droneAir', 'air']];
 export const WOOD = { bow: { reload: 0.8 }, grace: { radius: 2.5, haste: 0.15 }, hunter: { range: 2, interval: 0.4, mul: 3.4, reload: 2.4 },
   witch: { range: 0, interval: 1.8, mul: 1.5, flight: FIREBALL_FLIGHT }, bird: { every: 0.9, mul: 0.45, speed: 5, orbit: 0.7 },
-  hawk: { every: 1.4, mul: 1.6, speed: 5.5, poison: 0.5, orbit: 0.95 }, flock: { birds: [1, 2, 4], poison: 0.5 }, perch: 3,
-  roots: { cells: 5, reach: 0.7, slow: 0.4, mul: 0.15 }, snare: { chance: 0.15, time: 2.5, gap: 3 },
+  hawk: { every: 1.4, mul: 1.6, speed: 5.5, poison: 0.5, orbit: 0.95 }, flock: { birds: [1, 2, 3], poison: 0.5 }, perch: 3,
+  call: 10, firefly: 3, triple: 3, roots: { cells: 5, reach: 0.7, slow: 0.4, mul: 0.15 }, snare: { chance: 0.15, roots: 0.35, time: 2.5, gap: 3 },
   catcher: { chance: 0.3, time: 2.5, dps: 0.25 }, trophy: { radius: 4.5, bonus: 0.25 },
-  beartrap: { time: 3, reopen: 10, dps: 0.3, reach: 0.45 }, hail: { every: 10, radius: 4, fall: 0.6, poison: 0.5 },
-  venomBurst: { radius: 1, time: 4, dps: 0.4 }, plague: 0.1, absorb: { time: 0.35, size: 1.5 },
+  beartrap: { count: 5, time: 3, reopen: 10, reach: 0.45 }, hail: { every: 10, radius: 4, fall: 0.6, extra: 0.5 },
+  venomBurst: { radius: 1, time: 4, dps: 0.4 }, plague: 0.3,
   cauldron: { every: 2.5, reach: 5, flight: 0.7, mul: 0.8, radius: 0.8, time: 8, dps: 0.3 } };
 export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach: 1.5, interval: 0.4, mul: 0.8 },
   inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT }, smite: { every: 5, mul: 11, below: 0.3 },
@@ -160,7 +160,6 @@ export const flier = (runes) => {
   return list.includes('kraken') ? 'sea' : list.includes('serpent') ? 'lava' : false;
 };
 const STYLE_ELEMENTS = { witch: 'poison', cryo: 'ice' };
-const STYLE_BALL = 11;
 const ROAD_ROUND = 0.9;
 const DRONE_SHOTS = { attack: MECH.droneAttack, air: MECH.droneAir, bird: WOOD.bird,
   hawk: WOOD.hawk };
@@ -335,6 +334,7 @@ export class Battle {
     this.patches = [];
     this.walls = [];
     this.mounds = [];
+    this.fireflies = [];
     this.zones = [];
     this.vents = [];
     this.cauldrons = [];
@@ -600,11 +600,12 @@ export class Battle {
       || this.mounds.some((mound) => mound.x === tower.x && mound.y === tower.y);
   }
 
-  _mound(t) {
-    const made = this.mounds.filter((mound) => mound.player === t.player).length;
-    if (made >= (t.stacks.get('terraform') || 0)) return;
-    const taken = (x, y) => this.mounds.some((mound) => mound.x === x && mound.y === y)
-      || Boolean(this.tiles && this.tiles[y * SIZE + x] === 'watch');
+  _mound(t, rune = 'terraform', kind = 'hill') {
+    const glow = kind === 'firefly', list = glow ? this.fireflies : this.mounds;
+    const made = list.filter((mound) => mound.player === t.player && mound.kind === kind).length;
+    if (made >= (t.stacks.get(rune) || 0)) return;
+    const taken = (x, y) => list.some((mound) => mound.x === x && mound.y === y)
+      || !glow && Boolean(this.tiles && this.tiles[y * SIZE + x] === 'watch');
     const land = (x, y) => inside(x, y) && !this.blocked.has(y * SIZE + x) && !this.rough.has(y * SIZE + x)
       && !this.molten(x, y) && !taken(x, y);
     let spot = taken(t.x, t.y) || this.molten(t.x, t.y) ? null : { x: t.x, y: t.y };
@@ -628,8 +629,9 @@ export class Battle {
       if (!near.length) return;
       spot = near[Math.floor(this.random() * near.length)];
     }
-    this.mounds.push({ player: t.player, x: spot.x, y: spot.y });
-    this._event({ kind: 'mound', tower: t, x: spot.x + 0.5, y: spot.y + 0.5 });
+    list.push({ player: t.player, kind, x: spot.x, y: spot.y, cx: spot.x + 0.5, cy: spot.y + 0.5, seed: this.random() });
+    this._event({ kind: glow ? 'firefly' : 'mound', look: kind, tower: t, x: spot.x + 0.5, y: spot.y + 0.5 });
+    if (glow) return;
     const there = this.towerAt(spot.x, spot.y);
     if (there) this._stats(there);
   }
@@ -1109,7 +1111,8 @@ export class Battle {
     for (const mob of this.mobs) {
       mob.fury = 0;
       mob.exposed = breakers.some((t) => near(mob, t.cx, t.cy, SPELL.unbind));
-      mob.revealed = concealed(mob, now) && seers.some((t) => near(mob, t.cx, t.cy, t.range));
+      mob.revealed = concealed(mob, now) && (seers.some((t) => near(mob, t.cx, t.cy, t.range))
+        || this.fireflies.some((fly) => near(mob, fly.cx, fly.cy, WOOD.firefly)));
       if (mob.downUntil && now >= mob.downUntil) {
         mob.flying = true;
         mob.downUntil = 0;
@@ -1939,7 +1942,7 @@ export class Battle {
       mob.wall = null;
       if (mob.drag || mob.headUntil > now || mob.holdUntil > now && !steady(mob, now)) continue;
       if (mob.rootUntil > now && !steady(mob, now)) continue;
-      if (mob.stuck && mob.stuck.until > now && (!steady(mob, now) || mob.stuck.kind === 'net')) continue;
+      if (mob.stuck && mob.stuck.until > now) continue;
       let slow = steady(mob, now) || !(mob.slowUntil > now) ? 0 : mob.slow;
       if (this.banners.length && !steady(mob, now)) {
         slow = 1 - (1 - slow) * (1 - this._totems(mob, 'slow'));
@@ -1992,8 +1995,8 @@ export class Battle {
 
   _pets(t) {
     if (t.cls.id === 'forester' && t.style === 'druid') {
-      return [['bird', 'bird', WOOD.flock.birds[t.stacks.get('flock') || 0], null],
-        ['hawk', 'hawk', t.stacks.get('hawk') || 0, null]];
+      const level = t.stacks.get('flock') || 0, kind = level >= WOOD.flock.birds.length ? 'hawk' : 'bird';
+      return [[kind, kind, WOOD.flock.birds[Math.min(level, WOOD.flock.birds.length - 1)], null]];
     }
     if (t.cls.id !== 'mechanic' || t.style !== 'turret') return [];
     return DRONE_KINDS.map(([rune, kind]) => [rune, kind, t.stacks.get(rune) || 0, null]);
@@ -2001,14 +2004,26 @@ export class Battle {
 
   _crew(t) {
     const own = this._pets(t);
-    if (t.cls.id !== 'forester' || !t.runes.has('call')) return own;
-    const others = this.towers.filter((o) => o !== t && o.cls.id === 'forester');
-    return own.concat(others.flatMap((o) => this._pets(o).map(([rune, kind, want]) => [rune, kind, want, o])));
+    if (t.style !== 'druid' || !t.runes.has('call')) return own;
+    const strength = ([, kind, , o]) => o.damage * WOOD[kind].mul / WOOD[kind].every;
+    const others = this.towers.filter((o) => o !== t && o.style === 'druid')
+      .flatMap((o) => this._pets(o).map(([rune, kind, want]) => [rune, kind, want, o]))
+      .sort((a, b) => strength(b) - strength(a));
+    let room = WOOD.call - own.reduce((sum, pet) => sum + pet[2], 0);
+    const copies = [];
+    for (const [rune, kind, want, o] of others) {
+      const count = Math.min(want, room);
+      if (count <= 0) break;
+      copies.push([rune, kind, count, o]);
+      room -= count;
+    }
+    return own.concat(copies);
   }
 
   _drones(dt, now) {
+    const crews = new Map(this.towers.map((t) => [t, this._crew(t)]));
     for (const t of this.towers) {
-      for (const [rune, kind, want, source] of this._crew(t)) {
+      for (const [rune, kind, want, source] of crews.get(t)) {
         const own = this.drones.filter((drone) => drone.tower === t && drone.rune === rune
           && drone.source === source).length;
         for (let n = own; n < want; n++) {
@@ -2016,7 +2031,7 @@ export class Battle {
         }
       }
     }
-    const wanted = (drone) => (this._crew(drone.tower).find(([rune, , , source]) => rune === drone.rune
+    const wanted = (drone) => ((crews.get(drone.tower) || []).find(([rune, , , source]) => rune === drone.rune
       && source === drone.source) || [0, 0, 0])[2];
     this.drones = this.drones.filter((drone) => this.towers.includes(drone.tower) && drone.n < wanted(drone));
     for (const t of this.towers) {
@@ -2113,8 +2128,8 @@ export class Battle {
     t.striking = false;
     const from = () => ({ x: drone.x, y: drone.y, high: true });
     if (drone.kind === 'bird' || drone.kind === 'hawk') {
-      const owner = drone.source || t, peck = owner.damage * shot.mul * lead * this.roaring(), hawk = drone.kind === 'hawk';
-      const toxic = !hawk && owner.runes.has('flock');
+      const peck = t.damage * shot.mul * lead * this.roaring(), hawk = drone.kind === 'hawk';
+      const toxic = !hawk && t.runes.has('flock');
       this._event({ kind: 'peck', tower: t, mob: target, x: target.x, y: target.y, hawk, toxic });
       if (hawk) {
         this._hurt(target, peck * (1 - WOOD.hawk.poison), t);
@@ -2124,7 +2139,7 @@ export class Battle {
         if (toxic) this._hurt(target, peck * WOOD.flock.poison, t, 'poison');
       }
       this._torchHit(t, target, peck);
-      this._snare(owner, target, t);
+      this._snare(t, target, t);
     } else {
       const grounded = target.netDown === t && target.downUntil > now, damage = t.damage * shot.mul * lead
         * (grounded ? shot.boost : 1);
@@ -2195,13 +2210,13 @@ export class Battle {
     }
   }
 
-  _snare(owner, mob, t) {
+  _snare(owner, mob, t, chance = WOOD.snare.chance) {
     const now = this.time, s = WOOD.snare;
     if (!owner.runes.has('snare') || mob.dead || mob.info.boss || mob.flying || steady(mob, now)
       || now < mob.rootFree) return;
-    if (this.random() >= s.chance) return;
+    if (this.random() >= chance) return;
     mob.rootAt = now;
-    mob.rootUntil = now + s.time * (1 - this._resistOf(mob));
+    mob.rootUntil = now + s.time * owner.knack * (1 - this._resistOf(mob));
     mob.rootFree = mob.rootUntil + s.gap;
     mob.helpers.add(t);
     mob.support.add(t);
@@ -2336,7 +2351,7 @@ export class Battle {
       by.clear();
       for (const g of graces) {
         if (!close(g, t, WOOD.grace.radius)) continue;
-        grace.push(WOOD.grace.haste);
+        grace.push(WOOD.grace.haste * g.knack);
         by.add(g);
       }
       for (const monk of monks) {
@@ -2462,7 +2477,7 @@ export class Battle {
   }
 
   _setTraps(t) {
-    const count = t.style === 'hunter' && t.runes.has('beartrap') ? 3 : 0, key = t.x + ':' + t.y + ':' + count;
+    const count = t.style === 'hunter' && t.runes.has('beartrap') ? WOOD.beartrap.count : 0, key = t.x + ':' + t.y + ':' + count;
     if (t.trapKey === key) return;
     t.trapKey = key;
     this.traps = this.traps.filter((trap) => trap.tower !== t);
@@ -2491,33 +2506,19 @@ export class Battle {
     return { x: curve[j][0], y: curve[j][1], angle: Math.atan2(b[1] - a[1], b[0] - a[0]) };
   }
 
-  _stick(mob, t, kind, time, dps, boss = false) {
+  _stick(mob, t, kind, time, dps) {
     const now = this.time;
-    const nettable = kind === 'net' && Boolean(mob.kind && mob.kind.nettable);
-    if (mob.dead || steady(mob, now) && !nettable || mob.info.boss && !boss && !nettable) return false;
-    const gap = kind === 'net' && mob.kind ? mob.kind.netGap || 0 : 0;
-    if (gap && now < (mob.netFree || 0)) return false;
+    if (mob.dead || kind !== 'trap' && (steady(mob, now) || mob.info.boss)) return false;
     mob.stuck = { until: now + time, by: t, dps, kind };
     if (kind === 'net') mob.netUntil = Math.max(mob.netUntil, mob.stuck.until);
-    if (gap) mob.netFree = now + gap;
     mob.helpers.add(t);
     return true;
   }
 
-  _cloud(t, x, y, mul) {
+  _cloud(t, x, y, mul = 1) {
     const s = WOOD.venomBurst;
-    this.clouds.push({ tower: t, x, y, radius: s.radius, until: this.time + s.time, born: this.time,
+    this.clouds.push({ tower: t, x, y, radius: s.radius, until: this.time + s.time * t.knack, born: this.time,
       dps: t.damage * s.dps * mul, plague: t.runes.has('plague') });
-  }
-
-  _drain(t) {
-    const taken = this.clouds.concat(this.puddles);
-    if (!taken.length) return 0;
-    this.clouds = [];
-    this.puddles = [];
-    this._event({ kind: 'absorb', tower: t, points: taken.map((pool) => [pool.x, pool.y, pool.plague]),
-      time: WOOD.absorb.time });
-    return taken.length;
   }
 
   _venom(dt, now) {
@@ -2528,17 +2529,20 @@ export class Battle {
       if (now < trap.openAt) continue;
       const prey = this.mobs.find((mob) => !mob.dead && grounded(mob, now) && !(mob.stuck && mob.stuck.until > now)
         && near(mob, trap.x, trap.y, s.reach));
-      if (!prey || !this._stick(prey, trap.tower, 'trap', s.time, trap.tower.damage * s.dps, true)) continue;
+      if (!prey || !this._stick(prey, trap.tower, 'trap', s.time * trap.tower.knack, 0)) continue;
       trap.openAt = now + s.reopen;
       this._event({ kind: 'trap', tower: trap.tower, x: trap.x, y: trap.y, mob: prey });
     }
     for (const mob of this.mobs) {
       if (mob.dead) continue;
-      if (mob.stuck && mob.stuck.until > now) this._dose(mob, mob.stuck.by, mob.stuck.dps * dt);
+      if (mob.stuck && mob.stuck.until > now) this._hurt(mob, mob.stuck.dps * dt, mob.stuck.by, null, true);
       if (mob.dead || hidden(mob, now)) continue;
+      const strongest = new Map();
       for (const cloud of this.clouds) {
-        if (!mob.dead && near(mob, cloud.x, cloud.y, cloud.radius)) this._dose(mob, cloud.tower, cloud.dps * dt);
+        const best = strongest.get(cloud.tower);
+        if (near(mob, cloud.x, cloud.y, cloud.radius) && (!best || cloud.dps > best.dps)) strongest.set(cloud.tower, cloud);
       }
+      for (const cloud of strongest.values()) if (!mob.dead) this._dose(mob, cloud.tower, cloud.dps * dt);
       if (mob.dead || !grounded(mob, now)) continue;
       let pool = null;
       for (const puddle of this.puddles) {
@@ -2550,9 +2554,6 @@ export class Battle {
 
   _dose(mob, t, amount) {
     this._hurt(mob, amount, t, 'poison', true);
-    if (t.react && !mob.dead && !immune(mob, 'poison') && (!mob.undead || t.runes.has('plague'))) {
-      this._mark(mob, 'poison', t);
-    }
   }
 
   _openVent(t) {
@@ -2721,7 +2722,8 @@ export class Battle {
 
   lit(x, y) {
     const r = this.rules.dark;
-    return !r || this.towers.some((t) => (t.cx - x) ** 2 + (t.cy - y) ** 2 <= r * r);
+    return !r || this.towers.some((t) => (t.cx - x) ** 2 + (t.cy - y) ** 2 <= r * r)
+      || this.fireflies.some((fly) => (fly.cx - x) ** 2 + (fly.cy - y) ** 2 <= WOOD.firefly ** 2);
   }
 
   _targetable(t, mob, range = t.range, mode = t.cls.base.target) {
@@ -2889,7 +2891,7 @@ export class Battle {
     const prize = mob.silver ? SILVER.xp : 1, purse = mob.silver ? SILVER.coins : 1;
     const killers = new Set(mob.party || [killer]);
     const trophy = fade(this.towers.filter((h) => h.cls.id === 'forester' && h.style === 'hunter'
-      && h.runes.has('trophy') && near(mob, h.cx, h.cy, WOOD.trophy.radius)).map(() => WOOD.trophy.bonus))
+      && h.runes.has('trophy') && near(mob, h.cx, h.cy, WOOD.trophy.radius)).map((h) => WOOD.trophy.bonus * h.knack))
       * (this.blessed || 1);
     if (trophy) this._event({ kind: 'trophy', x: mob.x, y: mob.y });
     const total = Array.from(mob.dealt.values()).reduce((sum, value) => sum + value, 0) || 1;
@@ -3822,22 +3824,22 @@ export function roadCurve(line) {
   return points;
 }
 
-function witchThrow(b, t, target) {
-  const pools = t.runes.has('absorb') ? b._drain(t) : 0, mul = Math.max(1, pools), tone = t.runes.has('plague');
-  const toss = () => {
-    const mob = target.dead ? woodTarget(b, t) : target;
-    if (!mob) return;
-    const crit = rollCrit(b, t);
-    b._event({ kind: 'shot', tower: t, x: mob.x, y: mob.y, crit, mob, time: WOOD.witch.flight,
-      tone: tone ? 'plague' : '', size: pools ? STYLE_BALL * WOOD.absorb.size : 0 });
-    b._later(WOOD.witch.flight, () => {
-      if (!mob.dead) b._hurt(mob, t.damage * mul * (crit ? t.critMul : 1), t, 'poison');
-      if (t.runes.has('venomBurst')) b._cloud(t, mob.x, mob.y, mul);
-    }, t);
-  };
-  if (pools) b._later(WOOD.absorb.time, toss, t);
-  else toss();
+function witchVolley(b, t, target) {
+  const mode = t.runes.has('plague') ? '' : 'toxic';
+  const rest = t.runes.has('triple') ? b.mobs.filter((mob) => mob !== target && b._targetable(t, mob, t.range, mode))
+    .sort((p, q) => b.ahead(q) - b.ahead(p)).slice(0, WOOD.triple - 1) : [];
+  for (const mob of [target].concat(rest)) witchThrow(b, t, mob);
   return true;
+}
+
+function witchThrow(b, t, mob) {
+  const crit = rollCrit(b, t);
+  b._event({ kind: 'shot', tower: t, x: mob.x, y: mob.y, crit, mob, time: WOOD.witch.flight,
+    tone: t.runes.has('plague') ? 'plague' : '' });
+  b._later(WOOD.witch.flight, () => {
+    if (!mob.dead) b._hurt(mob, t.damage * (crit ? t.critMul : 1), t, 'poison');
+    if (t.runes.has('venomBurst')) b._cloud(t, mob.x, mob.y);
+  }, t);
 }
 
 function smite(b, t, target) {
@@ -4060,8 +4062,8 @@ function holyBall(b, t, mob, crit, from, jumps, struck) {
 }
 
 function throwNet(b, t, mob) {
-  if (!t.runes.has('catcher') || mob.dead || b.random() >= WOOD.catcher.chance) return;
-  if (b._stick(mob, t, 'net', WOOD.catcher.time, t.damage * WOOD.catcher.dps)) b._event({ kind: 'net', tower: t, mob });
+  if (!t.runes.has('catcher') || mob.dead || b.random() >= WOOD.catcher.chance * t.knack) return;
+  if (b._stick(mob, t, 'net', WOOD.catcher.time * t.knack, t.damage * WOOD.catcher.dps)) b._event({ kind: 'net', tower: t, mob });
 }
 
 function hail(b, t, now, alive) {
@@ -4074,9 +4076,8 @@ function hail(b, t, now, alive) {
   b._later(s.fall, () => {
     const crit = rollCrit(b, t), hit = t.damage * (crit ? t.critMul : 1);
     for (const mob of b._around(x, y, s.radius)) {
-      b._hurt(mob, hit, t);
+      b._hurt(mob, hit + t.damage * s.extra, t);
       b._torchHit(t, mob, hit);
-      b._hurt(mob, t.damage * s.poison, t, 'poison');
       throwNet(b, t, mob);
     }
   }, t);
@@ -4108,7 +4109,7 @@ function brew(b, t, now) {
     b._later(s.flight, () => {
       if (!mob.dead) b._hurt(mob, t.damage * s.mul, t, 'poison');
       const spot = b._roadSpot(mob.x, mob.y);
-      b.puddles.push({ tower: t, x: spot.x, y: spot.y, angle: spot.angle, radius: s.radius, until: b.time + s.time,
+      b.puddles.push({ tower: t, x: spot.x, y: spot.y, angle: spot.angle, radius: s.radius, until: b.time + s.time * t.knack,
         born: b.time, dps: t.damage * s.dps, plague });
     }, t);
   }
@@ -4523,7 +4524,7 @@ const SKILLS = {
       if (t.style === 'druid' || t.reloadUntil > now) return false;
       const target = woodTarget(b, t);
       if (!target) return false;
-      if (t.style === 'witch') return witchThrow(b, t, target);
+      if (t.style === 'witch') return witchVolley(b, t, target);
       shoot(b, t, target);
       if (t.style === 'hunter') {
         throwNet(b, t, target);
@@ -4533,6 +4534,8 @@ const SKILLS = {
     },
     every(b, t, now, alive) {
       b._setTraps(t);
+      if (t.runes.has('stump')) b._mound(t, 'stump', 'stump');
+      if (t.runes.has('firefly')) b._mound(t, 'firefly', 'firefly');
       if (t.style === 'hunter') hail(b, t, now, alive);
       if (t.style === 'witch') brew(b, t, now);
       if (t.style !== 'druid' || !t.runes.has('roots') || !alive || now < (t.nextRoots || 0)) return;
@@ -4543,8 +4546,7 @@ const SKILLS = {
         b._slow(mob, s.slow, PULSE * 1.5, null, t);
         mob.thicketUntil = now + PULSE * 1.5;
         b._hurt(mob, t.damage * s.mul, t, 'poison', true);
-        if (t.react && !mob.dead && !mob.undead) b._mark(mob, 'poison', t);
-        b._snare(t, mob, t);
+        b._snare(t, mob, t, WOOD.snare.roots);
       }
     },
   },

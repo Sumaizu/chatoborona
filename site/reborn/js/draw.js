@@ -5,7 +5,7 @@ import { FIRE, HOLY, MANTRAS, MECH, SHOT, SPELL, STORM, WATER, WOLF, WOOD, bubbl
   pullAt, roadCurve } from './battle.js';
 import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, bubbleSprite, lavaPoolSprite, orbSprite, puddleSprite, seaArmSprite, springSprite, bulletSprite, clodSprite,
   coinSprite, fireballSprite, heartSprite, gooColor, heroSprite, hookSprite, iceWallSprite, icicleSprite, linkSprite, meltSprite,
-  boulderSprite, hillockSprite, grenadeSprite, droneSprite, miniTurretSprite, birdSprite, hawkSprite, snareSprite, trapSprite, cauldronSprite, mobSprite, moundSprite, nukeSprite, phoenixSprite, pixelsOf,
+  boulderSprite, hillockSprite, stumpSprite, grenadeSprite, droneSprite, miniTurretSprite, birdSprite, hawkSprite, snareSprite, trapSprite, cauldronSprite, mobSprite, moundSprite, nukeSprite, phoenixSprite, pixelsOf,
   rocketSprite, shellSprite, splitSprite, starSprite, tintSprite, ventSprite, wallSprite } from './sprites.js';
 import { BREWS, SOILS, drawRootWall } from './props.js';
 import { ANGEL_BODY, MORTAR, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
@@ -27,7 +27,8 @@ const FLIGHT_MIN = 0.05;
 const SHELL = ['oo', '##', '##', '##', '##'];
 const LEAF = ['.#', '##', '#o', 'o.'];
 const AURAS = { tuning: { glow: 'rgba(250, 204, 21, 1)', tones: ['#facc15', '#eab308', '#d4a017'], shape: SHELL, tip: '#b45309' },
-  grace: { glow: 'rgba(132, 204, 22, 1)', tones: ['#84cc16', '#65a30d', '#a3e635'], shape: LEAF, tip: '#3f6212' } };
+  grace: { glow: 'rgba(190, 242, 100, 1)', tones: ['#d9f99d', '#bef264', '#fef08a'], shape: LEAF, tip: '#365314',
+    ring: 'rgba(217, 249, 157, ', glare: 0.4 } };
 const RETICLES = { red: { line: '#b91c1c', dot: '#fca5a5' }, green: { line: '#16a34a', eye: true } };
 const BLAST_TONES = { warm: ['#fff3b0', '#ffd84a', '#ff9a1f', '#e2531f', '#6b5a50'],
   blue: ['#f0f9ff', '#bae6fd', '#4aa3ff', '#2563eb', '#4b5563'],
@@ -1218,6 +1219,7 @@ export class Scene {
     this._charges(ctx, battle);
     this._hooks(ctx, battle);
     this._onField(ctx, () => this._night(ctx, battle));
+    this._onField(ctx, () => this._fireflies(ctx, battle));
     this._onField(ctx, () => {
       this._effects(ctx, step);
       this._ambient(ctx, battle);
@@ -1238,16 +1240,58 @@ export class Scene {
     g.fillStyle = NIGHT.shade;
     g.fillRect(0, 0, BOARD, BOARD);
     g.globalCompositeOperation = 'destination-out';
-    for (const t of battle.towers) {
-      const x = at(t.cx), y = at(t.cy), light = g.createRadialGradient(x, y, r * NIGHT.clear, x, y, r);
+    const lamps = battle.towers.map((t) => [t.cx, t.cy, r]).concat(battle.fireflies.map((fly) => [fly.cx, fly.cy,
+      WOOD.firefly * CELL]));
+    for (const [cx, cy, reach] of lamps) {
+      const x = at(cx), y = at(cy), light = g.createRadialGradient(x, y, reach * NIGHT.clear, x, y, reach);
       light.addColorStop(0, 'rgba(0, 0, 0, 1)');
       light.addColorStop(1, 'rgba(0, 0, 0, 0)');
       g.fillStyle = light;
       g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
+      g.arc(x, y, reach, 0, Math.PI * 2);
       g.fill();
     }
     ctx.drawImage(canvas, 0, 0);
+  }
+
+  _fireflies(ctx, battle) {
+    for (const fly of battle.fireflies) {
+      const s = fly.seed * 100, t = this.clock;
+      const wander = (time, k) => 0.55 * Math.sin(time * (0.9 + 0.3 * k) + s * (k + 1))
+        + 0.3 * Math.sin(time * (2.3 + 0.4 * k) + s * 1.7 * (k + 2)) + 0.15 * Math.sin(time * (4.1 + k) + s * 3.1);
+      const dx = wander(t, 0) * CELL * 0.36, dy = wander(t, 1) * CELL * 0.32, lift = 4 + 2 * Math.sin(t * 1.7 + s);
+      const heading = Math.atan2(dy - wander(t - 0.05, 1) * CELL * 0.32, dx - wander(t - 0.05, 0) * CELL * 0.36);
+      const x = at(fly.cx) + dx, y = at(fly.cy) + dy, pulse = 0.6 + 0.4 * Math.sin(t * 3.1 + s);
+      glow(ctx, x, y + lift, CELL * 0.9, 'rgba(214, 255, 120, 1)', 0.12 + 0.08 * pulse);
+      glow(ctx, x, y, 9, 'rgba(230, 255, 140, 1)', 0.55 + 0.35 * pulse);
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.ellipse(x + 1, y + lift, 1.6, 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(heading);
+      const flap = 0.5 + 0.5 * Math.sin(t * 38 + s);
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#eef6ff';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(0.2, side * (1 + flap * 0.8), 1.5, 0.5 + flap * 0.7, side * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#2b2a1f';
+      ctx.beginPath();
+      ctx.ellipse(0.9, 0, 1.3, 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(244, 255, 150, ' + (0.75 + 0.25 * pulse) + ')';
+      ctx.beginPath();
+      ctx.ellipse(-1, 0, 1.4, 0.95, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
   }
 
   _onField(ctx, paint) {
@@ -2313,6 +2357,12 @@ export class Scene {
     const image = hillockSprite();
     for (const mound of battle.mounds) {
       const x = at(mound.x + 0.5), y = at(mound.y + 0.5);
+      if (mound.kind === 'stump') {
+        glow(ctx, x + 2, y + 4, 16, 'rgba(0, 0, 0, 1)', 0.35);
+        ctx.globalAlpha = 1;
+        smooth(ctx, stumpSprite(), x, y + 1, 0, 1);
+        continue;
+      }
       ctx.fillStyle = 'rgba(0, 0, 0, .3)';
       ctx.beginPath();
       ctx.ellipse(x + 2, y + 6, 15, 9, 0, 0, Math.PI * 2);
@@ -2934,7 +2984,7 @@ export class Scene {
           : droneSprite(drone.kind, Math.floor(this.clock * 24) % 2);
       if (bird || hawk) sprite(ctx, image, x, y - lift, spot.angle, 2, 0, 64);
       else smooth(ctx, image, x, y - lift, spot.angle, 1.5);
-      if (bird && (drone.source || drone.tower).runes.has('flock')) {
+      if (bird && drone.tower.runes.has('flock')) {
         const drip = (this.clock * 1.6 + drone.n * 0.37) % 1;
         ctx.globalAlpha = 0.8 * (1 - drip);
         square(ctx, x + Math.sin(drone.n * 2.3) * 2, y - lift + 3 + drip * 8, 2, '#84cc16');
@@ -2977,7 +3027,8 @@ export class Scene {
 
   _aura(ctx, t, look, radius, n) {
     const pose = this._pose(t), x = at(pose.x), y = at(pose.y), zone = radius * CELL, seed = (t.x * 7 + t.y * 13) % 9;
-    glow(ctx, x, y, zone, look.glow, (0.22 + 0.05 * Math.sin(this.clock * 3 + seed)) / (1 + n));
+    glow(ctx, x, y, zone, look.glow, ((look.glare || 0.22) + 0.05 * Math.sin(this.clock * 3 + seed)) / (1 + n));
+    if (look.ring) this._auraRing(ctx, x, y, zone, look.ring, seed);
     for (let i = 0; i < 14; i++) {
       const a = (i + n / 2) / 14 * Math.PI * 2 + this.clock * 0.35 * (n ? -1 : 1);
       const d = zone * (0.8 - n * 0.22 + 0.14 * noise(i + n * 20, seed)), rise = (this.clock * 0.9 + noise(i + 5, seed)
@@ -2993,6 +3044,23 @@ export class Scene {
         look.tip);
     }
     ctx.globalAlpha = 1;
+  }
+
+  _auraRing(ctx, x, y, zone, tone, seed) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const from = i / 12 * Math.PI * 2 + this.clock * 0.3, shine = 0.5 + 0.5 * Math.sin(this.clock * 2.2 + i * 1.7 + seed);
+      for (const [width, alpha] of [[5, 0.12], [2.4, 0.3], [1.1, 0.7]]) {
+        ctx.strokeStyle = tone + (alpha * (0.45 + 0.55 * shine)) + ')';
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.ellipse(x, y, zone * 0.92, zone * 0.92 * 0.8, 0, from, from + Math.PI / 6 * 0.7);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   _holyAura(ctx, t, x, y) {
@@ -5234,8 +5302,6 @@ export class Scene {
     } else if (event.kind === 'blob') {
       add({ kind: 'blob', life: event.time, sx: event.sx, sy: event.sy, mob: event.mob, x2: event.mob.x, y2: event.mob.y,
         tone: event.plague ? 'plague' : 'toxic' });
-    } else if (event.kind === 'absorb') {
-      add({ kind: 'absorb', life: event.time, tower: t, points: event.points });
     } else if (event.kind === 'trap') {
       this._sparks(event.x, event.y, ['#dfe5ea', '#8b939c', '#ffffff'], 8, 1.4, 0.3, 2);
     } else if (event.kind === 'trophy') {
@@ -5661,32 +5727,6 @@ export class Scene {
         glow(ctx, ox, oy, 14, HOLY_LIGHT.warm, 0.6);
         glow(ctx, ox, oy, 6, HOLY_LIGHT.core, 1);
         ctx.restore();
-        continue;
-      }
-      if (e.kind === 'absorb') {
-        const tip = this._muzzle(e.tower), from = (px, py, f, a) => {
-          const ease = f * f, off = (1 - f) * 8;
-          return [at(px + (tip.x - px) * ease) + Math.cos(a) * off, at(py + (tip.y - py) * ease) + Math.sin(a) * off];
-        };
-        ctx.save();
-        ctx.lineCap = 'round';
-        e.points.forEach(([px, py, plague], j) => {
-          const brew = BREWS[plague ? 'plague' : 'toxic'], tone = GAS[plague ? 'plague' : 'toxic'];
-          for (let k = 0; k < 6; k++) {
-            const lag = k * 0.06, f = Math.max(0, Math.min(1, (share - lag) / (1 - lag))), a = k * 1.7 + j;
-            const [x, y] = from(px, py, f, a), [bx, by] = from(px, py, Math.max(0, f - 0.12), a);
-            puff(ctx, x, y, 5, tone[0], tone[1], 0.5 + 0.4 * f);
-            ctx.globalAlpha = 0.6 + 0.4 * f;
-            ctx.strokeStyle = brew[2 + (k % 2)];
-            ctx.lineWidth = 2.2 - f;
-            ctx.beginPath();
-            ctx.moveTo(bx, by);
-            ctx.lineTo(x, y);
-            ctx.stroke();
-          }
-        });
-        ctx.restore();
-        glow(ctx, at(tip.x), at(tip.y), 8 + share * 8, VENOM.toxic, 0.4 * share);
         continue;
       }
       if (e.kind === 'shot') {

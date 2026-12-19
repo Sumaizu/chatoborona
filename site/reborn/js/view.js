@@ -52,7 +52,7 @@ const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build'
   hook: 'chain', yank: 'yank', charge: 'charge', reload: 'reload', ricochet: 'ricochet', burst: 'mine',
   rocket: 'launch', mortar: 'launch', peck: 'hit', emp: 'zap', steel: 'block', flash: 'flash',
   ignite: 'ignite', oil: 'splash',
-  oilfire: 'flame', net: 'snap', snare: 'snap', trap: 'snap', hail: 'wind', blob: 'splash', absorb: 'summon',
+  oilfire: 'flame', net: 'snap', snare: 'snap', trap: 'snap', hail: 'wind', blob: 'splash',
   trophy: 'clink', cauldron: 'splash',
   heal: 'heal', lastStand: 'rise', judgement: 'divine', holyRing: 'holy', warded: 'block', aegis: 'block' };
 const GOOD_EVENTS = new Set(['buff', 'blessing']);

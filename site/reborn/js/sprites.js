@@ -1,7 +1,7 @@
 import { HERO, HERO_IDS, drawHero, drawPhoenix, drawSeaArm } from './models.js';
 import { MOB_IDS, drawMelt, drawMob, drawSplit, gooColor } from './monsters.js';
 import { LAVA_POOL_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, drawIceWall, drawIcicle, drawLavaPool, drawPuddle, drawSpring, drawWaterOrb, drawCauldron, drawClod, drawBird, drawHawk, drawSnare, drawTrap, drawDrone, drawMiniTurret, drawEmblem, drawFireball, drawGrenade, drawHeart,
-  drawBoulder, drawHillock, drawMound, drawNuke, drawVent, drawRocket, drawWall } from './props.js';
+  drawBoulder, drawHillock, drawMound, drawStump, drawNuke, drawVent, drawRocket, drawWall } from './props.js';
 
 const OUTLINE = '#15111d';
 
@@ -333,6 +333,7 @@ export const orbSprite = (radius, stage, frame) => remember('orb:' + radius + ':
   () => drawWaterOrb(radius, stage, frame % ORB_FRAMES));
 export const boulderSprite = () => remember('boulder', () => drawBoulder());
 export const hillockSprite = () => remember('hillock', () => drawHillock());
+export const stumpSprite = () => remember('stump', () => drawStump());
 
 export const bulletSprite = () => remember('bullet', () => mapSprite([
   '.C.',
