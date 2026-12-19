@@ -261,21 +261,22 @@ export class Battle {
   constructor(map, { random = Math.random, lives = LIVES, quiet = false, tempo = 1 } = {}) {
     const plan = Array.isArray(map) ? { path: map } : map;
     this.path = plan.path;
-    this.branch = plan.branch || [];
-    this.merge = this.branch.length ? plan.merge : -1;
+    this.branches = plan.branches || (plan.branch && plan.branch.length ? [{ cells: plan.branch, merge: plan.merge }] : []);
+    this.branch = this.branches.length ? this.branches[0].cells : [];
+    this.merge = this.branches.length ? this.branches[0].merge : -1;
     this.tiles = plan.tiles || null;
     this.rivers = plan.rivers || [];
     this.biome = plan.biome || 'grass';
     this.rules = BIOME_RULES[this.biome];
-    this.road = this.path.concat(this.branch);
-    this.routes = [routeOf(this.path)];
-    if (this.branch.length) this.routes.push(routeOf(this.branch.concat([this.path[this.merge]])));
+    this.lines = [this.path].concat(this.branches.map((fork) => fork.cells.concat([this.path[fork.merge]])));
+    this.road = this.path.concat(...this.branches.map((fork) => fork.cells));
+    this.routes = this.lines.map(routeOf);
     this.route = this.routes[0];
     this.length = this.route.length - 1;
-    this.joinAt = this.branch.length + 1;
-    this.joinShift = this.merge - this.branch.length;
+    this.joinsAt = [Infinity].concat(this.branches.map((fork) => fork.cells.length + 1));
+    this.shifts = [0].concat(this.branches.map((fork) => fork.merge - fork.cells.length));
     this.bends = this.routes.map((route, r) => bendsOf(r ? route.slice(0, -1) : route));
-    this.gates = [this.path, this.branch].slice(0, this.routes.length).map((cells) => {
+    this.gates = [this.path].concat(this.branches.map((fork) => fork.cells)).map((cells) => {
       const open = cells.findIndex(([x, y]) => !this.tiles || this.tiles[y * SIZE + x] !== 'tunnel');
       return open > 0 ? open + 0.5 : 0;
     });
@@ -652,7 +653,7 @@ export class Battle {
   }
 
   ahead(mob) {
-    return mob.d + (mob.r ? this.joinShift : 0);
+    return mob.d + this.shifts[mob.r || 0];
   }
 
   _weak(element) {
@@ -939,10 +940,11 @@ export class Battle {
     }
     this.spawns.sort((a, b) => a.at - b.at);
     this._eyes();
-    if (this.branch.length) {
+    if (this.branches.length) {
+      const lanes = this.routes.length;
       this.spawns.forEach((spawn, i) => {
-        spawn.r = i % 2;
-        if (spawn.r) spawn.at = this.spawns[i - 1].at;
+        spawn.r = i % lanes;
+        if (spawn.r) spawn.at = this.spawns[i - spawn.r].at;
       });
     }
     this.lastSpawn = this.spawns.length ? this.spawns[this.spawns.length - 1].at : start;
@@ -1359,9 +1361,9 @@ export class Battle {
 
   _locate(mob) {
     const was = mob.placed ? [mob.x, mob.y] : null;
-    if (mob.r && mob.d >= this.joinAt) {
+    if (mob.r && mob.d >= this.joinsAt[mob.r]) {
+      mob.d += this.shifts[mob.r];
       mob.r = 0;
-      mob.d += this.joinShift;
       this._onRoute(mob);
       if (was) {
         mob.sx = was[0] - mob.x;
@@ -1958,7 +1960,7 @@ export class Battle {
       if (grounded(mob, now) && this.walls.length) {
         let wall = null, at = Infinity;
         for (const w of this.walls) {
-          const spot = w.r === mob.r ? w.d : mob.r && w.i === this.merge ? this.joinAt : -1;
+          const spot = w.r === mob.r ? w.d : mob.r && w.i === this.branches[mob.r - 1].merge ? this.joinsAt[mob.r] : -1;
           if (spot > mob.d && spot < at) {
             wall = w;
             at = spot;
@@ -2393,7 +2395,7 @@ export class Battle {
   _blazeOf(t, size = 3) {
     const key = t.x + ':' + t.y + ':' + size;
     if (t.blaze && t.blaze.key === key) return t.blaze;
-    const trunk = (i) => i < this.path.length && i >= Math.max(0, this.merge);
+    const trunk = (i) => i < this.path.length && i >= Math.max(0, Math.min(...this.branches.map((fork) => fork.merge)));
     let best = 0, low = Infinity;
     this.road.forEach(([x, y], i) => {
       const far = (x - t.x) ** 2 + (y - t.y) ** 2;
@@ -2403,8 +2405,7 @@ export class Battle {
         best = i;
       }
     });
-    const main = best < this.path.length, line = main ? this.path : this.branch.concat([this.path[this.merge]]);
-    const k = main ? best : best - this.path.length;
+    const lane = this._lane(best), line = this.lines[lane.r], k = lane.k;
     const from = Math.max(0, Math.min(k - Math.floor(size / 2), line.length - size));
     const cells = line.slice(from, from + size).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
     t.blaze = { key, line, from, size, cells, k };
@@ -2412,8 +2413,8 @@ export class Battle {
   }
 
   _sendPhoenix(t) {
-    const exits = [this.path.slice().reverse()];
-    if (this.branch.length) exits.push(this.path.slice(this.merge).reverse().concat(this.branch.slice().reverse()));
+    const exits = [this.path.slice().reverse()].concat(this.branches.map((fork) => this.path.slice(fork.merge).reverse()
+      .concat(fork.cells.slice().reverse())));
     const cells = exits[Math.floor(this.random() * exits.length)].map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
     const bird = { tower: t, cells, born: this.time, s: 0, hit: new Set(), blue: t.runes.has('blue') };
     Object.assign(bird, flightAt(bird, 0));
@@ -2474,8 +2475,7 @@ export class Battle {
 
   _roadSpot(x, y) {
     if (!this.curves) {
-      const lines = [this.path].concat(this.branch.length ? [this.branch.concat([this.path[this.merge]])] : []);
-      this.curves = lines.map(roadCurve);
+      this.curves = this.lines.map(roadCurve);
     }
     let best = null, low = Infinity;
     for (const curve of this.curves) {
@@ -2664,7 +2664,7 @@ export class Battle {
     this.road.forEach(([x, y], i) => {
       const { r, d } = this._spot(i);
       if (taken.has(i) || d < WALL_MARGIN || !r && d > this.length - HEART_GAP - WALL_MARGIN) return;
-      const far = (x + 0.5 - t.cx) ** 2 + (y + 0.5 - t.cy) ** 2, left = this.length - (r ? d + this.joinShift : d);
+      const far = (x + 0.5 - t.cx) ** 2 + (y + 0.5 - t.cy) ** 2, left = this.length - (d + this.shifts[r]);
       if (far < gap || far === gap && left < rest) {
         gap = far;
         rest = left;
@@ -2699,8 +2699,18 @@ export class Battle {
     this._event({ kind: 'wall', tower: t, x: x + 0.5, y: y + 0.5 });
   }
 
+  _lane(i) {
+    let k = i, r = 0;
+    while (r < this.lines.length - 1 && k >= this.lines[r].length - (r ? 1 : 0)) {
+      k -= this.lines[r].length - (r ? 1 : 0);
+      r += 1;
+    }
+    return { r, k };
+  }
+
   _spot(i) {
-    return i < this.path.length ? { r: 0, d: i + 1 } : { r: 1, d: i - this.path.length + 1 };
+    const { r, k } = this._lane(i);
+    return { r, d: k + 1 };
   }
 
   _roadPoint(r, d) {
@@ -3261,7 +3271,7 @@ function quake(b, t, now) {
   const s = STORM.quake;
   t.nextQuake = now + s.every;
   let best = null;
-  for (const route of [b.path, b.branch]) {
+  for (const route of [b.path].concat(b.branches.map((fork) => fork.cells))) {
     route.forEach(([x, y], i) => {
       const gap = (x + 0.5 - t.cx) ** 2 + (y + 0.5 - t.cy) ** 2;
       if (!best || gap < best.gap) best = { route, i, gap };

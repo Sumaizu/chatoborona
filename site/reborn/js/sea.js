@@ -19,20 +19,20 @@ const HULL = { deck: ['#6e4f30', '#775535', '#664829', '#80603c'], rope: '#c2a87
 
 const field = (v) => EDGE + v * CELL;
 const local = (v) => v * CELL;
-const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const step = (a, b, v) => {
+export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+export const step = (a, b, v) => {
   const t = clamp((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-function hash(a, b, c) {
+export function hash(a, b, c) {
   let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function noise(x, y, seed, period = 0) {
+export function noise(x, y, seed, period = 0) {
   const ix = Math.floor(x), iy = Math.floor(y), tx = x - ix, ty = y - iy;
   const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
   const wrap = (v) => (period ? ((v % period) + period) % period : v);
@@ -42,10 +42,10 @@ function noise(x, y, seed, period = 0) {
 }
 
 const ridge = (x, y, seed) => Math.pow(1 - Math.abs(2 * noise(x, y, seed) - 1), 7);
-const fbm = (x, y, seed) => 0.5 * noise(x / 46, y / 46, seed) + 0.3 * noise(x / 19, y / 19, seed + 1)
+export const fbm = (x, y, seed) => 0.5 * noise(x / 46, y / 46, seed) + 0.3 * noise(x / 19, y / 19, seed + 1)
   + 0.2 * noise(x / 7, y / 7, seed + 2);
 
-function centerline(points, place, sharp = null) {
+export function centerline(points, place, sharp = null) {
   const p = [];
   for (const [x, y] of points) {
     const q = [place(x), place(y)], a = p[p.length - 2], b = p[p.length - 1];
@@ -77,7 +77,7 @@ function centerline(points, place, sharp = null) {
   return { points: out, s, length: s[s.length - 1] };
 }
 
-function pointAt(line, d) {
+export function pointAt(line, d) {
   const { points, s } = line;
   let lo = 0, hi = s.length - 1;
   while (hi - lo > 1) {
@@ -161,7 +161,7 @@ function linesOf(battle, place) {
   return lines.map((points, k) => centerline(points, place, k || !branch ? null : [mx + 0.5, my + 0.5])).reverse();
 }
 
-function canvasOf(side) {
+export function canvasOf(side) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = side;
   return canvas;
@@ -206,7 +206,7 @@ function structureMask(battle, res, W, lines, covered) {
   return solid;
 }
 
-function distances(solid, W) {
+export function distances(solid, W) {
   const d = new Float32Array(W * W), far = 1e6, diag = Math.SQRT2;
   for (let i = 0; i < W * W; i++) d[i] = solid[i] ? 0 : far;
   for (let y = 0; y < W; y++) {

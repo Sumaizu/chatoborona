@@ -13,6 +13,7 @@ import { CELL, EDGE, mouthsOf, paintGround, paintRoof } from '../../site/reborn/
 import { Battle } from '../../site/reborn/js/battle.js';
 import { seeded } from './fixtures.js';
 import { seaRelief } from '../../site/reborn/js/sea.js';
+import { meadowRelief } from '../../site/reborn/js/meadow.js';
 import { makeBattle, player } from './fixtures.js';
 
 const SITE = '/site/reborn/';
@@ -965,6 +966,40 @@ test('море: вода, мостки и корабли на выходах р�
     const hull = pixel(roof, back[0], back[1]);
     ok(hull[3] > 200 && hull[0] > hull[2], 'над выходом — деревянный корабль');
   }
+});
+
+test('Луг: трава, тропы, вода и скалы у пещер рисуются в разрешении экрана', () => {
+  const random = seeded(11);
+  let map = makeMap(random, 'grass');
+  while (!map.tiles.includes('river')) map = makeMap(random, 'grass');
+  const battle = new Battle(map, { random: seeded(4), tempo: 1 }), k = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.round((EDGE * 2 + CELL * SIZE) * k);
+  const g = canvas.getContext('2d');
+  g.setTransform(k, 0, 0, k, 0, 0);
+  paintGround(g, battle);
+  const pixel = (x, y) => Array.from(g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data);
+  const centre = (cell) => pixel(EDGE + (cell % SIZE + 0.5) * CELL, EDGE + (Math.floor(cell / SIZE) + 0.5) * CELL);
+  const road = new Set(battle.road.map(([x, y]) => y * SIZE + x));
+  const grass = battle.tiles.findIndex((tile, cell) => !tile && !road.has(cell)
+    && [-1, 0, 1].every((d) => !road.has(cell + d) && !road.has(cell + d * SIZE)));
+  const [gr, gg, gb] = centre(grass);
+  ok(gg > gr + 30 && gg > gb + 30, 'трава зелёная: ' + [gr, gg, gb]);
+  const [x0, y0] = battle.path[Math.floor(battle.path.length / 2)], soil = [];
+  for (const shift of [-7, -5, 5, 7]) {
+    for (const [dx, dy] of [[shift, 0], [0, shift]]) soil.push(pixel(EDGE + (x0 + 0.5) * CELL + dx, EDGE + (y0 + 0.5) * CELL + dy));
+  }
+  const [dr, dg, db] = soil.sort((a, b) => (b[0] - b[1]) - (a[0] - a[1]))[0];
+  ok(dr > dg && dr > db + 25, 'тропа — земля: ' + [dr, dg, db]);
+  const water = battle.tiles.findIndex((tile) => tile === 'river');
+  ok(water >= 0, 'есть река');
+  const [wr, wg, wb] = centre(water);
+  ok(wb > wr + 40, 'вода синяя: ' + [wr, wg, wb]);
+  const rocks = meadowRelief(g, battle).high;
+  eq(rocks.width, CELL * SIZE * k, 'скалы — в разрешении экрана');
+  const tunnel = battle.tiles.indexOf('tunnel'), stone = rocks.getContext('2d').getImageData(Math.round((tunnel % SIZE + 0.5)
+    * CELL * k), Math.round((Math.floor(tunnel / SIZE) + 0.5) * CELL * k), 1, 1).data;
+  ok(stone[3] > 200, 'над пещерой — скала');
 });
 
 test('звуки: каждый слышно и ни один не хрипит, у каждого звука боя есть передышка', async () => {

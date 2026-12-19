@@ -16,7 +16,8 @@ const PLAIN = { tunnel: 0.6, mountains: [0, 3, 3, 8], lakes: [1, 2, 3, 6], river
   watches: [1, 3], thickets: [0, 0, 0, 0], islands: null, sea: false, spots: TERRAIN.spots };
 const NONE = [0, 0, 0, 0];
 const SHAPES = {
-  grass: { lakes: [0, 5, 3, 6], rivers: [0, 2] },
+  grass: { exits: 3, tunnel: 0, mountains: NONE, ridges: 0, foothills: [0, 0, 0], ruins: [0, 0, 0], craters: [0, 0, 0],
+    relics: 0, watches: [0, 0], lakes: [0, 3, 3, 7], rivers: [0, 2], cross: true, hills: [3, 6, 2, 5] },
   volcano: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   swamp: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   snow: { lakes: [0, 2, 3, 6], rivers: 0 },
@@ -129,14 +130,15 @@ function turner(random) {
   });
 }
 
-function forkOf(nodes, random, near = null) {
-  const key = ([x, y]) => y * NODES + x, used = new Set(nodes.map(key));
+function forkOf(nodes, random, near = null, side = null, taken = []) {
+  const key = ([x, y]) => y * NODES + x, used = new Set(nodes.concat(taken).map(key));
   const from = Math.floor(nodes.length * 0.35), to = Math.floor(nodes.length * 0.6);
   for (const at of shuffled(Array.from({ length: to - from + 1 }, (_, i) => from + i), random)) {
     const start = nodes[at], parent = new Map([[key(start), null]]), queue = [start], ends = [];
     while (queue.length) {
       const node = queue.shift(), depth = node[2] || 0;
       const edge = near ? node[0] === 0 && Math.abs(node[1] - near[1]) <= 2
+        : side !== null ? node[1] === side && node[0] > 0
         : node[0] === 0 || node[1] === 0 || node[1] === NODES - 1;
       if (depth >= FORK.min && edge && node[0] < NODES - 1) ends.push(node);
       if (depth >= FORK.max) continue;
@@ -195,9 +197,9 @@ function around(at, each) {
   }
 }
 
-function axes(path, branch) {
+function axes(routes) {
   const axis = new Map();
-  for (const route of [path, branch]) {
+  for (const route of routes) {
     route.forEach(([x, y], i) => {
       const a = route[i - 1], b = route[i + 1], at = y * SIZE + x;
       if (!a || !b || axis.has(at)) {
@@ -210,12 +212,12 @@ function axes(path, branch) {
   return axis;
 }
 
-function riverOf(tiles, road, axis, calm, random) {
+function riverOf(tiles, road, axis, calm, random, cross) {
   const side = Math.floor(random() * 4), edge = (at, s) => {
     const x = at % SIZE, y = Math.floor(at / SIZE);
     return [y === 0, y === SIZE - 1, x === 0, x === SIZE - 1][s];
   };
-  const flows = (at) => !road.has(at) && calm(at) && (!tiles[at] || tiles[at] === 'lake');
+  const flows = (at) => !road.has(at) && calm(at) && (!tiles[at] || tiles[at] === 'lake' || cross && tiles[at] === 'river');
   const starts = [];
   for (let at = 0; at < SIZE * SIZE; at++) if (edge(at, side) && flows(at)) starts.push(at);
   if (!starts.length) return null;
@@ -363,9 +365,10 @@ function piers(tiles, road, random, keep) {
   for (let at = 0; at < SIZE * SIZE; at++) if (wet(at)) tiles[at] = 'lake';
 }
 
-function terrain(path, branch, merge, random, biome) {
-  const shape = Object.assign({}, PLAIN, SHAPES[biome]);
-  const tiles = new Array(SIZE * SIZE).fill(''), road = new Set(path.concat(branch).map(([x, y]) => y * SIZE + x));
+function terrain(path, forks, random, biome) {
+  const shape = Object.assign({}, PLAIN, SHAPES[biome]), branch = forks[0].cells;
+  const routes = [path].concat(forks.map((fork) => fork.cells));
+  const tiles = new Array(SIZE * SIZE).fill(''), road = new Set([].concat(...routes).map(([x, y]) => y * SIZE + x));
   const heart = path[path.length - 1], near = new Set();
   road.forEach((at) => around(at, (next) => near.add(next)));
   const calm = (at) => Math.max(Math.abs(at % SIZE - heart[0]), Math.abs(Math.floor(at / SIZE) - heart[1])) > 2;
@@ -376,10 +379,17 @@ function terrain(path, branch, merge, random, biome) {
       if (open(at)) tiles[at] = 'mountain';
     });
   };
-  tunnel(path.slice(0, 2));
-  if (branch.length) tunnel(branch.slice(0, 2));
+  if (shape.exits) {
+    for (const [[x, y], [nx, ny]] of routes) {
+      tiles[y * SIZE + x] = 'tunnel';
+      for (const side of [-1, 1]) {
+        const sx = x + (ny - y) * side, sy = y + (nx - x) * side;
+        if (inside(sx, sy) && open(sy * SIZE + sx)) tiles[sy * SIZE + sx] = 'mountain';
+      }
+    }
+  } else for (const route of routes) tunnel(route.slice(0, 2));
   const straight = [];
-  for (let i = merge + 3; i < path.length - 6; i++) {
+  for (let i = Math.max(...forks.map((fork) => fork.merge)) + 3; i < path.length - 6; i++) {
     const [a, b, c] = [path[i - 1], path[i], path[i + 1]];
     if (a[0] - b[0] === b[0] - c[0] && a[1] - b[1] === b[1] - c[1]) straight.push(i);
   }
@@ -451,7 +461,7 @@ function terrain(path, branch, merge, random, biome) {
   }
   const rivers = [];
   for (let n = count(shape.rivers, random), tries = 0; n > 0 && tries < 4; tries++) {
-    const river = riverOf(tiles, road, axes(path, branch), calm, random);
+    const river = riverOf(tiles, road, axes(routes), calm, random, shape.cross);
     if (!river) continue;
     n--;
     for (const at of river.cells) if (!road.has(at) && tiles[at] !== 'lake') tiles[at] = 'river';
@@ -512,15 +522,35 @@ export function makeMap(random = Math.random, wanted = null) {
   const biome = BIOMES.includes(wanted) ? wanted : BIOMES[Math.floor(random() * BIOMES.length)];
   for (;;) {
     const nodes = walk(random);
-    const fork = nodes && forkOf(nodes, random, SHAPES[biome].twin ? nodes[0] : null);
-    if (!fork) continue;
-    const path = expand(nodes), mergeCell = [nodes[fork.at][0] * 2 + 1, nodes[fork.at][1] * 2 + 1];
-    const merge = path.findIndex(([x, y]) => x === mergeCell[0] && y === mergeCell[1]);
-    const branch = forkCells(fork, nodes[fork.at]);
+    if (!nodes) continue;
+    const found = [];
+    if (SHAPES[biome].exits === 3) {
+      for (const side of [0, NODES - 1]) {
+        const fork = forkOf(nodes, random, null, side, [].concat(...found.map((known) => known.nodes)));
+        if (fork && !found.some((known) => known.at === fork.at)) found.push(fork);
+      }
+      if (found.length < 2) continue;
+    } else {
+      const fork = forkOf(nodes, random, SHAPES[biome].twin ? nodes[0] : null);
+      if (!fork) continue;
+      found.push(fork);
+    }
+    const path = expand(nodes);
+    const forks = found.map((fork) => {
+      const cell = [nodes[fork.at][0] * 2 + 1, nodes[fork.at][1] * 2 + 1];
+      return { cells: forkCells(fork, nodes[fork.at]), merge: path.findIndex(([x, y]) => x === cell[0] && y === cell[1]) };
+    });
+    const branch = forks[0].cells, merge = forks[0].merge;
+    const border = ([x, y]) => x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1;
+    const straight = ([a, b, c]) => b[0] - a[0] === c[0] - b[0] && b[1] - a[1] === c[1] - b[1];
+    if (SHAPES[biome].exits && ([path.slice(1, -1)].concat(forks.map((fork) => fork.cells.slice(1)))
+      .some((cells) => cells.some(border)) || ![path].concat(forks.map((fork) => fork.cells)).every(straight))) continue;
     if (SHAPES[biome].twin && !twinned(path, branch)) continue;
-    const { tiles, rivers } = terrain(path, branch, merge, random, biome);
+    const { tiles, rivers } = terrain(path, forks, random, biome);
+    if (SHAPES[biome].exits && [path].concat(forks.map((fork) => fork.cells))
+      .some((cells) => cells.slice(1, 3).some(([x, y]) => tiles[y * SIZE + x]))) continue;
     const spots = new Set();
-    const road = new Set(path.concat(branch).map(([x, y]) => y * SIZE + x));
+    const road = new Set(path.concat(...forks.map((fork) => fork.cells)).map(([x, y]) => y * SIZE + x));
     const stand = (tile) => !tile || tile === 'hill' || tile === 'watch' || tile === 'pier' || biome === 'snow'
       && (tile === 'lake' || tile === 'river');
     road.forEach((at) => around(at, (next) => {
@@ -533,7 +563,8 @@ export function makeMap(random = Math.random, wanted = null) {
     flat.forEach(([x, y], at) => {
       turned[y * SIZE + x] = tiles[at];
     });
-    return { path: turn(path), branch: turn(branch), merge, tiles: turned, biome, rivers: rivers.map(turn) };
+    const branches = forks.map((fork) => ({ cells: turn(fork.cells), merge: fork.merge }));
+    return { path: turn(path), branch: branches[0].cells, merge, branches, tiles: turned, biome, rivers: rivers.map(turn) };
   }
 }
 

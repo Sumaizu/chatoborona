@@ -3,7 +3,7 @@ import { STRAIGHT, makeBattle, player, runFor, seeded } from './fixtures.js';
 import { AIM, ARCANE, ARM_REACH, BITE_TIME, Battle, EARN, EARTH, RAGE, WOLF, flier, godStage, hammerAt, HELP, HOLY, SONG, SPELL, STORM, WATER, WOOD, GRENADE, MECH, MOVE_PAUSE, OVERTIME, FIRE,
   PULSE, REACTIONS, REACT_GAP, ROT, SHOT, SPLIT_TIME }
   from '../../site/reborn/js/battle.js';
-import { SIZE } from '../../site/reborn/js/field.js';
+import { SIZE, makeMap } from '../../site/reborn/js/field.js';
 import { AFFIXES, BOSSES, DIABLO, ELITES, FAMILIES, FAMILY_BY_ID, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
   SILVER, TERRAIN, TICK, familyPool, resistOf, silverChance, waveHp, waveSpawns, xpForLevel }
   from '../../site/reborn/js/balance.js';
@@ -4788,6 +4788,66 @@ test('карта: с вышки бьют на 2,5 клетки дальше и �
   near(frost.range, radius + TERRAIN.watch, 'и капли дальше');
   battle.move(frost, 8, 3);
   near(frost.range, radius, 'сошёл — как было');
+});
+
+test('карта Луг: три выхода из пещер с трёх разных сторон, без гор (скалы только у пещер), с холмами; реки до двух, озёра до трёх', () => {
+  const random = seeded(11), side = ([x, y]) => (x === 0 ? 'left' : x === SIZE - 1 ? 'right' : y === 0 ? 'top' : y === SIZE - 1 ? 'bottom' : '');
+  let rivers = 0, lakes = 0;
+  for (let n = 0; n < 12; n++) {
+    const map = makeMap(random, 'grass'), routes = [map.path].concat(map.branches.map((fork) => fork.cells));
+    eq(map.branches.length, 2, 'три выхода');
+    const sides = routes.map((route) => side(route[0]));
+    ok(sides.every(Boolean) && new Set(sides).size === 3, 'с разных сторон: ' + sides);
+    const caves = new Set();
+    for (const [[x, y], [nx, ny], [fx, fy]] of routes) {
+      eq([map.tiles[y * SIZE + x], map.tiles[ny * SIZE + nx]], ['tunnel', ''], 'пещера — одна клетка у края');
+      eq([fx - nx, fy - ny], [nx - x, ny - y], 'из пещеры дорога идёт прямо от края');
+      ok(nx - x === (x === 0 ? 1 : x === SIZE - 1 ? -1 : 0) && ny - y === (y === 0 ? 1 : y === SIZE - 1 ? -1 : 0), 'прямо внутрь');
+      for (const side of [-1, 1]) caves.add((y + (nx - x) * side) * SIZE + x + (ny - y) * side);
+    }
+    map.tiles.forEach((tile, at) => {
+      if (tile === 'mountain') ok(caves.has(at), 'скала только по бокам пещеры, в один ряд');
+    });
+    ok(map.tiles.includes('hill'), 'холмы есть');
+    no(map.tiles.some((tile) => ['ruin', 'crater', 'stones', 'thicket'].includes(tile)));
+    ok(map.rivers.length <= 2);
+    rivers += map.rivers.length;
+    const seen = new Set();
+    let pools = 0;
+    map.tiles.forEach((tile, at) => {
+      if (tile !== 'lake' || seen.has(at)) return;
+      pools += 1;
+      const queue = [at];
+      seen.add(at);
+      while (queue.length) {
+        const cell = queue.pop(), x = cell % SIZE, y = Math.floor(cell / SIZE);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const next = (y + dy) * SIZE + x + dx;
+          if (x + dx >= 0 && x + dx < SIZE && y + dy >= 0 && y + dy < SIZE && map.tiles[next] === 'lake' && !seen.has(next)) {
+            seen.add(next);
+            queue.push(next);
+          }
+        }
+      }
+    });
+    ok(pools <= 3, 'озёр не больше трёх: ' + pools);
+    lakes += pools;
+  }
+  ok(rivers > 0 && lakes > 0, 'реки и озёра попадаются');
+});
+
+test('карта Луг: волна делится на три выхода, каждый моб доходит до сердца', () => {
+  const map = makeMap(seeded(5), 'grass'), battle = new Battle(map, { random: seeded(5), quiet: true });
+  eq(battle.routes.length, 3);
+  battle.startWave(3, 3);
+  const lanes = battle.spawns.map((spawn) => spawn.r);
+  eq([0, 1, 2].map((r) => lanes.includes(r)), [true, true, true], 'из всех трёх выходов');
+  for (const r of [1, 2]) {
+    const mob = battle._spawn({ type: 'normal', hp: 1e6 }, 0, r);
+    for (let i = 0; i < 8000 && !mob.biting; i++) battle.step(TICK);
+    ok(mob.biting && mob.r === 0, 'с выхода ' + r + ' — до сердца');
+    battle.mobs.length = 0;
+  }
 });
 
 test('карта: волна идёт сразу из обоих входов, вторые у слияния встают на общую дорогу и доходят до сердца', () => {

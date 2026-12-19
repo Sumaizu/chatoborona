@@ -73,11 +73,12 @@ test('карта: второй вход — от другого края, вли
 
 test('карта: мобы выходят из гор — первые клетки обеих дорог в тоннеле; на дороге нет гор и озёр', () => {
   for (let seed = 1; seed <= 40; seed++) {
-    const { path, branch, tiles, biome } = makeMap(seeded(seed));
+    const { path, branches, tiles, biome } = makeMap(seeded(seed)), branch = [].concat(...branches.map((fork) => fork.cells));
     ok(BIOMES.includes(biome));
-    for (const start of [path, branch]) {
-      eq([tiles[key(start[0])], tiles[key(start[1])]], ['tunnel', 'tunnel']);
-      ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tiles[key([start[1][0] + dx, start[1][1] + dy])]
+    for (const start of [path].concat(branches.map((fork) => fork.cells))) {
+      const deep = biome === 'grass' ? 1 : 2;
+      eq(start.slice(0, deep).map((cell) => tiles[key(cell)]), Array(deep).fill('tunnel'));
+      ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tiles[key([start[deep - 1][0] + dx, start[deep - 1][1] + dy])]
         === 'mountain'), 'у входа гора');
     }
     for (const cell of path.concat(branch)) ok(['', 'tunnel', 'bridge'].includes(tiles[key(cell)]), 'дорога свободна');
@@ -98,7 +99,7 @@ test('карта: руины, кратеры и древности — изре�
   const seen = new Map(), relics = { desert: ['bones'], volcano: ['bones'], graveyard: ['crypt'],
     ruins: ['well', 'house', 'stones'] };
   for (let seed = 1; seed <= 120; seed++) {
-    const { path, branch, tiles, biome } = makeMap(seeded(seed)), road = new Set(path.concat(branch).map(key));
+    const { path, branches, tiles, biome } = makeMap(seeded(seed)), road = new Set(path.concat(...branches.map((fork) => fork.cells)).map(key));
     const tile = (x, y) => (x >= 0 && y >= 0 && x < SIZE && y < SIZE ? tiles[y * SIZE + x] : '');
     tiles.forEach((kind, at) => {
       if (!kind) return;
@@ -510,12 +511,16 @@ test('настройки: по умолчанию, границы, адрес т
 test('карта: одна–три вышки у самой дороги, далеко друг от друга', () => {
   const counts = new Set();
   for (let seed = 1; seed <= 30; seed++) {
-    const { path, branch, tiles, biome } = makeMap(seeded(seed)), road = new Set(path.concat(branch).map(key));
+    const { path, branches, tiles, biome } = makeMap(seeded(seed)), road = new Set(path.concat(...branches.map((fork) => fork.cells)).map(key));
     const watches = [];
     tiles.forEach((tile, at) => {
       if (tile === 'watch') watches.push([at % SIZE, Math.floor(at / SIZE)]);
     });
     if (biome === 'sea') continue;
+    if (biome === 'grass') {
+      eq(watches.length, 0, 'на Лугу вышек нет');
+      continue;
+    }
     ok(watches.length >= 1 && watches.length <= 3, 'вышек: ' + watches.length);
     counts.add(watches.length);
     for (const [x, y] of watches) {
@@ -533,7 +538,7 @@ test('карта: река течёт от края до края, дорогу 
   let seen = 0;
   for (let seed = 1; seed <= 80; seed++) {
     const biome = ['grass', 'volcano', 'swamp', 'jungle'][seed % 4];
-    const { path, branch, tiles, rivers } = makeMap(seeded(seed), biome), road = new Set(path.concat(branch).map(key));
+    const { path, branches, tiles, rivers } = makeMap(seeded(seed), biome), road = new Set(path.concat(...branches.map((fork) => fork.cells)).map(key));
     for (const river of rivers) {
       seen += 1;
       ok(river.length >= 10 && edge(river[0]) && edge(river[river.length - 1]), 'от края до края');

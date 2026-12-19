@@ -1,5 +1,6 @@
 import { SIZE, inside } from './field.js';
 import { WATCH_TOP, drawRelic, drawRuin, drawWatch } from './props.js';
+import { meadowRelief, paintMeadowGround } from './meadow.js';
 import { paintSeaGround, paintSeaRoof, seaRelief } from './sea.js';
 
 export const CELL = 30;
@@ -696,7 +697,7 @@ function links(battle) {
       joined.get(from).push(to);
     }
   };
-  for (const route of [battle.path, battle.branch]) {
+  for (const route of [battle.path].concat(battle.branches.map((fork) => fork.cells))) {
     route.forEach((cell, i) => {
       index.set(key(cell), cell);
       if (i) join(key(cell), key(route[i - 1]));
@@ -708,7 +709,7 @@ function links(battle) {
   }
   const last = battle.path[battle.path.length - 1], before = battle.path[battle.path.length - 2];
   join(key(last), key([2 * last[0] - before[0], 2 * last[1] - before[1]]));
-  if (battle.branch.length) join(key(battle.branch[battle.branch.length - 1]), key(battle.path[battle.merge]));
+  for (const fork of battle.branches) join(key(fork.cells[fork.cells.length - 1]), key(battle.path[fork.merge]));
   return { index, joined };
 }
 
@@ -1292,7 +1293,7 @@ function relief(battle, look) {
 export function roadLines(battle) {
   const main = battle.routes[0].slice(0, -1), [hx, hy] = main[main.length - 1], [px, py] = main[main.length - 2];
   main[main.length - 1] = [hx + (px - hx) * ROAD_SHORT, hy + (py - hy) * ROAD_SHORT];
-  return [main].concat(battle.branch.length ? [battle.routes[1].slice(0, -1)] : []);
+  return [main].concat(battle.routes.slice(1).map((route) => route.slice(0, -1)));
 }
 
 function flow(h, box, cells) {
@@ -1354,6 +1355,7 @@ const reliefs = new WeakMap();
 
 function reliefOf(battle, ctx) {
   if (battle.biome === 'sea') return seaRelief(ctx, battle);
+  if (battle.biome === 'grass') return meadowRelief(ctx, battle);
   const kept = reliefs.get(battle);
   if (kept && kept.liquid === battle.liquid) return kept;
   const fresh = Object.assign(relief(battle, lookOf(battle.biome)), { liquid: battle.liquid });
@@ -1375,6 +1377,10 @@ export function paintGround(ctx, battle) {
   const look = lookOf(battle.biome);
   if (battle.tiles && battle.biome === 'sea') {
     paintSeaGround(ctx, battle);
+    return;
+  }
+  if (battle.tiles && battle.biome === 'grass') {
+    paintMeadowGround(ctx, battle);
     return;
   }
   paintSoil(ctx, look);
@@ -1457,7 +1463,7 @@ export function mouthsOf(battle) {
   const add = (inner, outer, spawn) => list.push({ x: at(inner[0] + 0.5 + (outer[0] - inner[0]) / 2),
     y: at(inner[1] + 0.5 + (outer[1] - inner[1]) / 2), angle: Math.atan2(outer[1] - inner[1], outer[0] - inner[0]),
     spawn });
-  for (const route of [battle.path, battle.branch]) {
+  for (const route of [battle.path].concat(battle.branches.map((fork) => fork.cells))) {
     for (let i = 0; i + 1 < route.length; i++) {
       if (tunnel(route[i]) && !tunnel(route[i + 1])) add(route[i], route[i + 1], route.slice(0, i).every(tunnel));
       if (!tunnel(route[i]) && tunnel(route[i + 1])) add(route[i + 1], route[i], false);
