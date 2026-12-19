@@ -34,6 +34,7 @@ const SHAPES = {
 const RELICS = { desert: ['bones'], volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
 export const BIOMES = ['grass', 'volcano', 'swamp', 'snow', 'desert', 'graveyard', 'jungle', 'canyon', 'cave', 'ruins',
   'sea', 'sky'];
+export const OPEN_BIOMES = ['sea'];
 const LOOKALIKE = new Map([['a', 'а'], ['b', 'в'], ['e', 'е'], ['k', 'к'], ['m', 'м'], ['h', 'н'], ['o', 'о'],
   ['p', 'р'], ['c', 'с'], ['t', 'т'], ['y', 'у']]);
 const LOWER = LETTERS.toLowerCase();

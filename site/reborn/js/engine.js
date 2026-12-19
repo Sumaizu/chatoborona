@@ -1,5 +1,5 @@
 import { Battle, flier } from './battle.js';
-import { BIOMES, makeMap, parseCell, parseMove } from './field.js';
+import { BIOMES, OPEN_BIOMES, makeMap, parseCell, parseMove } from './field.js';
 import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, roleOf, skillOf, skinOf, stonesAt } from './classes.js';
 import { FINALE, LEVEL_MAX, SLEEP_AFTER, SLEEP_IDLE, TICK, levelOf, rollTempo, waveReward } from './balance.js';
 import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, UPGRADE_PRICE, boonMods,
@@ -354,7 +354,7 @@ export class Game {
       this._wake(member, cell && this.movable ? cell : null);
     }
     let done = null;
-    if (this.state === 'lobby' && owner && digit >= 1 && digit <= BIOMES.length) {
+    if (this.state === 'lobby' && owner && digit >= 1 && digit <= BIOMES.length && OPEN_BIOMES.includes(BIOMES[digit - 1])) {
       this._placing(BIOMES[digit - 1]);
       done = 'map';
     } else if (picked) {
@@ -602,7 +602,8 @@ export class Game {
   }
 
   _placing(biome = null) {
-    this.battle = new Battle(makeMap(this.random, biome), { random: this.random, quiet: this.quiet,
+    const open = biome || OPEN_BIOMES[Math.floor(this.random() * OPEN_BIOMES.length)];
+    this.battle = new Battle(makeMap(this.random, open), { random: this.random, quiet: this.quiet,
       tempo: rollTempo(this.random) });
     this.battle.foe = this.run.foe;
     this._shiftLives(this.run.lives);
@@ -647,6 +648,10 @@ export class Game {
       member.tower.napUntil = this.battle.time + sleep;
     }
     this.battle.startWave(this.wave, this.battle.towers.length);
+    if (this.wave % FINALE.every === 0 && this.speed !== 1) {
+      this.speed = 1;
+      this._emit('speed', { speed: 1 });
+    }
     this._emit('wave', { wave: this.wave });
   }
 
@@ -765,7 +770,7 @@ export class Game {
       else if (this.battle.cleared) this._endWave();
       return;
     }
-    this.left -= dt;
+    this.left -= this.state === 'summit' ? dt / this.speed : dt;
     if (this.left > 0) return;
     if (this.state === 'lobby') this._placing();
     else if (this.state === 'summit') this._over(true);

@@ -830,35 +830,6 @@ function phoenix(m, deep, plume, flare, core, span) {
   m.dot(17.1, 9, core, 60);
 }
 
-function seated(m, o) {
-  if (o.kneel) {
-    m.limb(13, 21, 4.5, 11.8, 14.6, 7, 2.2, o.legs, 0, 1.9);
-    m.limb(11.8, 14.6, 7, 11.8, 13.4, 2.6, 1.7, o.legs, 0, 1.5);
-    m.egg(11.8, 12.4, 1.8, 1.6, 2.2, 1.3, o.boots);
-    m.limb(19, 21, 4.5, 19.8, 18.4, 2.6, 2.1, o.legs, 0, 1.8);
-    m.limb(19.8, 18.4, 2.6, 19.8, 26, 2, 1.7, o.legs, 0, 1.4);
-    m.egg(19.8, 27.2, 1.6, 1.4, 1.9, 1.2, o.boots);
-  }
-  for (const side of o.kneel ? [] : [-1, 1]) {
-    m.limb(16 + side * 3.2, 21.5, 4.5, 16 + side * 7.6, 14.2, 6.4, 2.2, o.legs, 0, 1.9);
-    m.limb(16 + side * 7.6, 14.2, 6.4, 16 + side * 4.2, 10, 3, 1.8, o.legs, 0, 1.5);
-    m.egg(16 + side * 3.9, 9.4, 2.2, 1.6, 2.1, 1.4, o.boots);
-  }
-  m.egg(16, 21.8, 5, 5.9, 5, 4.2, o.coat);
-  if (o.chest) o.chest(m);
-  const [lx, ly, rx, ry] = reloadHands(m, o.hands);
-  m.limb(11.2, 20.8, 7.5, lx, ly + 0.5, 8.5, 1.9, o.sleeve);
-  m.limb(20.8, 20.8, 7.5, rx, ry + 0.5, 8.5, 1.9, o.sleeve);
-  m.ball(11, 21.2, 8, 2.6, o.dark);
-  m.ball(21, 21.2, 8, 2.6, o.dark);
-  o.weapon(swing(m, rx, ry));
-  magazine(m, lx, ly, 9.4);
-  m.ball(lx, ly, 9.4, 1.9, o.glove);
-  m.ball(rx, ry, 9.4, 1.9, o.glove);
-  o.head(m);
-}
-
-
 function fieldPrint(m, fabric, colors) {
   for (let i = 0; i < m.c.length; i++) {
     if (m.c[i] !== fabric) continue;
@@ -869,7 +840,6 @@ function fieldPrint(m, fabric, colors) {
     m.c[i] = f < -1 ? colors[0] : f > 1.25 ? colors[1] : f > 0.55 ? colors[2] : fabric;
   }
 }
-
 
 const either = (value, other) => (value === null ? other : value);
 
@@ -983,7 +953,7 @@ function fieldOperator(m, o) {
   const angle = m.reload < 0 ? 0 : RELOAD.tilt[m.reload];
   o.weapon(turned(m, rx, ry, angle, rx - 16));
   if (!o.sidearm && m.reload < 0) {
-    const z = low ? 10.1 : 13.35;
+    const z = o.gripHeight || (low ? 10.1 : 13.35);
     for (let i = 0; i < 3; i++) {
       const y = ly - 1.25 + i * 0.58;
       m.limb(rx + 0.78, y, z, rx + 1.15, y + 0.18, z - 0.45, 0.33, o.glove, 0, 0.23);
@@ -1155,134 +1125,185 @@ function marksman(m) {
   });
 }
 
-const TORSO = '#dfa97f';
+const GUNMETAL = '#343e44', BRASS = '#d9a052', RUBBER = '#24282a';
 
-function surface(x, y) {
-  const q = 1 - ((x - 16) / 8.6) ** 2 - ((y - 18.5) / 6.2) ** 2;
-  return q > 0 ? 5 + 4.6 * Math.sqrt(q) : -1;
+function workshopPack(m, y, color, tools) {
+  tailoredPanel(m, 16, y, 0, [
+    [-2,-4.3,4.4,6.1],[-1.3,-5.2,5.1,8.4],[1.4,-5.1,5,8.5],[2.3,-4.3,4.3,6.3],
+  ], color, 0.08);
+  for (const d of [-1,1]) {
+    const x = 16+d*3.25;
+    m.limb(x,y-1.4,8.2,x,y+1.6,8.42,0.52,RUBBER);
+    m.limb(x-0.46,y+0.65,9,x+0.46,y+0.65,9,0.23,BRASS,0.6);
+  }
+  if (tools) {
+    for (const d of [-1,1]) {
+      m.limb(16+1.6*d,y-1,8.9,16+d,y+2.5,8.8,0.45,STEEL,0.6);
+      m.limb(16+1.5*d,y+0.3,9.3,16+d,y+2.35,9.2,0.56,d<0?'#a9452e':BRASS);
+    }
+  }
 }
 
-function pistol(q, x) {
-  q.limb(x, 12.6, 10.4, x, 11, 10.4, 0.8, '#3f444d');
-  q.limb(x, 11.6, 11.2, x, 7, 11.4, 0.85, '#4b5563', 0.7);
-  q.dot(x - 0.5, 6.8, '#cbd5e1', 40);
+function visor(m, x, y, z, tint) {
+  for (const d of [-1,1]) {
+    m.limb(x+d*0.4,y,z,x+d*3.5,y+0.5,z-0.4,1.06,RUBBER,0.3,0.8);
+    m.limb(x+d*0.78,y-0.3,z+0.85,x+d*3.05,y+0.12,z+0.46,0.5,tint,0.85,0.33);
+  }
+}
+
+function shopHelmet(m, x, y, shell, trim, lens) {
+  tailoredPanel(m,x,y,0,[
+    [-5,-2.6,2.7,12.4],[-4.3,-4.1,4.1,13.1],[-2,-4.65,4.7,14.9],
+    [0,-4.85,4.8,15.6],[2.4,-4.48,4.45,15],[4,-3.45,3.45,13.65],[4.6,-2,2,12.4],
+  ],shell,0.036);
+  for (const d of [-1,1]) {
+    const a = x+3.85*d;
+    m.limb(a,y-2.4,13.4,a+0.4*d,y+1.9,13.6,0.6,trim);
+    m.limb(a+0.95*d,y-1.3,12.6,a+0.95*d,y+1.55,12.6,1.03,RUBBER,0.25);
+    m.limb(a+1.25*d,y-0.8,13.5,a+1.25*d,y+1.1,13.5,0.53,trim);
+    for (let j=-1;j<2;j++) m.ball(a,y+j,14.38,0.24,METAL,0.65);
+  }
+  visor(m,x,y-4.05,14,lens);
+  m.limb(x-1.5,y+3.4,14.8,x+1.5,y+3.4,14.8,0.6,trim);
 }
 
 function wrench(m) {
-  hero(m, {
-    coat: TORSO, sleeve: SKIN, boots: '#b91c1c', slim: true, hands: [12.2, 13, 19.2, 11.6],
-    chest: (q) => {
-      q.egg(16, 24.8, 4.8, 7.2, 2.6, 2.8, '#b91c1c');
-      q.limb(9.6, 23.2, 7.4, 22.4, 23.2, 7.4, 0.8, '#7f1d1d');
-      for (const x of [13.2, 18.8]) q.egg(x, 15.2, 8.6, 2.6, 1.8, 1.2, '#d39a70');
-      for (const [x, y] of [[11.4, 19.6], [20.4, 17.4], [14.6, 21.4]]) q.dot(x, y, '#5b4a3a', surface(x, y) + 1);
+  workshopPack(m,23.25,'#854334',true);
+  fieldOperator(m,{
+    fabric:['#536777','#b7834c','#31383c'], coat:'#455567', glove:'#68442a',
+    sidearm:true, hands:[9.4,15.5,19.2,11.6],
+    weapon:q=>{
+      q.limb(16,12.5,11.3,16,7,11.8,0.92,GUNMETAL,0.5);
+      q.limb(16,10.4,12.12,16,7,12.5,0.47,STEEL,0.65);
+      q.limb(15.35,7.1,12.55,16.65,7.1,12.55,0.26,RUBBER);
     },
-    weapon: (q) => {
-      q.limb(12.2, 14, 10.4, 10.2, 8.2, 10.8, 0.65, METAL, 0.6);
-      q.egg(9.8, 7, 11, 1.8, 1.5, 0.9, METAL, 0.6);
-      q.egg(9.4, 5.9, 11.7, 0.7, 0.8, 0.5, '#2a2f36');
-      pistol(q, 19.2);
-    },
-    head: (q) => {
-      q.ball(16, 17, 11.2, 4.4, SKIN);
-      q.egg(16, 16.9, 11.9, 4.6, 4.6, 4.1, '#2563eb');
-      q.limb(11.8, 14.2, 13.6, 20.2, 14.2, 13.6, 0.75, '#1e40af');
-      for (const [x, y] of [[14.2, 16.6], [17.8, 18], [15.4, 19.6], [18.2, 15.6]]) q.dot(x, y, '#dbeafe', 60);
-      q.ball(16, 21.6, 13, 1.1, '#1e40af');
-      q.limb(16, 21.8, 12.8, 14.8, 24, 11.6, 0.65, '#2563eb', 0, 0.4);
-      q.limb(16, 21.8, 12.8, 17.4, 23.8, 11.6, 0.65, '#1e40af', 0, 0.4);
+    head:q=>{
+      const tool = turned(q, 9.4, 15.5, 1.29);
+      tool.limb(10.6,17.4,10.5,6.6,12.85,11.4,0.7,STEEL,0.55);
+      tool.limb(9.05,15.6,11.53,6.9,13.1,12,0.22,'#485764');
+      tool.limb(5.52,13.45,11.4,7.65,11.64,11.4,0.83,METAL,0.75);
+      tool.limb(5.52,13.45,11.4,3.52,11.94,11.55,0.88,STEEL,0.65,0.44);
+      tool.limb(7.65,11.64,11.4,5.96,9.68,11.55,0.85,STEEL,0.65,0.46);
+      for (let j=0;j<3;j++) {
+        tool.limb(8.35+j*0.4,15.62+j*0.36,11.8,9.53+j*0.4,14.63+j*0.36,11.8,0.33,'#70452c');
+      }
+      headset(q,17.7,4.35,'#465459');
+      tailoredPanel(q,16,17.7,0,[[-4.6,-2,2,13],[-3.4,-3.7,3.65,14.5],
+        [-0.4,-4.5,4.4,15.9],[2.6,-4.1,3.8,15.4],[4.3,-2.7,2.7,13.8]],'#3d6389',0.1);
+      visor(q,16,13.7,14.3,'#86cfcb');
+      for(const d of [-1,1])q.limb(16,21.3,14.1,16+d*2.45,24.15,11.8,0.96,'#36597c',0,0.28);
+      q.limb(14.8,21.1,14.65,17.2,21.1,14.65,0.62,'#20354a');
+      for(const d of [-1,1]) {
+        q.limb(16+d*1.45,14.7,14.75,16+d*1.7,17.8,15.6,0.32,'#94a9af');
+        q.limb(16+d*1.7,17.8,15.6,16+d*1.2,20.1,15.1,0.32,'#708c99');
+      }
+      q.limb(15.3,18,15.7,16.7,18,15.7,0.38,BRASS);
     },
   });
 }
 
-function shaggy(m, cx, cy, z, r) {
-  m.ball(cx, cy, z, r, '#c9971f');
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.4, reach = r * (0.95 + (i % 4) * 0.12), top = z + r;
-    m.limb(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25, top, cx + Math.cos(a) * reach,
-      cy + Math.sin(a) * reach, z + r * 0.35, r * 0.2, i % 3 ? '#f2c94c' : '#a87b12', 0, r * 0.08);
-  }
+function turretHelmet(m,x,y) {
+  shopHelmet(m,x,y,'#be6829','#573425','#99d1c6');
+  tailoredPanel(m,x,y,0,[[-3.6,-0.65,0.65,14.9],[-1,-1.05,1.05,16],
+    [1,-1,1,16.1],[3.6,-0.75,0.75,15.1]],'#e49e40',0.02);
+  for(const d of [-1,1]) m.limb(x+d*2.4,y-1.4,15.1,x+d*2.4,y+1.3,15.3,0.24,'#623921');
 }
 
 function turreteer(m) {
-  legs(m, 16, 22.8, '#3b2c22', 0, 2.4, 1.8, 2);
-  m.egg(16, 25, 4.4, 4.4, 3.6, 4.6, '#57534e');
-  m.egg(16, 27.2, 6.4, 3.4, 1.2, 2.4, '#44403c');
-  m.limb(13.8, 24.6, 8.8, 13.4, 26.8, 9.6, 0.5, METAL, 0.6);
-  m.egg(13.3, 27.2, 10, 1.2, 1, 0.6, METAL, 0.6);
-  m.limb(18.2, 24.8, 8.8, 18.6, 26.8, 9.6, 0.5, '#facc15');
-  m.ball(18.7, 27.2, 10, 0.7, '#ef4444');
-  m.egg(16, 19.4, 5, 5.8, 5.2, 4.2, '#f97316');
-  for (const x of [13.2, 18.8]) m.limb(x, 15.4, 8.6, x + (x < 16 ? 0.4 : -0.4), 23, 7.6, 0.6, '#44403c');
-  m.dot(16, 18.6, '#fde68a', 30);
-  const [lx, ly, rx, ry] = m.reload < 0 ? [10, 21.6, 19.6, 13.4] : reloadHands(m, [10, 21.6, 19.6, 13.4]);
-  m.limb(10.6, 17.4, 7.6, lx, ly, 7.4 + (m.reload < 0 ? 0 : 2), 1.45, '#fb923c');
-  m.limb(21.4, 17.4, 7.6, rx, ry, 8.6, 1.45, '#fb923c');
-  const q = swing(m, rx, ry);
-  q.limb(19.6, 14.6, 10.2, 19.6, 9.6, 10.6, 1, '#2d323b');
-  if (m.reload < 0) q.limb(20.4, 12.2, 9.6, 22, 12.8, 8.8, 0.55, '#1f2937');
-  q.limb(19.6, 9.6, 11, 19.6, 6.6, 11, 0.5, METAL, 0.6);
-  q.dot(19.1, 10.6, '#facc15', 40);
-  magazine(m, lx, ly, 10);
-  m.ball(lx, ly, m.reload < 0 ? 8 : 10, 1.4, '#44403c');
-  m.ball(rx, ry, 9.6, 1.4, '#44403c');
-  m.ball(16, 14.4, 10.6, 3.8, SKIN);
-  shaggy(m, 16, 14.6, 10.8, 3.9);
+  workshopPack(m,23.9,'#485045',false);
+  m.limb(10.4,23.3,8.7,8.5,14.4,10.5,0.25,RUBBER);
+  m.limb(8.5,14.4,10.5,8.3,13.3,10.6,0.3,BRASS);
+  fieldOperator(m,{
+    fabric:['#a7552d','#c99d5d','#403831'], coat:'#714630', glove:'#333533',
+    hands:[18.6,10.4,19.6,13.4],
+    weapon:q=>{
+      q.limb(16,16.6,11.2,16,10.1,12.2,1.26,GUNMETAL,0.5);
+      q.limb(16,10.4,12.1,16,6.4,12.3,0.83,STEEL,0.6);
+      q.limb(16,7.6,12.4,16,6.5,12.4,0.87,RUBBER,0.45);
+      q.limb(16,14.2,12.9,16,10.5,13.4,0.63,'#596775',0.5);
+      q.limb(16.8,12.4,11.8,18.5,13.3,11.3,0.77,RUBBER);
+      q.limb(15.6,9.9,14.05,16.4,9.9,14.05,0.29,BRASS,0.5);
+      q.limb(16,14,13.7,16,11,13.9,0.37,'#94a3ab',0.4);
+    },
+    head:q=>turretHelmet(q,15.25,18.7),
+  });
 }
 
 function demoman(m) {
-  seated(m, {
-    coat: '#3f3f46', dark: '#27272a', sleeve: '#52525b', legs: '#3f3f46', boots: '#18181b', glove: '#27272a',
-    kneel: true, hands: [20, 10.6, 20.8, 16.4],
-    weapon: (q) => {
-      q.limb(21.2, 26, 12.6, 21.2, 5.6, 12.8, 1.8, '#4d5a2a', 0.3);
-      q.limb(21.2, 25.4, 12.6, 21.2, 28.4, 12.6, 1.8, '#3f3f46', 0, 2.3);
-      q.ball(21.2, 28, 12.8, 1.25, '#111827');
-      for (const y of [20.4, 11.6]) q.limb(21.2, y, 12.8, 21.2, y - 1, 12.8, 2, '#3a4422');
-      q.limb(21.2, 5.8, 12.8, 21.2, 3.8, 12.8, 1.5, '#556b2f', 0.3, 1.7);
-      q.limb(21.2, 3.8, 12.8, 21.2, 1.2, 12.8, 1.7, '#6b7f3a', 0.3, 0.3);
-      q.limb(19.2, 14, 14, 19.2, 12.4, 14, 0.55, '#1f2937');
-      q.dot(18.7, 12, '#4ade80', 60);
+  workshopPack(m,26.4,'#4f5644',false);
+  fieldOperator(m,{
+    fabric:['#4a545c','#99805b','#282f34'], coat:'#373e43', glove:'#403d35',
+    kneel:true, gripHeight:14.6, hands:[20.1,10.8,21.2,16.4],
+    weapon:q=>{
+      q.limb(16,26.4,12.8,16,5.2,13,1.52,'#536339',0.28);
+      q.limb(16,24,12.7,16,28.3,12.7,1.46,GUNMETAL,0.5,2.5);
+      q.limb(14.2,28.5,13.9,17.8,28.5,13.9,0.64,RUBBER);
+      for (const y of [15.5,16.5,17.5,18.5]) q.limb(14.6,y,14,17.4,y,14,0.46,'#88623c');
+      q.limb(15,23,14,17,23,14,0.3,BRASS);
+      for(const y of [24,20,13.4,8]) q.limb(16,y,13,16,y-0.55,13,1.74,'#303b2e',0.28);
+      q.limb(16,7,13,16,4.6,13,1,'#76824a',0.3,2.1);
+      q.limb(16,4.6,13,16,1,13,2.08,'#889657',0.35,0.28);
+      q.limb(14.5,4.9,14.25,17.5,4.9,14.25,0.32,BRASS);
+      q.limb(14.1,15,14,14.1,11.7,14,0.65,RUBBER);
+      q.ball(14.1,11.6,14.5,0.45,'#91d7bb',0.8);
     },
-    head: (q) => {
-      q.egg(16, 21, 10.6, 5.2, 5, 1.2, '#374151');
-      q.egg(16, 21, 11, 4.5, 4.4, 3.2, '#4b5563', 0.4);
-      q.limb(11.2, 21, 13.4, 20.8, 21, 13.4, 0.7, '#1f2937');
-      for (const x of [11.2, 20.8]) q.egg(x, 21, 11.8, 1.4, 2, 1.8, '#111827', 0.5);
+    head:q=>{
+      shopHelmet(q,14.9,20.7,'#4e5c64','#242b30','#de8940');
+      q.limb(11.6,20.5,14.7,18.2,20.5,14.7,0.75,RUBBER);
+      q.limb(13.7,20.5,15.9,16.1,20.5,15.9,0.62,'#943e2c');
+      for(const d of [-1,1])q.limb(14.9+d,19.9,16.25,14.9+d*0.7,21,16.25,0.19,'#e7bf82');
     },
   });
 }
 
-const KHAKI = '#a08c5b';
+export const MORTAR = { y: 10.4, reach: 3.35 };
+
+function mortarTube(k, fine) {
+  const m = new Model(40,k,0,0), end = -MORTAR.reach;
+  m.fieldDetail = true;
+  m.limb(0,0,4,0,end,10,2.12,'#596945',0.42);
+  m.limb(0,-0.45,6,0,-1,7,2.4,'#384531');
+  m.egg(0,end,11,2.42,2.22,0.63,STEEL,0.48);
+  m.egg(0,end,11.6,1.82,1.69,0.52,'#141b19');
+  const tube = m.paint();
+  tube.fine *= fine;
+  return tube;
+}
 
 function mortarman(m) {
-  m.egg(16, 12.6, 0.5, 4.4, 3.8, 0.7, '#3a4426');
-  for (const side of [-1, 1]) m.limb(16, 10.2, 7, 16 + side * 3.4, 7.8, 0.4, 0.5, STEEL);
-  m.limb(16, 13, 1.6, 16, 8.8, 13.4, 2.2, '#4d6b2f', 0.5);
-  m.limb(16, 11.6, 5.4, 16, 11, 6.6, 2.5, '#3f5626');
-  m.egg(16, 8.6, 14, 2, 2, 0.4, '#5b7a3a', 0.4);
-  m.ball(16, 8.6, 14.2, 1.45, '#151a10');
-  legs(m, 16, 23.2, '#2a2018', 0, 2.2, 1.6, 1.8);
-  m.limb(10.6, 18, 7, 21.4, 18, 7, 2.1, SKIN);
-  m.egg(16, 24, 4.6, 3.4, 1.6, 2.2, KHAKI);
-  m.limb(13.4, 24.2, 6.4, 18.6, 24.2, 6.4, 0.45, '#3b2c22');
-  const back = [[16, 18.6], [16, 20.4], [16, 22.2]];
-  back.forEach(([x, y], i) => {
-    const half = 4.6 - i * 0.7;
-    m.limb(x - half, y, 8.4 - i * 0.5, x + half, y, 8.4 - i * 0.5, 1, i % 2 ? '#1e3a8a' : '#f8fafc');
+  workshopPack(m,26.2,'#766445',false);
+  fieldOperator(m,{
+    fabric:['#91784d','#dbbc7d','#464239'],coat:'#6d6749',glove:'#453d31',
+    kneel:true, sidearm:true, hands:[12.1,13.1,21.9,13.8],
+    weapon:()=>{},
+    head:q=>{
+        tailoredPanel(q,16,10.4,0,[[-3.4,-2.7,2.7,2],[-2.2,-4.1,4.1,2.8],
+          [1.8,-4.5,4.5,3.1],[3.7,-3.3,3.3,2.3]],'#485544');
+        for (const d of [-1,1]) {
+          const x = 16+d*5;
+          q.limb(x-0.95,8.5,2,x+0.95,8.5,2,0.88,RUBBER);
+          q.limb(x,8.5,2.7,16+d*2,10.4,5,0.77,'#78816b',0.32);
+          q.ball(x,8.5,3.5,0.42,STEEL,0.5);
+          q.limb(16+d*2.4,11.4,6,16+d*3.8,13.2,9,0.52,METAL);
+        }
+        q.egg(16,MORTAR.y,6,3.3,3.3,1.5,'#29332c');
+        q.egg(16,MORTAR.y,7,2.8,2.8,1.35,'#828a70');
+      q.limb(22,14,11,22,9.4,11,1.05,'#747f45',0.25);
+      q.limb(22,9.4,11,22,7.7,11,1.05,BRASS,0.4,0.28);
+      q.limb(21.2,11.4,11.9,22.8,11.4,11.9,0.32,'#e4cf94');
+      headset(q,21.1,4.5,'#4f5a53');
+      tailoredPanel(q,16,21,0,[[-5,-2.5,2.5,13],[-3.4,-4.4,4.6,14.3],
+        [-0.5,-4.8,4.8,15.7],[3,-4.1,4.2,14.8],[4.6,-2.8,2.8,13]],'#ab945f',0.14);
+      fieldPrint(q,'#ab945f',['#636344','#cab787','#817249']);
+      visor(q,16,17,13.9,'#acced4');
+      q.limb(10.95,21.7,12.7,9.15,26.9,12.8,0.3,RUBBER);
+      q.limb(15,24.6,14.3,17,24.6,14.3,0.6,'#434d4b');
+      for(const d of [-1,1]){
+        q.limb(16+d*2,18.9,15.38,16+d*2.2,23.3,15.4,0.5,'#485766');
+        q.limb(16+d*2,19.9,15.82,16+d*2.2,22.6,15.94,0.24,'#e6dbc0');
+      }
+    },
   });
-  for (const [x, y, i] of [[16, 19.5, 0], [16, 21.3, 1]]) {
-    const half = 4.2 - i * 0.7;
-    m.limb(x - half, y, 8.2 - i * 0.5, x + half, y, 8.2 - i * 0.5, 0.9, i ? '#f8fafc' : '#1e3a8a');
-  }
-  m.limb(10.8, 18.2, 7.4, 13.2, 14.6, 8.4, 1.4, SKIN);
-  m.limb(21.2, 18.2, 7.4, 18.8, 14.2, 8.6, 1.4, SKIN);
-  m.limb(18.8, 14.6, 9.6, 18.8, 11.6, 9.8, 0.9, '#6b7f3a', 0.4);
-  m.ball(18.8, 11.4, 10, 0.85, '#d4a017', 0.8);
-  m.ball(13.2, 14.6, 9.2, 1.4, SKIN);
-  m.ball(18.8, 14.2, 9.4, 1.4, SKIN);
-  m.ball(16, 15.6, 10.6, 3.7, SKIN);
-  m.ball(16, 16.3, 11.6, 3.1, '#3b2a1a');
 }
 
 const LEAVES = ['#4d7c0f', '#65a30d', '#3f6212', '#84cc16'];
@@ -1443,47 +1464,80 @@ function witch(m, fire = HEX.toxic) {
 }
 
 function giantTurret(m) {
-  m.egg(16, 20, 0, 8.6, 8, 1.6, '#2f353f');
-  m.egg(16, 20, 1, 7.4, 6.9, 1.2, '#4b5361', 0.4);
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI / 5;
-    m.ball(16 + Math.cos(a) * 6.6, 20 + Math.sin(a) * 6.1, 2, 0.45, '#9ca3af', 0.6);
+  const radius = 8.85;
+  for (const [inset,z,c] of [[0,0,RUBBER],[0.45,0.56,STEEL],[0.98,1.06,GUNMETAL],
+    [2.1,1.47,'#808578'],[2.5,1.87,'#444e46']]) {
+    m.egg(16,18,z,radius-inset,radius-inset,0.42,c,0.32);
   }
-  m.egg(16, 18.6, 2, 2.6, 2.6, 2.4, '#565f6d', 0.5);
-  for (const [x, y] of [[21.4, 23.6], [22.4, 22.2], [10.6, 24.4]]) {
-    m.limb(x, y, 2.4, x + 0.7, y + 0.3, 2.4, 0.35, '#d4a017', 0.8);
+  for (let i=0;i<16;i++) {
+    const a=i*Math.PI/8, r=radius-1.5;
+    m.ball(16+r*Math.cos(a),18+r*Math.sin(a),1.71,0.32,METAL,0.7);
   }
-  m.egg(16, 23.4, 3.4, 3.8, 3, 1.6, '#3f3f46', 0.3);
-  m.limb(12.2, 25.4, 6, 14.6, 26.8, 6.4, 1.2, '#27272a', 0.3);
-  m.limb(14.6, 26.8, 6.4, 17.4, 26.8, 6.4, 1.2, '#27272a', 0.3);
-  m.limb(17.4, 26.8, 6.4, 19.8, 25.4, 6, 1.2, '#27272a', 0.3);
-  for (const side of [-1, 1]) m.limb(16 + side * 4, 24.8, 5.4, 16 + side * 4.2, 21.4, 5.4, 0.8, '#27272a');
-  m.egg(16, 22.6, 5.6, 3.3, 2.6, 2.8, '#f97316');
-  for (const side of [-1, 1]) {
-    m.limb(16 + side * 2.8, 21.8, 7, 16 + side * 2.2, 18.2, 8.2, 1, '#fb923c');
-    m.ball(16 + side * 2.2, 17.8, 8.6, 1.05, '#44403c');
+  tailoredPanel(m,16,24,0,[[-5,-4,4,3],[-2,-6.4,6.4,4.4],[3,-6.2,6.2,4.6],
+    [6,-3.7,3.7,4]],'#292e32');
+  for (const d of [-1,1]) {
+    m.limb(16+d*4,28.8,5.5,16+d*6.25,25.5,5.2,0.86,GUNMETAL,0.32);
+    m.limb(16+d*3.8,24.8,5,16+d*6.4,18.9,5,1.5,'#554732',0,1.8);
+    m.limb(16+d*6.4,19,5.55,16+d*7.3,21,5.55,1.34,'#343631');
   }
-  m.limb(16, 19.4, 7.6, 16, 9.6, 8.2, 2.6, '#323a46', 0.5);
-  m.limb(16, 18.6, 10.2, 16, 11, 10.4, 1.3, '#4b5563', 0.6);
-  for (const side of [-1, 1]) m.limb(16 + side * 2.2, 18.4, 8.4, 16 + side * 2.2, 17.2, 8.6, 0.55, '#111827');
-  m.egg(10.8, 13.8, 6, 2.4, 3, 2.2, '#4d5a2a', 0.3);
-  m.limb(9, 13.8, 8.2, 12.6, 13.8, 8.2, 0.4, '#3a4422');
-  m.dot(10.2, 12.4, '#a3b36a', 30);
-  for (let k = 0; k < 4; k++) {
-    m.limb(12.8 + k * 0.7, 13.4 - k * 0.3, 8.4 + k * 0.3, 13.4 + k * 0.7, 13.1 - k * 0.3, 8.6 + k * 0.3, 0.5,
-      k % 2 ? '#a16207' : '#facc15', 0.6);
-  }
-  m.limb(16, 9.8, 8.4, 16, -3.8, 8.4, 1.9, '#1f2937', 0.4);
-  for (let y = 8; y > -2.6; y -= 1.3) {
-    m.dot(15.3, y, '#6b7280', 20);
-    m.dot(16.7, y - 0.6, '#6b7280', 20);
-  }
-  m.limb(16, -3.6, 8.4, 16, -6.6, 8.4, 2.3, '#111827', 0.5);
-  m.ball(16, -6.6, 8.6, 1.1, '#030712');
-  m.ball(16, 23.4, 8.2, 2.9, SKIN);
-  shaggy(m, 16, 23.6, 8.4, 3);
-}
+  m.limb(11.7,28.5,6.4,20.3,28.5,6.4,1.18,'#23272a');
+  m.limb(12,28.8,7.3,20,28.8,7.3,0.55,'#88603b');
+  tailoredPanel(m,16,24,0,[[-3.2,-3.7,3.7,6],[-1.6,-5.4,5.4,8.3],
+    [1.3,-5,5,8.4],[3.3,-3.8,3.8,7.7]],'#a95a2d',0.12);
 
+  for (const d of [-1,1]) {
+    const plate = points => points.map(([u,v]) => [16+d*u,v]);
+    m.sheet(plate([[2.3,9],[4,8.5],[8.6,12],[7.4,16.7],[3.1,15.8]]),5.8,RUBBER);
+    m.sheet(plate([[2.8,9],[4,8.9],[8.1,12],[7,15.8],[3,15.2]]),6.2,'#475965');
+    m.sheet(plate([[3,9.2],[4,9],[8,12],[7.7,13.2],[3,11]]),6.4,'#798b92');
+    m.limb(16+d*3.9,9.1,6.6,16+d*7.9,12,6.6,0.3,STEEL,0.65);
+    m.ball(16+d*4.1,10.6,6.9,0.42,RUBBER);
+    if (d>0) {
+      for (let j=0;j<3;j++) m.limb(20+j,12.4+j*0.35,6.7,19.7+j,14.5+j*0.25,6.7,0.29,RUBBER);
+      m.limb(23.3,13.1,7,22.8,15,7,0.4,BRASS);
+    }
+    m.limb(16+d*3.6,24.1,8,16+d*6.25,22.4,8.6,1.68,'#a6532a',0,1.43);
+    m.limb(16+d*6.25,22.4,8.6,16+d*4,18.1,9.7,1.42,'#c27639',0,1.05);
+    m.limb(16+d*5.55,20.9,9.65,16+d*4.5,21.4,9.65,0.39,'#e3b671');
+    m.limb(16+d*2.1,17.6,8.7,16+d*4.45,17.6,9.25,0.62,STEEL,0.65);
+    m.limb(16+d*4.05,16,9.35,16+d*4.05,19.55,9.35,0.65,RUBBER);
+    m.limb(16+d*4.35,18.9,10,16+d*3.85,17.35,10.2,1.12,'#493c31');
+    for (let j=0;j<3;j++) {
+      m.limb(16+d*4.7,17+j*0.53,10.76,16+d*3.6,17+j*0.53,11,0.25,'#926c48');
+    }
+    m.limb(16+d*3.2,18.45,10.92,16+d*3.1,17.4,11,0.42,'#62452f');
+
+    m.limb(16+d*1.55,9,8,16+d*1.55,-4,8,0.73,GUNMETAL,0.55);
+    m.limb(16+d*2.5,11.2,9,16+d*2.5,16.7,9,0.7,STEEL,0.5);
+  }
+  for(let i=0;i<7;i++){
+    const x=8.3+i*0.94,y=16.2-1.85*Math.sin(i*0.43);
+    m.limb(x,y-0.94,10,x,y+0.9,10,0.41,BRASS,0.7);
+    m.ball(x,y+0.94,10,0.41,'#854225');
+  }
+  m.limb(16,17.6,8,16,8,8,2.55,GUNMETAL,0.5);
+  m.limb(16,16.4,10.3,16,9.3,10.3,1.2,'#65747c',0.5);
+  m.limb(16,10,8.7,16,-6.6,8.7,1.1,STEEL,0.6);
+  for (const y of [-6.6,1.5,7.1]) {
+    const h = y < 0 ? 3.4 : 1.7;
+    tailoredPanel(m,16,y,0,[[0,-2.1,2.1,10.6],[0.34,-2.6,2.6,11.4],
+      [h-0.3,-2.6,2.6,11.3],[h,-2.2,2.2,10.4]],'#3e4c53');
+    m.limb(14,y+0.42,11.35,18,y+0.42,11.35,0.21,STEEL,0.8);
+  }
+  for (const d of [-1,1]) {
+    m.limb(16+d*1.3,-5.5,11.4,16+d*1.3,-4,11.4,0.42,RUBBER);
+    m.limb(16+d*1.5,2.9,10,16+d*1.5,6.9,10,0.37,'#9ba7a1');
+  }
+  m.limb(15.1,13,11.4,16.9,13,11.4,0.47,BRASS);
+  const helmet = new Model(32, m.k, 16, 18);
+  turretHelmet(helmet,16,18);
+  const [cx,cy] = m.place(16,23.95);
+  for (let i=0;i<helmet.c.length;i++) {
+    if (!helmet.c[i]) continue;
+    const dx = i%helmet.side-helmet.side/2, dy = Math.floor(i/helmet.side)-helmet.side/2;
+    m.plot(cx+dx*0.72,cy+dy*0.72,helmet.z[i],helmet.c[i],helmet.n[i],0,helmet.gloss[i]);
+  }
+}
 
 const TEMPLE = { gold: '#d9a521' };
 
@@ -2428,7 +2482,7 @@ export const MUZZLES = {
   forester: [[16.1, 6.4]], 'forester-ragged': [[16.1, 6.4]], 'forester-druid': [[21.6, 8.8]],
   'forester-hunter': [[16, 2.4]], 'forester-witch': [[20.6, 8.6]], 'forester-witch-plague': [[20.6, 8.6]],
   mechanic: [[19.2, 6.8]], 'mechanic-ragged': [[19.2, 6.8]], 'mechanic-turret': [[19.6, 6.4]],
-  'mechanic-demo': [[21.2, 1]], 'mechanic-mortar': [[16, 8.6]],
+  'mechanic-demo': [[21.2, 1]], 'mechanic-mortar': [[16, MORTAR.y - MORTAR.reach]],
   'mechanic-turret-giant': [[16, -6.6]],
   priest: [[20.6, 3.2]], 'priest-ragged': [[20.6, 3.2]],
   'priest-angel': [[21, -1]], 'priest-monk': [[21, 3.4]], 'priest-inquisitor': [[20.6, 3]],
@@ -2446,12 +2500,12 @@ export const MUZZLES = {
 
 export const RELOAD_FRAMES = RELOAD.frames;
 
-export const FINE_HEROES = /^(sniper|priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
+export const FINE_HEROES = /^(sniper|mechanic|priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
 export const ANGEL_BODY = 1.15;
 export const HERO = { scale: 1.3, center: [16, 18] };
 const BODIES = [[/^priest-angel/, ANGEL_BODY], [/^priest-(monk|inquisitor)/, 1.25], [/^priest(-ragged)?$/, 1.22], [/^priest/, 1.08],
   [/^sorceress-shamaness/, 1.2], [/^sorceress/, 1.35], [/^forester(-ragged)?$|^forester-hunter/, 1.2],
-  [/^mechanic-(turret|mortar)$/, 1.3], [/^mechanic-demo/, 1.2], [/^mechanic-turret-giant/, 1.1], [/^sniper-scope/, 0.84], [/^sniper-marksman/, 0.92],
+  [/^mechanic-(mortar|demo)$/, 0.96], [/^mechanic-turret$/, 1.07], [/^mechanic-turret-giant/, 1.1], [/^sniper-scope/, 0.84], [/^sniper-marksman/, 0.92],
   [/^thunder-raiju/, 1.05], [/^thunder-thor/, 1.2], [/^frost-(hydro|cryo)/, 1.35], [/^frost-kraken/, 1.25], [/^earth-serpent/, 1.25], [/^earth/, 1.25]];
 export const sizeOf = (id) => {
   const body = BODIES.find(([kind]) => kind.test(id));
@@ -2463,11 +2517,21 @@ export function drawHero(id, reload = -1) {
   const side = Math.ceil(28 * size * room) * 2;
   const m = new Model(side * fine, 1.08 * fine * HERO.scale * size, HERO.center[0], HERO.center[1]);
   m.reload = reload;
-  m.fieldDetail = id === 'sniper' || id.startsWith('sniper-');
+  m.fieldDetail = /^(sniper|mechanic)(-|$)/.test(id);
   HEROES[id](m);
   const canvas = m.paint();
   canvas.fine *= fine;
   canvas.span = 32 * fine * HERO.scale;
+  if (id === 'mechanic-mortar') {
+    const tube = mortarTube(m.k, fine), pivot = (MORTAR.y - HERO.center[1]) * m.k;
+    const bed = document.createElement('canvas');
+    bed.width = canvas.width;
+    bed.height = canvas.height;
+    bed.getContext('2d').drawImage(canvas, 0, 0);
+    bed.fine = canvas.fine;
+    canvas.mortar = { bed, tube, pivot };
+    canvas.getContext('2d').drawImage(tube, (canvas.width-tube.width)/2, (canvas.height-tube.height)/2+pivot);
+  }
   return canvas;
 }
 

@@ -7,7 +7,7 @@ import { OUTCOMES, SPIN_TIME, boonOf, gearColor,
 import { ASCEND_TIME, REROLL_PRICE } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LEVEL_MAX, LIVES, levelOf, resistOf } from './balance.js';
-import { BIOMES, cellName } from './field.js';
+import { BIOMES, OPEN_BIOMES, cellName } from './field.js';
 import { SFX_GAPS, play } from './sound.js';
 import { WATER } from './battle.js';
 import { PAGES, pageAt } from './guide.js';
@@ -895,7 +895,7 @@ export class View {
       const box = $('map-list');
       box.textContent = '';
       BIOMES.forEach((biome, i) => {
-        const item = el('li', still ? '' : 'pop');
+        const item = el('li', (still ? '' : 'pop') + (OPEN_BIOMES.includes(biome) ? '' : ' shut'));
         item.style.animationDelay = (i * 0.04).toFixed(2) + 's';
         item.append(el('i', '', String(i + 1)), el('b', '', BIOME_RULES[biome].name));
         box.append(item);

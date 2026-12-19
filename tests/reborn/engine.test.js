@@ -9,7 +9,7 @@ import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOT
   makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
 import { CLASSES, CLASS_BY_ID, STONE_CHANCE, poolOf, roleOf } from '../../site/reborn/js/classes.js';
 import { ODDS, effectOf, rollEvent } from '../../site/reborn/js/events.js';
-import { BIOMES, SIZE, cellName } from '../../site/reborn/js/field.js';
+import { BIOMES, OPEN_BIOMES, SIZE, cellName } from '../../site/reborn/js/field.js';
 
 const MOD = { mod: true };
 const say = (game, user, text, details = {}) => game.feed(user, text, Object.assign({ login: user.toLowerCase() },
@@ -195,12 +195,24 @@ test('игра: в наборе стример пишет номер карты 
   say(game, 'streamer', '13');
   say(game, 'streamer', '0');
   eq(game.state, 'lobby', 'нет такой карты');
+  say(game, 'streamer', '1');
+  eq(game.state, 'lobby', 'закрытая карта не выбирается');
   say(game, 'streamer', '11');
   eq(game.state, 'placing', 'сразу началась');
   eq(game.battle.biome, BIOMES[10]);
   ok(game.members.get('анна').tower && game.members.get('streamer').tower, 'все на поле');
   say(game, 'streamer', '3');
   eq(game.battle.biome, BIOMES[10], 'после набора номер карту не меняет');
+});
+
+test('игра: пока открыто только море — и случайная карта всегда море', () => {
+  eq(OPEN_BIOMES, ['sea']);
+  for (let seed = 1; seed <= 5; seed++) {
+    const { game } = makeGame({ seed });
+    game.open();
+    game._placing();
+    eq(game.battle.biome, 'sea');
+  }
 });
 
 test('камни навыков: без вебки и при очереди больше 3 человек выбирают сразу двое, у каждого свой отсчёт', () => {
@@ -805,11 +817,22 @@ test('каждая сотая волна — победа: минута на э�
   say(other, 'Гена', 'привет');
   toWave(other);
   other.wave = SUMMIT_EVERY * 2;
+  other.faster();
+  other.state = 'break';
+  other.left = 0;
+  other.wave -= 1;
+  other.step(0.1);
+  eq(other.wave, SUMMIT_EVERY * 2, 'волна с Диабло');
+  eq(other.speed, 1, 'началась — скорость снова обычная');
   other.battle.spawns = [];
   other.battle.mobs = [];
   other.step(0.1);
   eq(other.state, 'summit');
-  runFor(other, SUMMIT_TIME + 0.2);
+  other.faster();
+  other.faster();
+  runFor(other, SUMMIT_TIME / 2);
+  eq(other.state, 'summit', 'в ускоренной игре минута на экране — настоящая');
+  runFor(other, SUMMIT_TIME / 2 + 0.2);
   ok(other.state === 'over' || other.state === 'ascend', 'не продолжили — итоги');
   ok(other.results.victory && other.results.passed === SUMMIT_EVERY * 2, 'все двести волн засчитаны');
 });

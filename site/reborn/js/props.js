@@ -33,37 +33,96 @@ const GRENADES = {
   },
 };
 
-const DRONES = { attack: ['#57534e', '#f97316'], air: ['#3f6212', '#a3e635'] };
+function machineSprite(m) {
+  const image = m.paint();
+  image.fine *= 3;
+  return image;
+}
+
+const IRON = '#35424a', RIM = '#7c8d92', BLACK_STEEL = '#202830';
 
 export function drawMiniTurret() {
-  const m = new Model(18, 1);
-  m.egg(9, 9.4, 1.6, 5.6, 5.6, 1.6, '#3f3f46', 0.3);
-  m.egg(9, 9.6, 3.4, 4, 4, 2, '#78716c', 0.5);
-  m.limb(9, 9, 4.6, 9, 1.4, 4.6, 0.95, '#27272a', 0.6);
-  m.limb(9, 3, 4.8, 9, 1.2, 4.8, 1.15, '#18181b', 0.4);
-  m.ball(9, 9.4, 5.6, 1.4, '#f43f5e', 0.8);
-  return m.paint();
+  const m = new Model(60, 3, 9, 9);
+  function plate(x, y, w, h, z, color, cut = 0.45) {
+    const a=x-w/2, b=x+w/2, top=y-h/2, bottom=y+h/2;
+    const corners = [[a+cut,top],[b-cut,top],[b,top+cut],[b,bottom-cut],
+      [b-cut,bottom],[a+cut,bottom],[a,bottom-cut],[a,top+cut]];
+    m.sheet(corners.map(([u,v])=>[u,v+0.45]),z-0.25,BLACK_STEEL);
+    m.sheet(corners,z,color);
+    m.limb(a+cut,top+0.12,z+0.08,b-cut,top+0.12,z+0.08,0.14,RIM,0.35);
+  }
+  for (const d of [-1,1]) {
+
+    m.limb(9+d*1.2,10,1,9+d*5.55,15.5,1,0.81,IRON,0.55);
+    plate(9+d*5.45,15.5,2.35,2.2,2.4,BLACK_STEEL,0.33);
+    m.limb(9+d*3.1,12.5,2,9+d*5,14.9,2.1,0.4,STEEL,0.5);
+    m.limb(9+d*2,11,1,9+d*5.4,7.8,1,0.65,IRON);
+    plate(9+d*5.4,8.1,1.9,1.65,2,BLACK_STEEL,0.25);
+    plate(9+d*4.8,10.7,2.55,4.4,3,'#526353');
+    for (let j=0;j<3;j++) {
+      const u=9+d*(3.7+j*0.83);
+      m.limb(u,9.2+j*0.21,4,u,10.9+j*0.21,4,0.36,'#d69539',0.75);
+    }
+  }
+  m.limb(9,9,5,9,0.25,5,1.92,BLACK_STEEL,0.45);
+  m.limb(8.54,7,6.82,8.54,0.18,6.82,0.62,STEEL,0.65);
+  const muzzleY = -1.9;
+  plate(9,muzzleY+1.25,4.95,2.5,7.65,IRON,0.36);
+  plate(9,muzzleY+0.33,3.5,0.55,8.1,BLACK_STEEL,0.14);
+  plate(9,3.45,4.35,0.88,7.6,IRON,0.22);
+  plate(9,6.14,4.78,1.1,7.6,IRON,0.22);
+  plate(9,10.4,6.6,7.8,7.2,BLACK_STEEL);
+  plate(9,9.7,5.75,5.65,7.7,'#647581');
+  for (let j=0;j<3;j++) plate(9,8+j*1.07,3.6,0.55,8.3,BLACK_STEEL,0.12);
+  plate(9,12.25,5.28,0.96,8.4,'#b2612b',0.17);
+  plate(9,13.45,2.7,1.95,8.7,BLACK_STEEL);
+  m.limb(8.45,13.4,9,9.55,13.4,9,0.4,'#ffbe55',0.8);
+  const image = machineSprite(m);
+  image.muzzle = (9 - muzzleY) * m.k / image.fine;
+  return image;
 }
 
-export function drawDrone(kind, frame) {
-  const m = new Model(18, 1), [body, light] = DRONES[kind];
-  for (const [x, y] of [[3.6, 3.6], [14.4, 3.6], [3.6, 14.4], [14.4, 14.4]]) {
-    m.limb(9, 9, 3, x, y, 3.4, 0.7, '#3f3f46');
-    m.egg(x, y, 3.6, 2.9, 2.9, 0.3, '#6b7280');
-    const [ax, ay] = frame ? [2.6, 0] : [0, 2.6];
-    m.limb(x - ax, y - ay, 4.1, x + ax, y + ay, 4.1, 0.4, '#e5e7eb');
-    m.ball(x, y, 4.3, 0.6, '#27272a');
+function rotor(m,x,y,phase) {
+  m.egg(x,y,4.1,2.86,2.86,0.22,BLACK_STEEL);
+  m.egg(x,y,4.35,2.45,2.45,0.12,'#48565d');
+  for(let j=0;j<3;j++){
+    const a=phase+j*2*Math.PI/3;
+    m.limb(x,y,4.7,x+2.23*Math.cos(a),y+2.23*Math.sin(a),4.75,0.31,'#becac7',0.5,0.46);
   }
-  m.egg(9, 9.4, 3.4, 3.4, 4.2, 2.2, body, 0.5);
-  if (kind === 'attack') {
-    m.egg(9, 9.6, 6, 2.3, 3.2, 1.8, '#b91c1c', 0.6);
-    m.limb(9, 6.2, 6.6, 9, 4.6, 7.4, 0.35, '#3f3f46');
-  }
-  if (kind === 'air') m.egg(9, 12.4, 4.6, 2, 1.4, 1, '#d6b478');
-  m.ball(9, 7.4, 5.4, 0.8, light, 1);
-  return m.paint();
+  m.ball(x,y,5.2,0.7,IRON,0.5);
+  m.ball(x,y,5.8,0.34,METAL,0.8);
 }
 
+export function drawDrone(kind,frame) {
+  const m = new Model(60,3,9,9), attack = kind === 'attack';
+  const shell = attack ? '#a64b2e' : '#337677', stripe = attack ? '#ffb24d' : '#8de1ce';
+  for(const d of [-1,1]){
+    for(const end of [-1,1]){
+      const x=9+d*(attack ? 5 : end<0 ? 6.3 : 5.6), y=9+end*(attack ? 5.8 : 4.45);
+      m.limb(9+d*1.5,9+end*1.6,3,x,y,3.5,1.03,IRON,0.3,0.71);
+      m.limb(9+d*2,9+end*2,3.94,x,y,4,0.31,shell);
+      rotor(m,x,y,frame*d*end*Math.PI/6+d*0.3);
+    }
+  }
+  if(attack){
+    m.limb(9,5.1,4,9,12.9,4,2.45,IRON,0.5);
+    m.limb(9,5.4,5.6,9,11.8,5.6,1.35,shell,0.35,2.3);
+    m.limb(9,5,6,9,2.2,6,1.3,shell,0.35,0.34);
+    for(const y of [7.2,11.6])m.limb(7.15,y,7.25,10.85,y,7.25,0.49,BLACK_STEEL);
+    for(const d of [-1,1])m.limb(9,10.2,7.64,9+d*1.2,8.9,7.64,0.36,stripe);
+    m.ball(9,4.9,7.1,0.68,stripe,0.7);
+  }else{
+    m.limb(9,6.1,4.8,9,12.8,4.8,2.67,shell,0.3,1.75);
+    for(const d of [-1,1]){
+      m.limb(9+d*2.5,10.3,5.3,9+d*2.95,4.6,5.7,0.8,IRON);
+      m.limb(9+d*2.95,5.4,6,9+d*3,4.4,6,0.79,stripe);
+      for(let j=0;j<3;j++)m.limb(9+d*1.9,8.6+j*1.25,7.2,9-d*1.9,10.1+j*1.25,7.2,0.21,'#e1c698');
+    }
+    m.limb(7.4,6,7.2,10.6,6,7.2,0.71,BLACK_STEEL);
+    m.limb(8.15,5.85,7.85,9.85,5.85,7.85,0.44,stripe);
+  }
+  return machineSprite(m);
+}
 
 const BIRD = { flap: [1, 0.72, 0.42], lift: [0, 1, 2], feathers: ['#5a3a1e', '#7c4a22', '#94602f', '#7c4a22', '#a0703e'] };
 
@@ -778,8 +837,6 @@ export function drawIcicle(length) {
   put(w - 1, Math.floor(mid), '#ffffff');
   return canvas;
 }
-
-
 
 const RUINS = {
   grass: { stone: '#9a9284', light: '#b3ab9c', dark: '#6f685d', floor: '#7d766a', moss: '#5f8f3a' },

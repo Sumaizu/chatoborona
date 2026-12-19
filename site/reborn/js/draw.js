@@ -8,7 +8,7 @@ import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_F
   boulderSprite, hillockSprite, grenadeSprite, droneSprite, miniTurretSprite, birdSprite, hawkSprite, snareSprite, trapSprite, cauldronSprite, mobSprite, moundSprite, nukeSprite, phoenixSprite, pixelsOf,
   rocketSprite, shellSprite, splitSprite, starSprite, tintSprite, ventSprite, wallSprite } from './sprites.js';
 import { BREWS, SOILS, drawRootWall } from './props.js';
-import { ANGEL_BODY, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
+import { ANGEL_BODY, MORTAR, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
 import { gearColor } from './gacha.js';
 
 export const BOARD = EDGE * 2 + CELL * SIZE;
@@ -38,6 +38,7 @@ const BLAST_TONES = { warm: ['#fff3b0', '#ffd84a', '#ff9a1f', '#e2531f', '#6b5a5
   flash: ['#ffffff', '#fefce8', '#fef08a', '#d4d4d8', '#71717a'],
   emp: ['#ecfeff', '#a5f3fc', '#22d3ee', '#0e7490', '#164e63'],
   steel: ['#f8fafc', '#e2e8f0', '#94a3b8', '#64748b', '#334155'] };
+const MINI_ZOOM = 3.2 / 1.5;
 const DRONE_LIFT = 18;
 const NUKE_ARC = 90;
 const SHARD_ARC = 12;
@@ -147,7 +148,89 @@ const BEAM = { core: 2.6, mid: 6, outer: 12, twist: 0.11, spin: 7, coil: 5.5, fl
 const VENOM = { toxic: 'rgba(132, 204, 22, .9)', plague: 'rgba(91, 33, 182, .9)' };
 const GAS = { toxic: ['rgba(201, 246, 120, .8)', 'rgba(101, 163, 13, .45)'],
   plague: ['rgba(180, 160, 255, .75)', 'rgba(46, 16, 101, .5)'] };
-const NET = { bend: 0.55 };
+const castNets = [];
+function castNetSprite(drone) {
+  const key = drone ? 1 : 0;
+  if (castNets[key]) return castNets[key];
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 160;
+  const g = canvas.getContext('2d');
+  g.translate(80,80);
+  g.lineJoin = g.lineCap = 'round';
+  const shade = drone ? '#102731' : '#392316';
+  const cord = drone ? '#a9ced2' : '#e0b979';
+  const rim = drone ? '#6d9fa6' : '#bb8347';
+  const knots = drone ? 8 : 10;
+  const point = i => {
+    const a = (i+0.5)*Math.PI*2/knots;
+    const r = drone ? 63 : 62+3*Math.sin(3*a);
+    return [Math.cos(a)*r,Math.sin(a)*r];
+  };
+  function border() {
+    g.beginPath();
+    g.moveTo(...point(0));
+    for (let i=0;i<knots;i++) {
+      const [x,y] = point(i), [u,v] = point(i+1);
+      const sag = drone ? 0.47 : 0.425;
+      g.quadraticCurveTo((x+u)*sag,(y+v)*sag,u,v);
+    }
+    g.closePath();
+  }
+  function stroke(color, width) {
+    g.lineWidth = width;
+    g.strokeStyle = color;
+    g.stroke();
+  }
+  g.save();
+  border();
+  g.clip();
+  const depth = g.createRadialGradient(-5,-6,19,0,0,66);
+  depth.addColorStop(0,'rgba(8,16,21,0)');
+  depth.addColorStop(1,'rgba(8,16,21,.38)');
+  g.fillStyle = depth;
+  g.fillRect(-70,-70,140,140);
+  for (const [width,color] of [[5.2,'rgba(16,15,19,.65)'],[2.85,cord]]) {
+    g.beginPath();
+    for (const sign of [-1,1]) {
+      for (let i=-3;i<3;i++) {
+        const u = (i+0.5)*(drone ? 29 : 25);
+        g.moveTo(u-84*sign,-84);
+        g.quadraticCurveTo(u*1.32,-5,u+84*sign,84);
+      }
+    }
+    stroke(color,width);
+  }
+  g.restore();
+  border();
+  stroke(shade,8);
+  stroke(rim,5);
+  g.setLineDash([5,7]);
+  stroke(drone ? '#cde7de' : '#ffe2a4',2.3);
+  g.setLineDash([]);
+  for(let i=0;i<knots;i++){
+    const [x,y]=point(i);
+    g.save();
+    g.translate(x,y);
+    g.rotate(Math.atan2(y,x));
+    g.beginPath();
+    if (drone) {
+      g.moveTo(-7,-8); g.lineTo(5,-8); g.lineTo(10,-4);
+      g.lineTo(10,4); g.lineTo(5,8); g.lineTo(-7,8); g.closePath();
+    } else {
+      g.ellipse(1,0,7,5.8,0,0,Math.PI*2);
+    }
+    stroke(shade,4);
+    g.fillStyle=drone?'#335e68':'#bb7737';
+    g.fill();
+    g.beginPath();
+    g.moveTo(2,-4); g.lineTo(2,4);
+    stroke(drone?'#6cf0e0':'#ffda82',4);
+    g.restore();
+  }
+  castNets[key]=canvas;
+  return canvas;
+}
+
 const POT_SCALE = 0.95 / 2 * 3;
 const STEAM = { toxic: ['rgba(236, 255, 214, .8)', 'rgba(163, 230, 53, .35)'],
   plague: ['rgba(237, 233, 254, .75)', 'rgba(124, 58, 237, .35)'] };
@@ -790,7 +873,6 @@ function sprite(ctx, image, x, y, angle, zoom = ZOOM, lift = 0, steps = TURN_STE
   ctx.restore();
 }
 
-
 const gooShapes = new Map();
 
 function tone(hex, target, t) {
@@ -1024,6 +1106,7 @@ export class Scene {
     this.ground = null;
     this.groundKey = '';
     this.shown = new Map();
+    this.netCasts = new WeakMap();
     this.trails = new Map();
     this.droneSpots = new WeakMap();
     this.bands = new WeakMap();
@@ -1505,6 +1588,10 @@ export class Scene {
     const [mx, my] = points[Math.min(hand, points.length - 1)];
     const a = heavyGun(t) ? pose.angle : turnOf(pose.angle, HERO_TURN_STEPS) * (Math.PI * 2 / HERO_TURN_STEPS);
     const u = MODEL_UNIT * sizeOf(t.look), dx = (mx - HERO_X) * u, dy = (my - HERO_Y) * u;
+    if (pose.look === 'mechanic-mortar') {
+      return { x: pose.x + u * MORTAR.reach * Math.sin(a) / CELL,
+        y: pose.y + (u * (MORTAR.y - HERO_Y - MORTAR.reach * Math.cos(a)) - (pose.lift || 0)) / CELL };
+    }
     return { x: pose.x + (dx * Math.cos(a) - dy * Math.sin(a)) / CELL,
       y: pose.y + (dx * Math.sin(a) + dy * Math.cos(a) - (pose.lift || 0)) / CELL };
   }
@@ -2818,9 +2905,9 @@ export class Scene {
       const x = at(mini.cx), y = at(mini.cy);
       ctx.fillStyle = 'rgba(0, 0, 0, .3)';
       ctx.beginPath();
-      ctx.ellipse(x, y + 5, 9, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 3, 7.3, 4.7, 0, 0, Math.PI * 2);
       ctx.fill();
-      sprite(ctx, miniTurretSprite(), x, y, mini.angle, 1.6, 0, 64);
+      smooth(ctx, miniTurretSprite(), x, y, mini.angle, MINI_ZOOM);
     }
     for (const drone of battle.drones) {
       if (drone.backAt > battle.time) {
@@ -2845,7 +2932,8 @@ export class Scene {
       const image = hawk ? hawkSprite(Math.floor(this.clock * 9 + drone.n) % 3)
         : bird ? birdSprite(Math.floor(this.clock * 12 + drone.n) % 3)
           : droneSprite(drone.kind, Math.floor(this.clock * 24) % 2);
-      sprite(ctx, image, x, y - lift, spot.angle, bird || hawk ? 2 : 1.5, 0, 64);
+      if (bird || hawk) sprite(ctx, image, x, y - lift, spot.angle, 2, 0, 64);
+      else smooth(ctx, image, x, y - lift, spot.angle, 1.5);
       if (bird && (drone.source || drone.tower).runes.has('flock')) {
         const drip = (this.clock * 1.6 + drone.n * 0.37) % 1;
         ctx.globalAlpha = 0.8 * (1 - drip);
@@ -2906,7 +2994,6 @@ export class Scene {
     }
     ctx.globalAlpha = 1;
   }
-
 
   _holyAura(ctx, t, x, y) {
     const pulse = 0.5 + 0.5 * Math.sin(this.clock * 2.4 + t.x);
@@ -3645,7 +3732,6 @@ export class Scene {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-
   _holyRing(ctx, e, share) {
     const x = at(e.x), y = at(e.y), grow = 1 - Math.pow(1 - share, 2.4), r = Math.max(2, e.radius * CELL * grow);
     const fade = 1 - share, band = HOLY_RING.band * CELL;
@@ -3809,7 +3895,6 @@ export class Scene {
     }
     ctx.restore();
   }
-
 
   _leafGlow(ctx, t) {
     const tip = this._muzzle(t), x = at(tip.x), y = at(tip.y);
@@ -4166,7 +4251,7 @@ export class Scene {
         reticle(ctx, x, y - lift, side / 2, 0.55 + 0.1 * Math.sin(this.clock * 6), 0, tone);
       }
       if (mob.charge && mob.charge.until > now) this._chargedOn(ctx, mob, x, y - lift, size);
-      if (mob.netUntil > now) this._netOn(ctx, x, y - lift, size);
+      if (mob.netUntil > now) this._netOn(ctx, mob, x, y - lift, size);
       if (mob.rootUntil > now) this._rootOn(ctx, mob, x, y - lift, size, now);
       if (mob.muteUntil > now && mob.muteUntil > mob.purgeUntil) this._mutedOn(ctx, x, y - lift, size);
       if (mob.rot) this._rotOn(ctx, mob, x, y - lift, size);
@@ -4307,49 +4392,26 @@ export class Scene {
     ctx.drawImage(image, 0, cut, w, h - cut, Math.round(x - w / 2), Math.round(y - h / 2) + cut, w, h - cut);
   }
 
-  _netOn(ctx, x, y, size) {
-    const r = Math.max(9, size * 0.46), ties = [];
-    for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 3 + 0.3;
-      ties.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
-    }
-    const outline = () => {
-      ctx.beginPath();
-      ctx.moveTo(ties[0][0], ties[0][1]);
-      ties.forEach((p, i) => {
-        const q = ties[(i + 1) % ties.length], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-        ctx.quadraticCurveTo(x + (mx - x) * NET.bend, y + (my - y) * NET.bend, q[0], q[1]);
-      });
-      ctx.closePath();
-    };
+  _netOn(ctx, mob, x, y, size) {
+    const cast = this.netCasts.get(mob);
+    const drone = cast ? cast.drone : !(mob.stuck && mob.stuck.kind === 'net');
+    const age = cast ? this.clock - cast.at : 1;
+    const t = Math.min(1,age/0.24);
+    const settle = Math.max(0,1-(age-0.24)/0.16);
+    const open = t < 1 ? 0.2 + 0.96*t*t*(3-2*t) : 1+0.16*settle;
+    const radius = Math.max(10,size*0.48)*open;
     ctx.save();
-    outline();
-    ctx.clip();
-    const fill = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, 0, x, y, r);
-    fill.addColorStop(0, 'rgba(255, 240, 200, .18)');
-    fill.addColorStop(0.7, 'rgba(0, 0, 0, 0)');
-    fill.addColorStop(1, 'rgba(40, 24, 8, .3)');
-    ctx.fillStyle = fill;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    for (const [width, color, shift] of [[1.6, 'rgba(30, 18, 6, .45)', 0.8], [1, 'rgba(214, 180, 120, .95)', 0]]) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      for (let i = -3; i <= 3; i++) {
-        const o = i * r / 2.6;
-        ctx.beginPath();
-        ctx.moveTo(x + o - r + shift, y - r + shift);
-        ctx.quadraticCurveTo(x + o + shift, y + shift - Math.abs(o) * 0.12, x + o + r + shift, y + r + shift);
-        ctx.moveTo(x + o + r + shift, y - r + shift);
-        ctx.quadraticCurveTo(x + o + shift, y + shift - Math.abs(o) * 0.12, x + o - r + shift, y + r + shift);
-        ctx.stroke();
-      }
+    if (cast && t < 1) {
+      x = cast.x+(x-cast.x)*t;
+      y = cast.y+(y-cast.y)*t-4*t*(1-t)*cast.arc;
     }
+    ctx.translate(x,y);
+    ctx.rotate((drone ? 0.12 : -0.18)+(1-t)*(drone ? 1.2 : -1.9));
+    ctx.scale(1,0.94-0.48*(1-t));
+    ctx.imageSmoothingEnabled = true;
+    const extent = radius*1.25;
+    ctx.drawImage(castNetSprite(drone),-extent,-extent,2*extent,2*extent);
     ctx.restore();
-    ctx.strokeStyle = '#8a6a3c';
-    ctx.lineWidth = 2;
-    outline();
-    ctx.stroke();
-    for (const [tx, ty] of ties) square(ctx, tx, ty, 3, '#d6b478');
   }
 
   _rotOn(ctx, mob, x, y, size) {
@@ -4500,14 +4562,19 @@ export class Scene {
       ctx.globalAlpha = t.busy > now && look === t.look ? 0.5 : 1;
       const lift = pose.kick > 0 ? Math.round(pose.kick / KICK * 2) : 0;
       const reload = t.reloadUntil > now && look === t.look ? Math.floor(this.clock * 5) % RELOAD_FRAMES : -1;
-      if (FINE_HEROES.test(look)) {
+      if (FINE_HEROES.test(look) && !heavyGun(t)) {
         if (t.cls.id === 'priest') this._holyAura(ctx, t, x, y);
         const facing = turnOf(pose.angle, HERO_TURN_STEPS) * Math.PI * 2 / HERO_TURN_STEPS;
         const lunge = t.style === 'monk' && pose.staff && this.clock < pose.staff.until ? this._thrust(t) : -1;
         const reach = lunge * STAFF_ROD.lunge * MODEL_UNIT * sizeOf(t.look);
         const mx = lunge > 0 ? x + Math.sin(facing) * reach : x, my = lunge > 0 ? y - Math.cos(facing) * reach : y;
         if (lunge >= 0) this._rod(ctx, t, mx, my + lift, facing, lunge);
-        smooth(ctx, heroSprite(look, t.cls.id === 'sniper' ? reload : -1), mx, my + lift, facing, ZOOM);
+        const body = heroSprite(look, t.cls.id === 'sniper' || t.cls.id === 'mechanic' ? reload : -1);
+        if (body.mortar) {
+          const { bed, tube, pivot } = body.mortar;
+          smooth(ctx, bed, x, y, 0, ZOOM);
+          smooth(ctx, tube, x, y + pivot * ZOOM / body.fine, facing, ZOOM);
+        } else smooth(ctx, body, mx, my + lift, facing, ZOOM);
         if (t.style === 'angel' && !t.planted) this._sword(ctx, t, x, y + lift, facing);
         if (t.style === 'raiju') this._furSparks(ctx, t, x, y + lift, facing);
         if (t.style === 'cryo') this._iceRing(ctx, t, x, y + lift);
@@ -4859,8 +4926,16 @@ export class Scene {
       const launch = (x2, y2, late = 0, head = null) => {
         const tip = away ? { x: event.sx, y: event.sy - (event.high ? DRONE_LIFT / CELL : 0) }
           : this._muzzle(t, event.hand || 0);
+        if (away && !event.high && t.cls.id === 'mechanic' && t.style === 'turret') {
+          const angle = Math.atan2(event.x - event.sx, event.sy - event.y);
+          const reach = miniTurretSprite().muzzle * MINI_ZOOM / CELL;
+          tip.x += Math.sin(angle) * reach;
+          tip.y -= Math.cos(angle) * reach;
+        }
+        const follow = bolt.bullet && !(t.style === 'marksman' && t.runes.has('pierce'));
+        if (follow && event.mob && event.mob.flying) y2 -= LIFT / CELL;
         add({ kind: 'shot', life: Math.max(FLIGHT_MIN, flight - late), x1: tip.x, y1: tip.y, x2, y2, bolt,
-          crit: event.crit, heavy: event.heavy, head, track: t.style === 'enchantress' || t.cls.id === 'thunder' || t.cls.id === 'frost' || t.cls.id === 'earth'
+          crit: event.crit, heavy: event.heavy, head, track: follow || t.style === 'enchantress' || t.cls.id === 'thunder' || t.cls.id === 'frost' || t.cls.id === 'earth'
             ? event.mob : null });
         if (t.cls.id === 'frost' && !t.style) this._pose(t).act = { frame: 'flick', until: this.clock + WATER_FX.flick };
         if (t.cls.id === 'earth' && t.style !== 'serpent') {
@@ -5174,10 +5249,11 @@ export class Scene {
     } else if (event.kind === 'snare') {
       this._sparks(event.mob.x, event.mob.y, ['#5e4429', '#4d7c0f', '#84cc16'], 8, 1.4, 0.4, 2);
     } else if (event.kind === 'net') {
-      const tip = event.sx === undefined ? this._muzzle(t) : { x: event.sx, y: event.sy - DRONE_LIFT / CELL };
-      add({ kind: 'chain', life: 0.3, points: [[tip.x, tip.y], [event.mob.x, event.mob.y]],
-        color: 'rgba(214, 180, 120, .7)' });
-      this._sparks(event.mob.x, event.mob.y, ['#d6b478', '#8a6a3c'], 8, 1.6, 0.4, 2);
+      const drone = event.sx !== undefined;
+      const tip = drone ? { x: event.sx, y: event.sy - DRONE_LIFT / CELL } : this._muzzle(t);
+      const dist = CELL * Math.hypot(event.mob.x-tip.x,event.mob.y-tip.y);
+      this.netCasts.set(event.mob, { at: this.clock, x: at(tip.x), y: at(tip.y), drone,
+        arc: Math.min(19,dist*0.2) });
     } else if (event.kind === 'dig' || event.kind === 'drop' || event.kind === 'swallow') {
       const spot = this.shown.get(event.mob.id) || event.mob;
       add({ kind: 'puff', life: 0.5, x: spot.x, y: spot.y });
@@ -5431,16 +5507,43 @@ export class Scene {
     ctx.fill();
   }
 
+  _tracer(ctx, e, x, y) {
+    const b = e.bolt;
+    if (e.heavy) glow(ctx, x, y, b.width * 3, 'rgba(255, 243, 176, .95)', 0.8);
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = b.width * (e.crit && !e.heavy ? 1.5 : 1);
+    ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(at(e.x1), at(e.y1));
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (b.bullet && e.t >= e.life) {
+      sprite(ctx, bulletSprite(), x, y, Math.atan2(e.x2 - e.x1, -(e.y2 - e.y1)), e.heavy ? 1.6 : 1, 0, 64);
+    }
+  }
+
   _effects(ctx, dt) {
     const next = [];
     for (const e of this.effects) {
       e.t += e.kind === 'banner' ? dt / this.pace : dt;
+      if (e.kind === 'shot' && e.track) {
+        const seen = !e.track.dead || e.bolt.bullet ? this.shown.get(e.track.id) : null;
+        if (seen) {
+          e.x2 = seen.x;
+          e.y2 = seen.y - (seen.lift || 0) / CELL;
+        } else if (e.bolt.bullet && !e.track.dead) {
+          e.x2 = e.track.x;
+          e.y2 = e.track.y - (e.track.flying ? LIFT / CELL : 0);
+        }
+      }
       if (e.t >= e.life) {
         if (e.kind === 'blob') {
           const brew = BREWS[e.tone];
           this._sparks(e.mob.x, e.mob.y, brew.slice(1), 10, 1.6, 0.35, 2);
         }
         if (e.kind === 'shot') {
+          if (e.bolt.look === 'tracer') this._tracer(ctx, e, at(e.x2), at(e.y2));
           this.impacts += 1;
           if (e.bolt.look === 'drop') this._sparks(e.x2, e.y2, SPRAY, e.crit ? 6 : 3, 1.3, 0.22);
           else this._sparks(e.x2, e.y2, [e.crit ? '#ffffff' : e.bolt.color], e.crit ? 5 : 2, 1.2, 0.18);
@@ -5587,11 +5690,6 @@ export class Scene {
         continue;
       }
       if (e.kind === 'shot') {
-        const seen = e.track && !e.track.dead ? this.shown.get(e.track.id) : null;
-        if (seen) {
-          e.x2 = seen.x;
-          e.y2 = seen.y - (seen.lift || 0) / CELL;
-        }
         const b = e.bolt, x = at(e.x1 + (e.x2 - e.x1) * share), y = at(e.y1 + (e.y2 - e.y1) * share);
         if (b.look === 'fireball') {
           this._fireball(ctx, e, share, dt);
@@ -5604,18 +5702,7 @@ export class Scene {
         } else if (b.look === 'wisp') {
           this._wisp(ctx, e, share);
         } else if (b.look === 'tracer') {
-          if (e.heavy) glow(ctx, x, y, b.width * 3, 'rgba(255, 243, 176, .95)', 0.8);
-          ctx.strokeStyle = b.color;
-          ctx.lineWidth = b.width * (e.crit && !e.heavy ? 1.5 : 1);
-          ctx.globalAlpha = 0.9;
-          ctx.beginPath();
-          ctx.moveTo(at(e.x1), at(e.y1));
-          ctx.lineTo(x, y);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          if (b.bullet) {
-            sprite(ctx, bulletSprite(), x, y, Math.atan2(e.x2 - e.x1, -(e.y2 - e.y1)), e.heavy ? 1.6 : 1, 0, 64);
-          }
+          this._tracer(ctx, e, x, y);
         } else if (b.look === 'bolt') {
           const dx = e.x2 - e.x1, dy = e.y2 - e.y1, len = Math.hypot(dx, dy) || 1;
           ctx.strokeStyle = b.color;

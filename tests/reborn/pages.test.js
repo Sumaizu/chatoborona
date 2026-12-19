@@ -581,11 +581,12 @@ test('страницы: в карточке игрока — убийства, �
   ok(card.querySelector('.kind').textContent.startsWith(anya.cls === 'pyro' ? 'Маг огня' : ''), 'класс');
   eq(card.querySelector('.gear-line').textContent, 'Оружие');
   const might = () => card.querySelector('.kind .power').textContent;
-  eq(might(), 'мощь 100', 'белое оружие без улучшений — мощь 100');
+  const kin = 1 + game.battle._kin(anya.tower);
+  eq(might(), 'мощь ' + Math.round(100 * kin), 'белое оружие без улучшений — мощь 100 (с бонусом карты)');
   ok(card.querySelector('.kind .power img.might-icon'), 'со значком мощи');
   no(/КШ|КУ|скор \d|ловкост|интеллект|мастерств/.test(card.textContent), 'статов в карточке нет');
   game.battle.setMods(anya.tower, Object.assign({}, anya.tower.mods, { power: 40 }));
-  await until(() => might() === 'мощь 140', 'мощь обновилась');
+  await until(() => might() === 'мощь ' + Math.round(140 * kin), 'мощь обновилась');
   anya.tower.might = 167.4;
   await until(() => might() === 'мощь 167', 'мощь с бонусом карты — целым числом');
   game.run.effects = [{ kind: 'blessing', id: 'mire' }, { kind: 'curse', id: 'fog' }, { kind: 'blessing', id: 'mire' }];
@@ -780,6 +781,8 @@ test('страницы: в наборе две страницы — карты �
   await until(() => w.document.querySelectorAll('#map-list li').length === 12, 'двенадцать карт');
   ok(!element(w, 'lobby-maps').hidden && text(w, 'lobby-maps').includes('номер карты'), 'сначала — карты');
   ok(text(w, 'map-list').includes('11') && text(w, 'map-list').includes('Море'), 'под номерами');
+  eq(w.document.querySelectorAll('#map-list li.shut').length, 11, 'закрытые — красным');
+  no(w.document.querySelectorAll('#map-list li')[10].classList.contains('shut'), 'море открыто');
   join(game, 'Аня');
   game.left = game.s.lobby - PAGES[0].time - 1;
   await until(() => !element(w, 'lobby-classes').hidden && element(w, 'lobby-maps').hidden, 'классы');
