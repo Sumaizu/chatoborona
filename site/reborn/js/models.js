@@ -149,6 +149,19 @@ class Model {
           continue;
         }
         const n = this.n[i], d = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
+        if (this.fieldDetail) {
+          let occlusion = 0;
+          for (const delta of [-w, -1, 1, w]) {
+            if (this.z[i + delta * 2] > this.z[i] + this.k * 0.6) occlusion += 0.09;
+            if (this.z[i + delta * 5] > this.z[i] + this.k * 1.3) occlusion += 0.055;
+          }
+          const diffuse = Math.max(0, Math.min(1, (d + 0.32) * 0.82 - occlusion));
+          const specular = Math.pow(Math.max(0, 2 * d * n[2] - LIGHT[2]), 18);
+          const shade = mix(tones[0], tones[2], Math.min(1, diffuse * 1.39));
+          const lit = mix(shade, WARM, Math.max(0, diffuse - 0.72) * 0.85);
+          put(x, y, mix(lit, SHINE, specular * (0.08 + this.gloss[i] * 0.55)));
+          continue;
+        }
         let tone = d < 0.05 ? 0 : d < 0.42 ? 1 : d < 0.86 ? 2 : 3;
         if (2 * d * n[2] - LIGHT[2] > 0.97 - this.gloss[i] * 0.12 && d > 0.85) tone = 4;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -189,9 +202,10 @@ function swing(m, cx, cy) {
   return m.reload < 0 ? m : turned(m, cx, cy, RELOAD.tilt[m.reload]);
 }
 
-function turned(m, cx, cy, angle) {
+function turned(m, cx, cy, angle, offsetX = 0) {
   const c = Math.cos(angle), s = Math.sin(angle);
-  const turn = (x, y) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
+  const turn = (x, y) => [cx + (x + offsetX - cx) * c - (y - cy) * s,
+    cy + (x + offsetX - cx) * s + (y - cy) * c];
   return {
     at: turn,
     egg: (x, y, ...rest) => m.egg(...turn(x, y), ...rest),
@@ -844,28 +858,218 @@ function seated(m, o) {
   o.head(m);
 }
 
+
+function fieldPrint(m, fabric, colors) {
+  for (let i = 0; i < m.c.length; i++) {
+    if (m.c[i] !== fabric) continue;
+    const x = (i % m.side) / m.k, y = Math.floor(i / m.side) / m.k;
+    const u = x + 0.13*Math.sin(y*7), v = y + 0.14*Math.cos(x*6);
+    const f = Math.sin(u * 1.7 + Math.sin(v * 2.4)) + Math.cos(v * 2.6 - u)
+      + 0.55 * Math.sin(4 * u + 3 * v);
+    m.c[i] = f < -1 ? colors[0] : f > 1.25 ? colors[1] : f > 0.55 ? colors[2] : fabric;
+  }
+}
+
+
+const either = (value, other) => (value === null ? other : value);
+
+function tailoredPanel(m, x, y, angle, rows, color, folds = 0) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const [cx, cy] = m.place(x, y);
+  const verts = rows.flatMap(([v, l, r]) => [l, r].map(u => [cx + (u*c - v*s)*m.k, cy + (u*s + v*c)*m.k]));
+  const xs = verts.map(p => p[0]), ys = verts.map(p => p[1]);
+  const xmax = Math.ceil(Math.max(...xs)), ymax = Math.ceil(Math.max(...ys));
+  function surface(u, v) {
+    let j = 1;
+    while (j < rows.length - 1 && v > rows[j][0]) j++;
+    const a = rows[j-1], b = rows[j], t = (v-a[0]) / (b[0]-a[0]);
+    const l = a[1] + t*(b[1]-a[1]), r = a[2] + t*(b[2]-a[2]);
+    const f = (2*u-l-r) / Math.max(0.05, r-l);
+    if (Math.abs(f) > 1 || v < rows[0][0] || v > rows[rows.length-1][0]) return null;
+    const crease = Math.sin(3.4*v + 1.7*u + Math.sin(1.6*u)) + 0.45*Math.cos(5*v - 2*u);
+    return a[3] + t*(b[3]-a[3]) - 0.78*f*f - 0.42*f**6 + folds*crease*(0.4+Math.abs(f));
+  }
+  for (let py = Math.floor(Math.min(...ys)); py < ymax; py++) {
+    for (let px = Math.floor(Math.min(...xs)); px < xmax; px++) {
+      const dx = (px+0.5-cx)/m.k, dy = (py+0.5-cy)/m.k;
+      const u = c*dx+s*dy, v = c*dy-s*dx, z = surface(u,v);
+      if (z == null) continue;
+      const du = (either(surface(u-0.12,v), z-0.35) - either(surface(u+0.12,v), z-0.35))/0.24;
+      const dv = (either(surface(u,v-0.12), z-0.35) - either(surface(u,v+0.12), z-0.35))/0.24;
+      m.plot(px, py, z*m.k, color, unit([du*c-dv*s,du*s+dv*c,1]), 0, 0);
+    }
+  }
+}
+
+const PISTOL_X = 21.4, RIFLE_X = 20.35;
+
+function plantedLeg(m, cloth, dark, boot) {
+  tailoredPanel(m, 10.4, 17.2, -0.2, [
+    [-3.8,-0.85,0.75,2.2],[-3,-1.55,1.35,3.1],[0,-1.6,1.6,3.5],[2,-1.1,1.32,3.1],
+  ], boot, 0.04);
+  tailoredPanel(m, 10.7, 16.6, -0.4, [
+    [-2.5,-0.6,1.05,5.8],[-1.55,-2,2.05,6.8],[0,-2.55,2.4,7.1],
+    [2,-2.6,2.1,6.7],[5,-2.4,2.25,5.6],[9,-1.9,2,4.5],[11,-1,1.2,4],
+  ], cloth, 0.15);
+  tailoredPanel(m, 10.5, 16.5, -0.32, [
+    [-1.8,-1.05,1,7.1],[-0.7,-1.8,1.7,7.65],[0.8,-1.5,1.6,7.4],[1.4,-1,0.9,7],
+  ], dark, 0.04);
+}
+
+function fieldOperator(m, o) {
+  const low = o.kneel, torso = low ? 21 : 17.5, w = low ? 5.1 : 5.45;
+  let [lx, ly, rx, ry] = reloadHands(m, o.hands);
+  if (m.reload === 0) {
+    lx = 10.4;
+    ly = torso + 3.5;
+  } else if (m.reload === 1) {
+    lx = 13.2;
+    ly = torso - 6.6;
+  }
+  const [cloth, web, dark] = o.fabric;
+  if (low) plantedLeg(m, cloth, dark, o.boots || '#303326');
+  tailoredPanel(m, 16, torso, low ? 0.16 : 0.08, [[-4,-4,3,7],[-2,-5.8,5.2,8],[1,-5.8,5.8,9],
+    [4,-4.9,5,8],[6,-3.9,4.1,7],[7,-3,3,5]], o.coat, 0.12);
+  for (const d of [-1,1]) {
+    const y = torso + d * (low ? 1.2 : 0.65);
+    const x = 16 + d*w, hx = d < 0 ? lx : rx, hy = d < 0 ? ly : ry;
+    const reach = Math.max(1,Math.hypot(hx-x,hy-y));
+    const axis = Math.atan2(x-hx,hy-y);
+    const brace = d < 0 && !o.sidearm && m.reload < 0;
+    const bend = o.sidearm && d < 0 && m.reload < 0 ? -1.25 : brace ? 0 : -d * Math.min(1.85, reach * 0.19) * (y - hy) / reach;
+    const h = brace ? (low ? 8.6 : 10.9) : low ? 9.5 : 10.3;
+    const rows = [[-2.35,-0.92,1.06,9.1],[-1.65,-1.85,1.93,10.2],
+      [-0.65,-2.17,2.15,10.61],[0,-2.18,2.17,10.71]];
+    for (const [t,f,r,z] of [[0.14,0.45,2.12,10.58],[0.29,0.83,1.98,10.22],
+      [0.39,0.98,1.94,10.02],[0.47,1,1.95,9.86],[0.54,0.95,1.88,10.02],
+      [0.62,0.8,1.79,10.24],[0.73,0.57,1.57,h+0.1],[0.87,0.27,1.18,h]]) {
+      const mid = bend*f;
+      rows.push([t*reach,mid-r,mid+r,z]);
+    }
+    tailoredPanel(m,x,y,axis,rows,cloth,0.11);
+    const ex = x-Math.sin(axis)*reach*0.54+Math.cos(axis)*bend*0.95;
+    const ey = y+Math.cos(axis)*reach*0.54+Math.sin(axis)*bend*0.95;
+    const angle = Math.atan2(ex-x,y-ey);
+    const a = Math.atan2(ex-hx,hy-ey), len = Math.max(1.2,Math.hypot(hx-ex,hy-ey));
+    const band = (v,z,r,shade) => {
+      const bx = ex-Math.sin(a)*v, by = ey+Math.cos(a)*v;
+      m.limb(bx-r*Math.cos(a),by-r*Math.sin(a),z,bx+r*Math.cos(a),by+r*Math.sin(a),z,0.3,shade);
+    };
+    band(len*0.61,h+0.02,1.15,dark);
+    band(len*0.68,h+0.05,1.03,web);
+    tailoredPanel(m,hx,hy,a,[[-Math.max(0.6,len*0.38),-1,1,h],[-0.25,-1.25,1.15,h+0.48],
+      [0.65,-1.12,1.18,h+0.42],[1.28,-0.78,0.9,h+0.1]],o.glove,0.04);
+    for (let n=-1;n<=2;n++) {
+      const u = (n-0.5)*0.53, tx = hx+u*Math.cos(a), ty = hy+u*Math.sin(a);
+      m.limb(tx-0.45*Math.sin(a),ty+0.45*Math.cos(a),h+0.43,
+        tx-1.38*Math.sin(a),ty+1.38*Math.cos(a),h+0.12,0.28,o.glove,0,0.21);
+    }
+    m.limb(hx+d*Math.cos(a),hy+d*Math.sin(a),h+0.1,hx-0.8*Math.sin(a),hy+0.8*Math.cos(a),h+0.6,0.44,o.glove,0,0.29);
+    tailoredPanel(m,x,y,angle,[[-1.4,-1.38,1.24,10.8],[-0.95,-1.46,1.35,11.05],
+      [0.72,-1.32,1.26,11.1],[1.2,-0.88,0.89,10.65]],dark,0.035);
+    tailoredPanel(m,x,y,angle,[[-1.18,-1.1,1,11.04],[-0.9,-1.2,1.05,11.21],
+      [0.52,-1.1,1.06,11.26],[0.95,-0.7,0.71,10.96]],cloth,0.045);
+    const strap = x-d*1.1;
+    tailoredPanel(m,strap,y,-d*0.16,[[-2.3,-0.65,0.68,10.2],[0,-0.8,0.78,11.3],
+      [2.8,-0.83,0.8,10.2],[5,-0.73,0.6,8.6]],web,0.04);
+    m.limb(strap-0.72,y,11.36,strap+0.72,y,11.36,0.25,dark);
+    const pouch = x-d*1.88;
+    tailoredPanel(m,pouch,y,0,[[2,-1.1,1.1,9],[2.5,-1.45,1.35,10.1],
+      [4.9,-1.32,1.28,9.9],[5.55,-1.12,1.05,9.1]],dark,0.05);
+    tailoredPanel(m,pouch,y,0,[[2.4,-1.34,1.3,10.2],[3.6,-1.28,1.28,10.5],
+      [4.1,-0.95,0.87,10.25]],web,0.04);
+    m.limb(pouch,y+3.4,10.5,pouch,y+4.8,10,0.24,dark);
+  }
+  const angle = m.reload < 0 ? 0 : RELOAD.tilt[m.reload];
+  o.weapon(turned(m, rx, ry, angle, rx - 16));
+  if (!o.sidearm && m.reload < 0) {
+    const z = low ? 10.1 : 13.35;
+    for (let i = 0; i < 3; i++) {
+      const y = ly - 1.25 + i * 0.58;
+      m.limb(rx + 0.78, y, z, rx + 1.15, y + 0.18, z - 0.45, 0.33, o.glove, 0, 0.23);
+    }
+    m.limb(lx - 0.75, ly + 0.6, z, rx + 0.35, ly - 0.3, z + 0.15, 0.51, o.glove, 0, 0.37);
+  }
+  magazine(m,lx,ly,low ? 9.4 : 10);
+  o.head(m);
+}
+
+function headset(m, y, w, color) {
+  for (const d of [-1, 1]) {
+    const x = 16 + d * w;
+    m.egg(x, y, 11.6, 1.45, 2.3, 1.55, '#202426');
+    m.limb(x, y - 0.9, 12.7, x, y + 0.9, 12.7, 0.95, color);
+    m.limb(x + d * 0.2, y, 13.6, x - d * 1.6, y + 0.6, 14, 0.28, '#363934', 0.4);
+  }
+}
+
+function fieldHood(m) {
+  let seed = 61;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const greens = ['#334632', '#526337', '#778143', '#a39a56', '#656333', '#869753'];
+  for (let layer = 0; layer < 3; layer++) {
+    const count = 34 - layer * 5;
+    for (let i = 0; i < count; i++) {
+      const a = -1.06 + 5.26 * (i + random() * 0.7) / count;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const x = 16 + (6.1 - layer * 1.55) * dx, y = 20.5 + (5.3 - layer * 1.35) * dy;
+      const z = 10 + layer * 1.6 + random(), len = 1.1 + random() * 2.45;
+      const tip = x + dx * len * 0.87 + random() * 3.6 - 1.8, end = y + dy * len + 1.65;
+      m.limb(x, y, z, tip, end, z - 2, 1.15, '#303c26', 0, 0.1);
+      const length = Math.hypot(tip-x,end-y);
+      tailoredPanel(m,x,y,Math.atan2(x-tip,end-y),[[0,-0.54,0.65,z+1.3],
+        [length*0.45,-0.8,0.63,z+0.25],[length*0.72,-0.42,0.6,z-0.2],
+        [length,-0.16,0.31,z-0.85]],greens[Math.floor(random()*6)],0.12);
+    }
+  }
+  m.egg(16, 20, 12.8, 4.3, 4.1, 2.9, '#697a43');
+  for (const d of [-1, 1]) {
+    m.limb(16 + d * 0.5, 16.9, 14, 16 + d * 3.4, 16.5, 13.8, 0.92, '#151f1c');
+    m.limb(16 + d, 16.6, 14.8, 16 + d * 2.65, 16.4, 14.6, 0.32, '#95b5a5', 0.85);
+    m.limb(16 + d * 4, 17, 14.4, 16, 18.2, 15.6, 0.81, '#778347', 0, 0.5);
+  }
+  fieldPrint(m, '#697a43', ['#394c2c', '#a7a45f', '#575c30']);
+}
+
 function recruit(m) {
-  hero(m, {
-    coat: '#5b6b3a', dark: '#4a5a2c', sleeve: SKIN, boots: '#3b3326', slim: true, hands: [14.9, 11.6, 17.1, 11.6],
-    chest: (q) => q.dot(16, 14.4, METAL, 30),
+  fieldOperator(m, {
+    fabric: ['#737c48', '#b7a06c', '#443f2e'],
+    coat: '#5b6b3a', glove: '#433c2a', sidearm: true, hands: [10.8, 20.9, PISTOL_X, 11.6],
     weapon: (q) => {
       q.limb(16, 12.6, 10.4, 16, 11, 10.4, 0.8, '#3f444d');
       q.limb(16, 11.6, 11.2, 16, 7, 11.4, 0.85, '#4b5563', 0.7);
-      q.dot(15.5, 6.8, '#cbd5e1', 40);
+      q.limb(15.45, 7.2, 12, 16.55, 7.2, 12, 0.25, '#abb2b2');
     },
     head: (q) => {
-      q.ball(16, 17, 11.2, 4.4, SKIN);
-      q.ball(16, 18.4, 12.3, 3.5, '#4a3524');
+      q.egg(16, 17.5, 11, 4.5, 4.5, 3.6, '#513824');
+      q.egg(16, 13.6, 12.8, 4.25, 2.4, 0.6, '#373d28');
+      q.egg(16, 13.4, 13.3, 4, 2.15, 0.52, '#788048');
+      q.egg(16, 17, 13.2, 4.45, 4.25, 2.65, '#899054');
+      for (const d of [-1, 1]) {
+        q.limb(16, 17, 15.85, 16 + d * 3.5, 18.9, 14.3, 0.14, '#535b36');
+        q.limb(16, 17, 15.85, 16 + d * 2, 14, 14.5, 0.15, '#535b36');
+      }
+      for (let i = 0; i < 6; i++) {
+        const angle = i*Math.PI/3 + 0.2;
+        for (let j = 0; j < 8; j++) {
+          const r = j/9, t = (j+1)/9;
+          const point = f => [16+4.45*f*Math.cos(angle),17+4.25*f*Math.sin(angle),13.2+2.65*Math.sqrt(1-f*f)];
+          q.limb(...point(r),...point(t),0.075,'#596237');
+        }
+      }
+      q.ball(16, 17, 15.9, 0.38, '#545f34');
+      q.limb(14.55, 14, 15.15, 17.45, 14, 15.15, 0.47, '#4a4f2f');
+      q.limb(15, 14, 15.56, 17, 14, 15.56, 0.2, '#ddc98c');
+      headset(q, 17, 4.6, '#555942');
     },
   });
 }
 
-const GHILLIE = ['#4d6b2f', '#6b7d3a', '#3f5626', '#7a6a3a', '#5a7a35', '#8a7d45'];
-
 function ghillie(m) {
-  seated(m, {
-    coat: '#556b2f', dark: '#3f5626', sleeve: '#4d6b2f', legs: '#4d6b2f', boots: '#3a3326', glove: '#3f4a2a',
-    kneel: true, hands: [15.2, 17, 16.7, 11.5],
+  fieldOperator(m, {
+    fabric: ['#4e612f', '#88834e', '#323b25'],
+    coat: '#556b2f', glove: '#3f4a2a',
+    kneel: true, hands: [RIFLE_X - 1, 11.1, RIFLE_X, 15.3],
     weapon: (q) => {
       q.limb(16, 23, 8, 16, 17, 8.3, 1.5, '#4b3f2a');
       q.limb(16, 17.5, 8.6, 16, 9, 8.6, 1.1, '#2d323b', 0.5);
@@ -878,45 +1082,21 @@ function ghillie(m) {
       q.limb(14, 11.5, 11.2, 18, 11.5, 11.2, 0.7, '#4b5563', 0.6);
       q.limb(16, 11.5, 12.4, 16, 10.3, 12.4, 0.6, '#4b5563', 0.6);
     },
-    head: (q) => q.ball(16, 20.5, 10.6, 4.4, '#4d6b2f'),
+    head: fieldHood,
   });
-  let seed = 11;
-  const roll = () => {
-    seed = seed * 16807 % 2147483647;
-    return seed / 2147483647;
-  };
-  const surface = (x, y) => {
-    const head = Math.hypot(x - 16, y - 20.5), body = ((x - 16) / 6.8) ** 2 + ((y - 21.5) / 5.4) ** 2;
-    if (head < 4.4) return 10.6 + Math.sqrt(4.4 * 4.4 - head * head);
-    if (body < 1) return 5 + 4.2 * Math.sqrt(1 - body);
-    return 6.5;
-  };
-  for (let k = 0; k < 90; k++) {
-    const a = roll() * Math.PI * 2, r = Math.sqrt(roll()), x = 16 + Math.cos(a) * r * 8.5;
-    const y = 18.5 + Math.sin(a) * r * 7.5;
-    if (Math.abs(x - 16) < 2.4 && y < 17.5) continue;
-    const turn = roll() * Math.PI * 2, length = 1 + roll() * 1.4, z = surface(x, y) + 0.4;
-    m.limb(x, y, z, x + Math.cos(turn) * length, y + Math.sin(turn) * length, z + 0.3, 0.5,
-      GHILLIE[Math.floor(roll() * GHILLIE.length)], 0, 0.2);
-  }
 }
 
-const CAMO = ['#2f4a22', '#7a8b4a', '#5b4a2a', '#3d5229'];
-
 function assault(m) {
-  hero(m, {
-    coat: '#4f6b35', dark: '#3d5229', sleeve: '#557538', boots: '#3a3326', glove: '#2f3a24', slim: true,
-    hands: [17, 7.2, 15, 10.6],
-    chest: (q) => {
-      const spots = [[11, 16], [13.5, 21], [19, 15.5], [21, 20], [16.5, 23], [10.5, 20.5], [20, 23], [12.5, 17.5]];
-      spots.forEach(([x, y], i) => q.egg(x, y, 9.1, 1.5, 1.1, 0.5, CAMO[i % CAMO.length]));
-    },
+  fieldOperator(m, {
+    fabric: ['#58684a', '#a49a70', '#303a30'],
+    coat: '#4f6b35', glove: '#2f3a24',
+    hands: [RIFLE_X - 1, 7.9, RIFLE_X, 11.2],
     weapon: (q) => {
       q.limb(16, 15, 11.8, 16, 11.5, 12.0, 1.35, '#2d323b');
       q.limb(16, 11.5, 12.2, 16, 6, 12.3, 1.15, '#3f444d', 0.5);
       q.limb(16, 11, 13.2, 16, 6.4, 13.2, 0.4, '#6b7280', 0.6);
       q.ball(16, 9, 13.6, 0.9, '#111827', 0.8);
-      q.dot(15.5, 8.4, '#ef4444', 60);
+      q.ball(16, 8.55, 14.38, 0.34, '#ec6842', 0.6);
       q.limb(17.1, 8.6, 11.6, 18.2, 9.6, 11.3, 0.75, '#2d323b');
       q.limb(18.2, 9.6, 11.3, 18.9, 11, 11.0, 0.7, '#2d323b');
       q.limb(16, 6, 12.3, 16, 0.5, 12.4, 0.95, '#4b5563', 0.4);
@@ -925,33 +1105,52 @@ function assault(m) {
       q.limb(16, -3.4, 12.6, 16, -4.9, 12.6, 0.6, '#6b7280', 0.6);
     },
     head: (q) => {
-      q.egg(16, 17.2, 11.4, 6.1, 5.9, 0.7, '#3d4b2a');
-      q.egg(16, 17.2, 12, 5.4, 5.2, 3.2, '#4b5d33', 0.3);
-      for (const [x, y, c] of [[14.2, 15.6, CAMO[0]], [17.8, 18.6, CAMO[2]], [15.6, 19.4, CAMO[1]]]) {
-        q.egg(x, y, 14.6, 1.1, 0.9, 0.5, c);
+      headset(q, 17.5, 5.4, '#474f41');
+      q.egg(16, 17.5, 11.8, 5.65, 5.65, 2.9, '#222b24');
+      q.egg(16, 17.5, 12.7, 5.35, 5.35, 3.35, '#71805a');
+      for (const d of [-1, 1]) {
+        q.limb(16 + d * 4.1, 15, 14.6, 16 + d * 4.4, 19, 14.45, 0.65, '#30382e');
+        for (let j = 0; j < 4; j++) q.ball(16 + d * (4.1 + j * 0.08), 15.6 + j, 15.1, 0.29, '#aca687');
+        q.limb(16 + d * 0.8, 13, 14.3, 16 + d * 3.4, 12.9, 13.7, 1, '#232b27');
+        q.limb(16 + d, 12.65, 15, 16 + d * 3.1, 12.5, 14.4, 0.5, '#a86d31', 0.85);
+        q.limb(16 + d * 2.1, 14.4, 15.5, 16 + d * 2.5, 20.9, 14.9, 0.36, '#484c3a');
       }
+      q.limb(14.6, 20.8, 14.9, 17.4, 20.8, 14.9, 0.75, '#33392c');
+      q.limb(15, 20.8, 15.6, 17, 20.8, 15.6, 0.32, '#d2c195');
+      fieldPrint(q, '#71805a', ['#434e32', '#b9af7a', '#827352']);
     },
   });
 }
 
 function marksman(m) {
-  seated(m, {
-    coat: '#8a6a3c', dark: '#6b5230', sleeve: '#94723f', legs: '#4f3d24', boots: '#2a2018', glove: '#4a3b26',
+  fieldOperator(m, {
+    fabric: ['#946d42', '#c2a677', '#493d2b'],
+    coat: '#8a6a3c', boots: '#2a2018', glove: '#4a3b26',
     kneel: true,
-    hands: [15.2, 16.5, 16.7, 10.5],
+    hands: [RIFLE_X - 1, 10.2, RIFLE_X, 14.6],
     weapon: (q) => {
       q.limb(16, 23, 8, 16, 17.5, 8.2, 1.5, WOOD);
       q.limb(16, 17.5, 8.4, 16, 5, 8.4, 0.95, '#5c3d22');
       q.limb(16, 5, 8.5, 16, -6, 8.5, 0.5, STEEL, 0.6);
-      q.dot(15.5, -5.5, '#cbd5e1', 40);
+      for (const y of [2.8, 3.55, 4.3]) q.limb(15.4, y, 9, 16.6, y, 9, 0.28, '#9d7849');
+      q.limb(16, 12.7, 11, 16, 7.3, 11.2, 0.97, '#303735', 0.4);
+      q.limb(15, 7.4, 11.4, 17, 7.4, 11.4, 0.49, '#92b6ae', 0.8);
+      q.limb(16, -4.7, 8.9, 16, -6, 8.9, 0.64, '#38403e');
     },
     head: (q) => {
-      q.egg(16, 21, 11, 4.6, 4.5, 3, '#6b5a3a', 0.3);
-      q.limb(16, 18, 13.4, 16, 17, 13.4, 0.8, '#3f444d');
-      for (const x of [15, 17]) {
-        q.limb(x, 17.2, 13.2, x, 15.4, 13.2, 0.6, '#1f2937');
-        q.dot(x - 0.5, 14.8, '#4ade80', 60);
+      headset(q, 20.6, 4.6, '#665537');
+      q.egg(16, 21, 11.8, 6.6, 5.85, 0.85, '#56432e');
+      q.egg(16, 20.8, 12.35, 6.4, 5.6, 0.8, '#bc9a63');
+      q.egg(16, 20.8, 12.9, 5.9, 5.15, 0.62, '#937143');
+      q.egg(16, 21, 13.2, 4.95, 4.45, 1.6, '#493c2b');
+      q.egg(16, 21, 14.2, 4.45, 3.95, 1.65, '#b89865');
+      for (const d of [-1, 1]) {
+        q.limb(16 + d * 2.6, 19, 15.2, 16 + d * 2, 22, 15.65, 0.32, '#947347');
+        for (let j = 0; j < 3; j++) q.ball(16 + d * 4.4, 19.6 + j * 1.4, 14, 0.35, '#c7ab78');
+        q.limb(16 + d, 16.8, 13.2, 16 + d, 15.5, 13.2, 0.7, '#202422');
+        q.ball(16 + d, 15.3, 13.75, 0.42, '#719786', 0.9);
       }
+      fieldPrint(q, '#b89865', ['#917047', '#d3ba87', '#ac8758']);
     },
   });
 }
@@ -2213,7 +2412,7 @@ const HEROES = SKINS;
 export const HERO_IDS = Object.keys(HEROES);
 
 const STAFF = [[12.5, 3]];
-const PISTOL = [[16, 6.8]];
+const PISTOL = [[PISTOL_X, 6.8]];
 const STICK = [[12.4, 3]];
 const PALM = [[20.5, 10.6]];
 const PALMS = [[20.5, 10.6], [11.5, 10.6]];
@@ -2225,7 +2424,7 @@ export const MUZZLES = {
   'pyro-fireball-twin-blue': PALMS, 'pyro-ignite': [[20.5, 7.5]], 'pyro-ignite-blue': [[20.5, 7.5]],
   'pyro-dragon': MOUTH, 'pyro-dragon-blue': MOUTH, 'pyro-dragon-fly': HIGH_MOUTH, 'pyro-dragon-flap': HIGH_MOUTH,
   'pyro-dragon-blue-fly': HIGH_MOUTH, 'pyro-dragon-blue-flap': HIGH_MOUTH, sniper: PISTOL, 'sniper-ragged': PISTOL,
-  'sniper-scope': [[16, -7]], 'sniper-assault': [[16, -4.9]], 'sniper-marksman': [[16, -6]],
+  'sniper-scope': [[RIFLE_X, -7]], 'sniper-assault': [[RIFLE_X, -4.9]], 'sniper-marksman': [[RIFLE_X, -6]],
   forester: [[16.1, 6.4]], 'forester-ragged': [[16.1, 6.4]], 'forester-druid': [[21.6, 8.8]],
   'forester-hunter': [[16, 2.4]], 'forester-witch': [[20.6, 8.6]], 'forester-witch-plague': [[20.6, 8.6]],
   mechanic: [[19.2, 6.8]], 'mechanic-ragged': [[19.2, 6.8]], 'mechanic-turret': [[19.6, 6.4]],
@@ -2247,12 +2446,12 @@ export const MUZZLES = {
 
 export const RELOAD_FRAMES = RELOAD.frames;
 
-export const FINE_HEROES = /^(priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
+export const FINE_HEROES = /^(sniper|priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
 export const ANGEL_BODY = 1.15;
 export const HERO = { scale: 1.3, center: [16, 18] };
 const BODIES = [[/^priest-angel/, ANGEL_BODY], [/^priest-(monk|inquisitor)/, 1.25], [/^priest(-ragged)?$/, 1.22], [/^priest/, 1.08],
   [/^sorceress-shamaness/, 1.2], [/^sorceress/, 1.35], [/^forester(-ragged)?$|^forester-hunter/, 1.2],
-  [/^mechanic-(turret|mortar)$/, 1.3], [/^mechanic-demo/, 1.2], [/^mechanic-turret-giant/, 1.1], [/^sniper-marksman/, 1.2],
+  [/^mechanic-(turret|mortar)$/, 1.3], [/^mechanic-demo/, 1.2], [/^mechanic-turret-giant/, 1.1], [/^sniper-scope/, 0.84], [/^sniper-marksman/, 0.92],
   [/^thunder-raiju/, 1.05], [/^thunder-thor/, 1.2], [/^frost-(hydro|cryo)/, 1.35], [/^frost-kraken/, 1.25], [/^earth-serpent/, 1.25], [/^earth/, 1.25]];
 export const sizeOf = (id) => {
   const body = BODIES.find(([kind]) => kind.test(id));
@@ -2264,6 +2463,7 @@ export function drawHero(id, reload = -1) {
   const side = Math.ceil(28 * size * room) * 2;
   const m = new Model(side * fine, 1.08 * fine * HERO.scale * size, HERO.center[0], HERO.center[1]);
   m.reload = reload;
+  m.fieldDetail = id === 'sniper' || id.startsWith('sniper-');
   HEROES[id](m);
   const canvas = m.paint();
   canvas.fine *= fine;

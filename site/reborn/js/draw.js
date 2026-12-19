@@ -4507,7 +4507,7 @@ export class Scene {
         const reach = lunge * STAFF_ROD.lunge * MODEL_UNIT * sizeOf(t.look);
         const mx = lunge > 0 ? x + Math.sin(facing) * reach : x, my = lunge > 0 ? y - Math.cos(facing) * reach : y;
         if (lunge >= 0) this._rod(ctx, t, mx, my + lift, facing, lunge);
-        smooth(ctx, heroSprite(look, -1), mx, my + lift, facing, ZOOM);
+        smooth(ctx, heroSprite(look, t.cls.id === 'sniper' ? reload : -1), mx, my + lift, facing, ZOOM);
         if (t.style === 'angel' && !t.planted) this._sword(ctx, t, x, y + lift, facing);
         if (t.style === 'raiju') this._furSparks(ctx, t, x, y + lift, facing);
         if (t.style === 'cryo') this._iceRing(ctx, t, x, y + lift);
