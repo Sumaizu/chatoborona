@@ -437,7 +437,8 @@ export class Game {
 
   reroll(member) {
     if (!member || member.skills.length || !['lobby', 'placing', 'wave', 'break'].includes(this.state)) return null;
-    if (this.choices.some((choice) => choice.login === member.login && choice.kind === 'reroll')) return null;
+    if (this.choices.some((choice) => choice.login === member.login && choice.kind !== 'skills')) return null;
+    if (this.slots.some((slot) => slot && slot.login === member.login && slot.phase === 'spin' && slot.outcome.kind === 'stone')) return null;
     if (member.coins < REROLL_PRICE) {
       this._note('poor', member, NOTE_TIME, { price: REROLL_PRICE });
       return 'poor';
@@ -669,7 +670,7 @@ export class Game {
       this.battle.reward(member.tower, reward.xp);
     }
     for (const member of this.members.values()) {
-      if (!member.tower) continue;
+      if (!member.tower || member.login === HELPER) continue;
       member.quiet += 1;
       if (member.quiet >= SLEEP_AFTER && this.clock() - (member.activeAt || 0) >= SLEEP_IDLE) this._sleep(member);
     }

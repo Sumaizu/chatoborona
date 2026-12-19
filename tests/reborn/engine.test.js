@@ -1,6 +1,6 @@
 import { test, eq, ok, no } from './harness.js';
 import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixtures.js';
-import { SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
+import { HELPER, SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
   QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
 import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
@@ -962,6 +962,26 @@ test('профиль: две карточки сразу, третья ждёт 
   eq(shown(), []);
 });
 
+test('реролл: пока открыт выбор подкласса или крутится камень — нельзя, цифра берёт подкласс', () => {
+  const { game } = makeGame();
+  game.open();
+  say(game, 'Лиза', 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  const lisa = game.members.get('лиза'), was = lisa.cls;
+  lisa.coins = REROLL_PRICE * 3;
+  const slot = { id: 98, login: 'лиза', outcome: { kind: 'stone' }, phase: 'spin', left: 5 };
+  game.slots[0] = slot;
+  eq(say(game, 'Лиза', 'реролл'), null, 'камень ещё крутится');
+  game.slots[0] = null;
+  stone(game, 'лиза');
+  eq(say(game, 'Лиза', 'реролл'), null, 'выбор подкласса открыт');
+  eq(lisa.coins, REROLL_PRICE * 3, 'монеты целы');
+  no(game.choices.some((choice) => choice.kind === 'reroll'));
+  eq(say(game, 'Лиза', '1'), 'skill');
+  eq(lisa.cls, was);
+  eq(say(game, 'Лиза', 'реролл'), null, 'после подкласса — нельзя');
+});
+
 test('реролл: за ' + REROLL_PRICE + ' монет — выбор из трёх других классов цифрой; на поле — новый класс на той же клетке', () => {
   const { game } = makeGame();
   game.open();
@@ -1207,16 +1227,6 @@ test('камень навыка: не выбрал за 30 секунд — в �
   eq(say(game, 'Лев', '@рина ' + (free + 1)), null, 'зрителю нельзя');
   eq(game.feed('Streamer', '@Рина ' + (free + 1), { login: 'streamer' }), 'skill');
   eq(member.skills[1], options[free].skill.id);
-  const other = makeGame().game;
-  other.open();
-  earth(other, 'Лев');
-  ok(until(other, () => other.state === 'placing'));
-  stone(other, 'лев');
-  other.members.get('лев').coins = REROLL_PRICE;
-  eq(say(other, 'Лев', 'реролл'), 'reroll');
-  eq(other._choose(other.choices.find((choice) => choice.kind === 'reroll'), 0), 'reroll');
-  eq(other.choice, null, 'новый класс закрывает выбор старого');
-  eq(other.members.get('лев').skills, []);
 });
 
 test('камень навыка: опоздавший уходит в конец очереди, следующий выбирает сразу', () => {
@@ -1313,6 +1323,21 @@ test('сон: ' + SLEEP_AFTER + ' волн и не меньше ' + SLEEP_IDLE /
   eq(sonya.quiet, 0);
   if (seat) eq([sonya.tower.x, sonya.tower.y], [seat.x, seat.y], 'на прежней клетке');
   ok(game.events.some((e) => e.kind === 'awake' && e.login === 'соня'));
+});
+
+test('сон: Серука не засыпает', () => {
+  const { game, clock } = makeGame({ settings: { channel: 'sumaizu' } });
+  game.open();
+  say(game, 'Seruka', 'привет', { login: HELPER, mod: true });
+  say(game, 'Соня', 'привет');
+  toWave(game);
+  const seruka = game.members.get(HELPER), sonya = game.members.get('соня');
+  ok(seruka && seruka.tower, 'Серука на карте');
+  seruka.quiet = sonya.quiet = SLEEP_AFTER - 1;
+  clock.t += SLEEP_IDLE;
+  ok(until(game, () => game.state === 'break', 900), 'волна пройдена');
+  ok(sonya.asleep, 'Соня уснула');
+  ok(!seruka.asleep && seruka.tower, 'Серука на карте');
 });
 
 test('сон: монеты делятся поровну между всеми, кто на карте; уровень, оружие и навыки остаются', () => {
