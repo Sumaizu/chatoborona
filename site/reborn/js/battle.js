@@ -562,7 +562,7 @@ export class Battle {
   _turn(t, dt, now) {
     if (t.cls.passive) return true;
     const charge = t.charge && t.charge.target && !t.charge.target.dead ? t.charge.target : null;
-    const held = t.aimHold > now && t.aimMob && !t.aimMob.dead ? t.aimMob : null;
+    const held = t.aimHold > now && t.aimMob && !t.aimMob.dead && !heavyGun(t) ? t.aimMob : null;
     const mob = charge || held || this.facing(t);
     if (!mob) return true;
     t.aimMob = mob;

@@ -884,6 +884,35 @@ test('механик-ракетчик: напалм, тяжёлая ракета
   ok(!(buddy.marks && buddy.marks.size), 'без меток для реакций');
 });
 
+test('механик-турельщик: гигантская турель поворачивается к новой главной цели и не стреляет мимо ствола', () => {
+  const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'giant']);
+  t.cooldown = 0;
+  const ground = walker(battle, 12, 1e9);
+  still(ground);
+  runFor(battle, 2);
+  ok(battle.facing(t) === ground);
+  const angleTo = (x, y) => Math.atan2(x - t.cx, -(y - t.cy)), gapOf = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  let spot = 0;
+  for (let d = 0; d < battle.length; d += 0.25) {
+    const p = battle._roadPoint(0, d);
+    if (Math.hypot(p.x - t.cx, p.y - t.cy) < t.range - 0.5 && gapOf(angleTo(p.x, p.y), angleTo(ground.x, ground.y)) > 0.8) {
+      spot = d;
+      break;
+    }
+  }
+  ok(spot > 0, 'нашлось место в стороне');
+  const flyer = walker(battle, spot, 1e9, bat());
+  still(flyer);
+  const shots = firedBy(battle, 'shot');
+  runFor(battle, 2);
+  const want = Math.atan2(flyer.x - t.cx, -(flyer.y - t.cy));
+  ok(Math.abs(Math.atan2(Math.sin(want - t.angle), Math.cos(want - t.angle))) <= AIM.heavy.slack + 1e-6, 'ствол — на летучего');
+  const barrel = (mob) => Math.abs(Math.atan2(Math.sin(Math.atan2(mob.x - t.cx, -(mob.y - t.cy)) - t.angle),
+    Math.cos(Math.atan2(mob.x - t.cx, -(mob.y - t.cy)) - t.angle)));
+  ok(shots().length > 0 && shots().slice(-5).every((e) => !e.mob || barrel(e.mob) <= AIM.heavy.slack * 2 + 1e-6),
+    'пули — туда, куда смотрит ствол');
+});
+
 test('механик-турельщик: гигантская турель — строчит без перерывов и перезарядки, веером по разным мобам', () => {
   const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'giant']);
   near(t.interval, MECH.giant.gap, 'пуля за пулей, без пауз между очередями');
