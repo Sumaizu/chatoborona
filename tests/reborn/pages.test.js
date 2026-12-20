@@ -468,7 +468,7 @@ test('страницы: Реборн — своё хранилище и метк
   fresh();
 });
 
-test('страницы: сотый уровень — поздравление с конфетти, уровень числом', async () => {
+test('страницы: сотый уровень — без поздравления поверх карты, уровень числом', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
   const w = frame.contentWindow, game = w.chatoborona.game;
@@ -479,9 +479,9 @@ test('страницы: сотый уровень — поздравление �
   const anya = game.members.get('аня');
   anya.xp = xpForLevel(LEVEL_MAX);
   game.battle._level(anya.tower);
-  await until(() => !element(w, 'cheer').hidden, 'поздравление на экране');
-  ok(text(w, 'cheer-box').includes('100 уровень') && text(w, 'cheer-box').includes('Аня'));
   await until(() => text(w, 'players').includes('ур. 100'), 'в отряде — «ур. 100» на плашке, без короны');
+  ok(element(w, 'cheer').hidden, 'конфетти нет');
+  no(w.document.body.textContent.includes('100 уровень!'), 'поздравления нет');
   no(w.document.querySelector('#players .lvl img.crown'));
   frame.remove();
 });
@@ -541,7 +541,7 @@ test('страницы: божественное оружие — плашка �
   const note = w.document.querySelector('#notes .log.divine');
   ok(note.textContent.includes('божественное оружие') && note.textContent.includes('Аня'), note.textContent);
   ok(w.document.querySelector('#notes .log.upgrade'), 'прокачка до этого — тоже осталась');
-  ok(element(w, 'cheer-box').hidden, 'посреди поля ничего');
+  ok(element(w, 'cheer').hidden, 'посреди поля ничего');
   game.feed('Аня', 'профиль', { login: 'аня' });
   await until(() => w.document.querySelector('#cards .profile'), 'профиль');
   await until(() => !w.document.querySelector('#cards .profile .relic').hidden, 'частица слева от монет');

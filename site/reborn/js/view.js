@@ -17,9 +17,7 @@ const STAGE_WIDTH = 1280, STAGE_HEIGHT = 720;
 const PAINT_EVERY = 0.15;
 const NAME_TIME = 6;
 const RANGE_TIME = 30;
-const CHEER_TIME = 7;
 const NEXT_SHOWN = 2;
-const CONFETTI = ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2', '#ffa94d', '#ffffff'];
 const GOLD = ['#ffcd38', '#fff2a8', '#ffe08a', '#ffffff', '#ff8fa3', '#f5b82e'];
 const ASCEND_CUES = [[0, 'summon'], [0.8, 'charge'], [2.4, 'merge'], [2.9, 'flash'], [3.3, 'flash'], [3.6, 'quake'],
   [4.6, 'flip'], [5.1, 'drop'], [6.4, 'paragon']];
@@ -270,8 +268,6 @@ export class View {
     this._tickAt = null;
     this._sfx = [];
     this._sfxAt = new Map();
-    this._cheers = [];
-    this._cheer = null;
     this._bits = [];
     this._ascend = null;
     this._slots = [];
@@ -359,7 +355,6 @@ export class View {
       { names, highlight: this._lit(game), still, ranges, pace, choosing });
     for (const event of fresh) this._battleEvent(event);
     if (this.scene.impacts) this._sound('hit');
-    this._paintCheer(dt, game);
     this._paintAscend(game, dt, still);
     this._paintConfetti(dt);
     this._turnReels(game);
@@ -489,7 +484,6 @@ export class View {
     if (kind === 'level') {
       this._cue(event.level >= LEVEL_MAX ? 'win' : 'level');
       this._names.set(event.tower.player.login, NAME_TIME);
-      if (event.level >= LEVEL_MAX) this._cheers.push(event.tower.player);
     } else if (kind === 'leak') {
       this._cue('leak');
     } else if (kind === 'shot') {
@@ -551,26 +545,6 @@ export class View {
     } else if (BATTLE_SOUNDS[kind]) {
       this._sound(BATTLE_SOUNDS[kind]);
     }
-  }
-
-  _paintCheer(dt, game) {
-    if (!this._cheer && this._cheers.length && game.state !== 'ascend') {
-      const player = this._cheers.shift(), card = $('cheer-box');
-      this._cheer = { left: CHEER_TIME };
-      card.textContent = '';
-      card.append(image(heroUrl(skinOf(player.cls, player.skills), 96), 'face'),
-        el('h2', '', '100 уровень!'), this._starName(player.name, player.star, player.color, 'who'),
-        el('span', 'wish', 'Поздравляем! Это самый высокий уровень в игре'));
-      card.style.animation = 'none';
-      void card.offsetWidth;
-      card.style.animation = '';
-      this._burst(160, CONFETTI, this._cheer.left);
-    }
-    const cheer = this._cheer;
-    $('cheer-box').hidden = !cheer;
-    if (!cheer) return;
-    cheer.left -= dt;
-    if (cheer.left <= 0) this._cheer = null;
   }
 
   _burst(count, colors, life, x0 = null) {
