@@ -14,6 +14,7 @@ import { gearColor } from './gacha.js';
 
 export const BOARD = EDGE * 2 + CELL * SIZE;
 const FIELD = 640;
+const WALL_BAR = 13;
 
 const ZOOM = 2;
 const SMOOTH = 28;
@@ -839,6 +840,7 @@ function coin(ctx, x, y, r, spin, alpha) {
   ctx.restore();
 }
 
+
 function twinkle(ctx, x, y, size, alpha) {
   if (alpha <= 0.05) return;
   ctx.save();
@@ -1198,6 +1200,7 @@ export class Scene {
     this._roadAuras(ctx, battle);
     this._walls(ctx, battle, still);
     this._base(ctx, battle);
+    this._onField(ctx, () => this._lanternLight(ctx,battle));
     this._mobs(ctx, battle, dt, still);
     this._onField(ctx, () => this._inks(ctx, battle));
     this._layer(ctx, this.roof);
@@ -1227,6 +1230,7 @@ export class Scene {
       this._weather(ctx, battle);
     });
     if (names) this._names(ctx, battle, names, highlight, choosing);
+    this._wallBars(ctx, battle);
     this._mobTops(ctx, battle);
     return fresh;
   }
@@ -1255,6 +1259,31 @@ export class Scene {
     ctx.drawImage(canvas, 0, 0);
   }
 
+  _lanternLight(ctx,battle) {
+    if (!battle.fireflies.length) return;
+    const r=WOOD.firefly*CELL;
+    if (!this.lantern) {
+      const image=document.createElement('canvas');
+      image.width=image.height=r*2;
+      const g=image.getContext('2d'), falloff=g.createRadialGradient(r,r,0,r,r,r);
+      falloff.addColorStop(0,'rgba(255,248,125,.62)');
+      falloff.addColorStop(.42,'rgba(245,241,86,.46)');
+      falloff.addColorStop(.72,'rgba(208,248,77,.32)');
+      falloff.addColorStop(.87,'rgba(178,232,73,.16)');
+      falloff.addColorStop(1,'rgba(169,231,74,0)');
+      g.fillStyle=falloff;g.fillRect(0,0,r*2,r*2);
+      this.lantern=image;
+    }
+    ctx.save();
+    ctx.globalCompositeOperation='screen';
+    ctx.imageSmoothingEnabled=true;
+    for (const fly of battle.fireflies) {
+      ctx.globalAlpha=.38+.04*Math.sin(this.clock*2.5+fly.seed*100);
+      ctx.drawImage(this.lantern,at(fly.cx)-r,at(fly.cy)-r);
+    }
+    ctx.restore();
+  }
+
   _fireflies(ctx, battle) {
     for (const fly of battle.fireflies) {
       const s = fly.seed * 100, t = this.clock;
@@ -1263,8 +1292,12 @@ export class Scene {
       const dx = wander(t, 0) * CELL * 0.36, dy = wander(t, 1) * CELL * 0.32, lift = 4 + 2 * Math.sin(t * 1.7 + s);
       const heading = Math.atan2(dy - wander(t - 0.05, 1) * CELL * 0.32, dx - wander(t - 0.05, 0) * CELL * 0.36);
       const x = at(fly.cx) + dx, y = at(fly.cy) + dy, pulse = 0.6 + 0.4 * Math.sin(t * 3.1 + s);
-      glow(ctx, x, y + lift, CELL * 0.9, 'rgba(214, 255, 120, 1)', 0.12 + 0.08 * pulse);
-      glow(ctx, x, y, 9, 'rgba(230, 255, 140, 1)', 0.55 + 0.35 * pulse);
+      ctx.save();
+      ctx.globalCompositeOperation='screen';
+      glow(ctx,x,y+lift,CELL*1.33,'rgba(159,239,56,1)',.3+.27*pulse);
+      glow(ctx,x,y,18,'rgba(205,255,62,1)',.49+.39*pulse);
+      glow(ctx,x-1,y,7,'rgba(255,247,113,1)',.89);
+      ctx.restore();
       ctx.globalAlpha = 0.25;
       ctx.fillStyle = '#000000';
       ctx.beginPath();
@@ -1274,22 +1307,29 @@ export class Scene {
       ctx.translate(x, y);
       ctx.rotate(heading);
       const flap = 0.5 + 0.5 * Math.sin(t * 38 + s);
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = '#eef6ff';
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(0.2, side * (1 + flap * 0.8), 1.5, 0.5 + flap * 0.7, side * 0.5, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.globalAlpha=1;
+      ctx.lineWidth=.32;
+      ctx.strokeStyle='#412f1a';
+      for(const side of [-1,1]) {
+        ctx.save();
+        ctx.scale(1,side*(.36+.64*flap));
+        ctx.beginPath();ctx.moveTo(.8,0);
+        ctx.bezierCurveTo(.5,2.8,-3.8,5,-3.6,2.5);
+        ctx.quadraticCurveTo(-3.5,1.4,.8,0);
+        ctx.fillStyle='#e2fff4da';ctx.fill();ctx.stroke();
+        ctx.beginPath();ctx.moveTo(.6,0);ctx.lineTo(-2.7,2.8);ctx.stroke();
+        ctx.restore();
       }
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#2b2a1f';
       ctx.beginPath();
-      ctx.ellipse(0.9, 0, 1.3, 0.75, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(244, 255, 150, ' + (0.75 + 0.25 * pulse) + ')';
-      ctx.beginPath();
-      ctx.ellipse(-1, 0, 1.4, 0.95, 0, 0, Math.PI * 2);
-      ctx.fill();
+      for (const side of [-1,1]) {
+        ctx.moveTo(1.8,0);ctx.quadraticCurveTo(2.8,side*.5,3.1,side*1.6);
+        ctx.moveTo(.4,0);ctx.lineTo(-.6,side*1.86);
+      }
+      ctx.strokeStyle='#332e20';ctx.lineWidth=.22;ctx.stroke();
+      ctx.fillStyle='#392c21';ctx.beginPath();ctx.ellipse(.7,0,2,1.04,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#c08536';ctx.beginPath();ctx.ellipse(.8,0,.45,1,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#e1ff57';ctx.beginPath();ctx.ellipse(-1.7,0,1.85,1.17,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#fffddb';ctx.beginPath();ctx.arc(-1.9,-.15,.65+.37*pulse,0,Math.PI*2);ctx.fill();
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -2234,7 +2274,7 @@ export class Scene {
       for (let i = 0; i < 24; i++) {
         const a = noise(i, seed) * Math.PI * 2, d = r * 0.92 * Math.sqrt(noise(i + 30, seed));
         const rise = (c * 0.4 + noise(i + 60, seed)) % 1;
-        ctx.globalAlpha = (1 - rise) * Math.min(1, rise * 5);
+        ctx.globalAlpha = Math.min(1, (1-rise)*4, rise*6);
         this._drop(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 - rise * 26, -Math.PI / 2, 0.55);
       }
       ctx.globalAlpha = 1;
@@ -2360,9 +2400,9 @@ export class Scene {
     for (const mound of battle.mounds) {
       const x = at(mound.x + 0.5), y = at(mound.y + 0.5);
       if (mound.kind === 'stump') {
-        glow(ctx, x + 2, y + 4, 16, 'rgba(0, 0, 0, 1)', 0.35);
+        glow(ctx, x, y, 14, 'rgba(0, 0, 0, 1)', 0.35);
         ctx.globalAlpha = 1;
-        smooth(ctx, stumpSprite(), x, y + 1, 0, 1);
+        smooth(ctx, stumpSprite(), x, y, 0, 1);
         continue;
       }
       ctx.fillStyle = 'rgba(0, 0, 0, .3)';
@@ -2744,13 +2784,13 @@ export class Scene {
       const size = Math.max(band.width, band.height), local = band.spots.map((p) => ({ x: p.x - band.left,
         y: p.y - band.top, nx: p.nx, ny: p.ny, s: p.s }));
       const image = drawRootWall(local, band.length, size, WALL_HALF);
-      band.roots = { image, pad: (image.width - size) / 2 };
+      band.roots = { image, pad: (image.width/2 - size) / 2 };
     }
     band.spots.forEach((spot, i) => {
       const f = Math.min(1, Math.min(spot.s, band.length - spot.s) / (CELL * 0.6));
       if (i % 8 === 4) glow(ctx, spot.x, spot.y, CELL * 0.42, 'rgba(26, 17, 9, .95)', 0.35 * f * f);
     });
-    ctx.drawImage(band.roots.image, band.left - band.roots.pad, band.top - band.roots.pad);
+    ctx.drawImage(band.roots.image, band.left - band.roots.pad, band.top - band.roots.pad, band.roots.image.width/2, band.roots.image.height/2);
   }
 
   _blazes(ctx, battle) {
@@ -2961,6 +3001,7 @@ export class Scene {
       ctx.fill();
       smooth(ctx, miniTurretSprite(), x, y, mini.angle, MINI_ZOOM);
     }
+    const flock = [];
     for (const drone of battle.drones) {
       if (drone.backAt > battle.time) {
         this.droneSpots.delete(drone);
@@ -2971,21 +3012,57 @@ export class Scene {
         spot = { x: drone.x, y: drone.y, angle: 0 };
         this.droneSpots.set(drone, spot);
       }
-      spot.x = ease(spot.x, drone.x, SMOOTH, dt);
-      spot.y = ease(spot.y, drone.y, SMOOTH, dt);
-      const target = drone.target;
-      if (target) spot.angle = turnToward(spot.angle, Math.atan2(target.x - spot.x, -(target.y - spot.y)), dt);
-      const x = at(spot.x), y = at(spot.y), lift = DRONE_LIFT + Math.sin(this.clock * 3 + drone.n * 1.7) * 2;
-      ctx.fillStyle = 'rgba(0, 0, 0, .25)';
-      ctx.beginPath();
       const bird = drone.kind === 'bird', hawk = drone.kind === 'hawk';
-      ctx.ellipse(x, y + 4, hawk ? 8 : bird ? 6 : 7, hawk ? 3 : bird ? 2 : 3, 0, 0, Math.PI * 2);
+      const target = drone.target;
+      let frame=0, lift=DRONE_LIFT+Math.sin(this.clock*3+drone.n*1.7)*2;
+      if (bird || hawk) {
+        if (spot.seed === undefined) {
+          const key = drone.tower.x + SIZE*drone.tower.y;
+          spot.seed = noise(key+31,Math.round(drone.slot*4096)+13)*97;
+          spot.angle = spot.seed;
+        }
+        const s=spot.seed, t=this.clock, rate=.81+.63*noise(7,s*37|0);
+        const a=t*rate+s, b=t*(rate*.68+.24)+s*3.71;
+        const goal=target || {x:drone.tower.cx,y:drone.tower.cy};
+        const range=Math.hypot(drone.x-goal.x,drone.y-goal.y);
+        const mix=Math.min(1,Math.max(0,2.75-range));
+        const radius=(hawk?1.33:1.06)*(.88+.26*Math.sin(b));
+        const hit=target && mix>.8 ? Math.max(0,1-Math.abs(drone.next-battle.time)/.34) : 0;
+        const span=radius*(1-hit*.83);
+        let tx=drone.x+mix*(goal.x-drone.x)+span*(.82*Math.cos(a)+.39*Math.sin(b*1.71));
+        let ty=drone.y+mix*(goal.y-drone.y)+span*(.72*Math.sin(b)+.46*Math.cos(a*1.84));
+        for(const other of flock) {
+          const dx=tx-other.x,dy=ty-other.y,dist=Math.hypot(dx,dy);
+          if(dist>.001 && dist<.83) {
+            const push=(.83-dist)*.81*(1-hit)/dist;
+            tx+=dx*push;ty+=dy*push;
+          }
+        }
+        tx=Math.max(.42,Math.min(SIZE-.42,tx));
+        ty=Math.max(.68,Math.min(SIZE-.32,ty));
+        const vx=tx-spot.x,vy=ty-spot.y;
+        const heading=target && hit>.12 ? Math.atan2(target.x-spot.x,-(target.y-spot.y)) : Math.atan2(vx,-vy);
+        if(Math.hypot(vx,vy)>.018)spot.angle=turnToward(spot.angle,heading,dt);
+        spot.x=ease(spot.x,tx,hit>.05?17:9,dt);
+        spot.y=ease(spot.y,ty,hit>.05?17:9,dt);
+        flock.push(spot);
+        lift=(11+4*Math.sin(b*2)+2*Math.sin(a*3.1))*(1-.88*hit);
+        const wing=t*(hawk?2.28:3.25)*(.95+.12*Math.cos(s))+s;
+        frame=Math.floor(16*(wing+.08*Math.sin(wing*2.1)))%16;
+        if(Math.sin(a*1.36)>.78 && !hit)frame=0;
+      } else {
+        spot.x = ease(spot.x, drone.x, SMOOTH, dt);
+        spot.y = ease(spot.y, drone.y, SMOOTH, dt);
+        if (target) spot.angle = turnToward(spot.angle, Math.atan2(target.x - spot.x, -(target.y - spot.y)), dt);
+      }
+      const x=at(spot.x), y=at(spot.y);
+      ctx.fillStyle='rgba(0,0,0,.25)';
+      ctx.beginPath();
+      ctx.ellipse(x,y+4,hawk?6.4:bird?4.8:7,hawk?2.4:bird?1.6:3,0,0,Math.PI*2);
       ctx.fill();
-      const image = hawk ? hawkSprite(Math.floor(this.clock * 9 + drone.n) % 3)
-        : bird ? birdSprite(Math.floor(this.clock * 12 + drone.n) % 3)
-          : droneSprite(drone.kind, Math.floor(this.clock * 24) % 2);
-      if (bird || hawk) sprite(ctx, image, x, y - lift, spot.angle, 2, 0, 64);
-      else smooth(ctx, image, x, y - lift, spot.angle, 1.5);
+      const image=hawk?hawkSprite(frame):bird?birdSprite(frame):droneSprite(drone.kind,Math.floor(this.clock*24)%2);
+      smooth(ctx,image,x,y-lift,spot.angle,bird||hawk?1:1.5);
+
       if (bird && drone.tower.runes.has('flock')) {
         const drip = (this.clock * 1.6 + drone.n * 0.37) % 1;
         ctx.globalAlpha = 0.8 * (1 - drip);
@@ -3012,9 +3089,9 @@ export class Scene {
   _trophy(ctx, t) {
     const pose = this._pose(t), x = at(pose.x), y = at(pose.y), zone = WOOD.trophy.radius * CELL;
     const seed = (t.x * 7 + t.y * 13) % 9;
-    glow(ctx, x, y, zone, 'rgba(250, 204, 21, 1)', 0.3 + 0.06 * Math.sin(this.clock * 2 + seed));
-    glow(ctx, x, y, zone * 0.5, 'rgba(254, 240, 138, 1)', 0.2);
-    for (let i = 0; i < 28; i++) {
+    glow(ctx, x, y, zone, 'rgba(250, 204, 21, 1)', 0.19 + 0.05 * Math.sin(this.clock * 2 + seed));
+    glow(ctx, x, y, zone * 0.5, 'rgba(254, 240, 138, 1)', 0.12);
+    for (let i = 0; i < 17; i++) {
       const a = noise(i, seed) * Math.PI * 2, d = zone * 0.92 * Math.sqrt(noise(i + 30, seed));
       const rise = (this.clock * 0.45 + noise(i + 60, seed)) % 1;
       coin(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 - rise * 30, 3.4, this.clock * 4 + i * 1.3,
@@ -3023,11 +3100,19 @@ export class Scene {
     for (let i = 0; i < 30; i++) {
       const a = noise(i + 90, seed) * Math.PI * 2, d = zone * Math.sqrt(noise(i + 120, seed));
       const phase = (this.clock * 0.7 + noise(i + 150, seed)) % 1, shine = Math.sin(phase * Math.PI);
-      twinkle(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 2 + shine * 4, shine);
+      twinkle(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 1 + shine * 2, shine);
     }
   }
 
+
   _aura(ctx, t, look, radius, n) {
+    const fleck = (g, x, y, shape, color, tip) => {
+      if (look !== AURAS.grace) return pixels(g,x,y,shape,color,tip);
+      g.save();g.translate(x,y);g.rotate(this.clock * 1.5 + x*.2);
+      g.fillStyle=color;g.beginPath();g.moveTo(-3,0);
+      g.bezierCurveTo(-1,-3,2,-2,3,-1);g.quadraticCurveTo(2,2,-3,0);g.fill();
+      g.strokeStyle=tip;g.lineWidth=.4;g.beginPath();g.moveTo(-3,0);g.lineTo(1,-.7);g.stroke();g.restore();
+    };
     const pose = this._pose(t), x = at(pose.x), y = at(pose.y), zone = radius * CELL, seed = (t.x * 7 + t.y * 13) % 9;
     glow(ctx, x, y, zone, look.glow, ((look.glare || 0.22) + 0.05 * Math.sin(this.clock * 3 + seed)) / (1 + n));
     if (look.ring) this._auraRing(ctx, x, y, zone, look.ring, seed);
@@ -3036,13 +3121,13 @@ export class Scene {
       const d = zone * (0.8 - n * 0.22 + 0.14 * noise(i + n * 20, seed)), rise = (this.clock * 0.9 + noise(i + 5, seed)
         + n / 2) % 1;
       ctx.globalAlpha = 1 - rise;
-      pixels(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 - rise * 12, look.shape, look.tones[i % 3], look.tip);
+      fleck(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 - rise * 12, look.shape, look.tones[i % 3], look.tip);
     }
     for (let i = 0; i < 9; i++) {
       const a = (i + n / 2) / 9 * Math.PI * 2, d = CELL * (0.46 + n * 0.14 + 0.08 * noise(i + 9 + n * 20, seed));
       const rise = (this.clock * 1.4 + noise(i + 2, seed) + n / 2) % 1;
       ctx.globalAlpha = 1 - rise * 0.8;
-      pixels(ctx, x + Math.cos(a) * d, y + 5 + Math.sin(a) * d * 0.7 - rise * 16, look.shape, look.tones[i % 3],
+      fleck(ctx, x + Math.cos(a) * d, y + 5 + Math.sin(a) * d * 0.7 - rise * 16, look.shape, look.tones[i % 3],
         look.tip);
     }
     ctx.globalAlpha = 1;
@@ -4077,7 +4162,7 @@ export class Scene {
     for (let i = 0; i < 6; i++) {
       const rise = (this.clock * 0.45 + i / 6 + pot.x * 0.31) % 1, drift = Math.sin(rise * 3 + i * 2.1) * 4;
       puff(ctx, lx + drift + (noise(i, pot.x) - 0.5) * rx, ly - rise * 22, 3 + rise * 7, STEAM[tone][0], STEAM[tone][1],
-        (1 - rise) * Math.min(1, rise * 5) * 0.95);
+        Math.min(1, (1-rise)*4, rise*6) * 0.95);
     }
   }
 
@@ -4133,9 +4218,25 @@ export class Scene {
       const a = i / 20 * Math.PI * 2 + this.clock * (i % 2 ? 0.5 : -0.4) + seed;
       const d = r * (0.15 + 0.65 * noise(i, seed)), drift = Math.sin(this.clock * 1.3 + i) * 2;
       ctx.globalAlpha = (0.6 + 0.25 * noise(i + 3, seed)) * show;
-      bit(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.75 + drift - 3, i % 3 ? 5 : 7, brew[1 + (i % 3)], i + seed);
+      const px=x+Math.cos(a)*d, py=y+Math.sin(a)*d*.75+drift-3;
+      ctx.globalAlpha*=.48;
+      ctx.fillStyle=brew[1+i%2];
+      lump(ctx,px,py,6+drift,4+drift*.65,i+seed,.14,9);
+      ctx.fill();
+      ctx.fillStyle=brew[3];ctx.beginPath();ctx.arc(px-2,py-2,.83,0,Math.PI*2);ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+
+  _wallBars(ctx, battle) {
+    for (const wall of battle.walls) {
+      const share = Math.max(0, wall.hp / wall.max), x = at(wall.x), y = at(wall.y) - WALL_BAR;
+      if (share >= 1) continue;
+      ctx.fillStyle = '#15111d';
+      ctx.fillRect(Math.round(x - 12) - 1, Math.round(y) - 1, 26, 5);
+      ctx.fillStyle = wall.ice ? '#a5f3fc' : '#c4b8a6';
+      ctx.fillRect(Math.round(x - 12), Math.round(y), Math.round(24 * share), 3);
+    }
   }
 
   _walls(ctx, battle, still) {
@@ -4154,12 +4255,6 @@ export class Scene {
         sprite(ctx, tintSprite(image, '#b8c7d6'), x, y - 2 + (1 - rise) * 10, 0);
       }
       ctx.globalAlpha = 1;
-      if (share < 1) {
-        ctx.fillStyle = '#15111d';
-        ctx.fillRect(Math.round(x - 12) - 1, Math.round(y + 3) - 1, 26, 5);
-        ctx.fillStyle = wall.ice ? '#a5f3fc' : '#c4b8a6';
-        ctx.fillRect(Math.round(x - 12), Math.round(y + 3), Math.round(24 * share), 3);
-      }
     }
   }
 
@@ -4331,6 +4426,12 @@ export class Scene {
       if (mob.markUntil > now || mob.eyed) {
         const side = 13 * Math.max(2, Math.round(size / 13 + 0.4))
           + 2 * Math.round(Math.sin(this.clock * 6 + mob.id) + 1);
+        if (mob.eyed) {
+          ctx.save();ctx.translate(x,y-lift-size*.55-3);
+          ctx.beginPath();ctx.moveTo(-5,0);ctx.quadraticCurveTo(0,-5,5,0);ctx.quadraticCurveTo(0,5,-5,0);
+          ctx.fillStyle='#203728';ctx.fill();ctx.strokeStyle='#daf485';ctx.lineWidth=.8;ctx.stroke();
+          ctx.fillStyle='#e9fa9d';ctx.beginPath();ctx.arc(0,0,1.5,0,Math.PI*2);ctx.fill();ctx.restore();
+        }
         const tone = mob.eyed ? RETICLES.green : RETICLES.red;
         reticle(ctx, x, y - lift, side / 2, 0.55 + 0.1 * Math.sin(this.clock * 6), 0, tone);
       }
@@ -4469,12 +4570,12 @@ export class Scene {
   }
 
   _rootOn(ctx, mob, x, y, size, now) {
-    const r = Math.round(Math.max(9, size * 0.45)), image = snareSprite(r), w = image.width, h = image.height;
+    const r = Math.round(Math.max(9, size * 0.45)), image = snareSprite(r), w = image.width/2, h = image.height/2;
     const grow = Math.max(0, Math.min(1, (now - mob.rootAt) / 0.3, (mob.rootUntil - now) / 0.3));
     const foot = h / 2 + r * 0.55 + 4, cut = Math.round(foot * (1 - grow));
     glow(ctx, x, y + r * 0.6, r * 1.2, 'rgba(26, 17, 9, .95)', 0.45 * grow);
     if (cut >= h) return;
-    ctx.drawImage(image, 0, cut, w, h - cut, Math.round(x - w / 2), Math.round(y - h / 2) + cut, w, h - cut);
+    ctx.drawImage(image, 0, cut*2, w*2, (h - cut)*2, Math.round(x - w / 2), Math.round(y - h / 2) + cut, w, h - cut);
   }
 
   _netOn(ctx, mob, x, y, size) {
@@ -4569,7 +4670,8 @@ export class Scene {
     const now = battle.time;
     for (const t of battle.towers) {
       const pose = this._pose(t), lit = highlight && highlight.has(t.player.login);
-      let spot = { x: t.cx, y: t.cy, lift: 0 }, look = t.look;
+      const raised = battle.mounds.some(m => m.kind === 'stump' && m.x === t.x && m.y === t.y);
+      let spot = { x: t.cx, y: t.cy, lift: raised ? 5.5 : 0 }, look = t.look;
       if (t.pull && now < t.pull.end) {
         const glide = pullAt(t, now), k = glide.k;
         spot = { x: glide.x, y: glide.y, lift: Math.sin(k * Math.PI) * (t.pull.fly ? 22 : t.pull.dash ? 0 : 10) };
@@ -4654,7 +4756,7 @@ export class Scene {
         const reach = lunge * STAFF_ROD.lunge * MODEL_UNIT * sizeOf(t.look);
         const mx = lunge > 0 ? x + Math.sin(facing) * reach : x, my = lunge > 0 ? y - Math.cos(facing) * reach : y;
         if (lunge >= 0) this._rod(ctx, t, mx, my + lift, facing, lunge);
-        const body = heroSprite(look, t.cls.id === 'sniper' || t.cls.id === 'mechanic' ? reload : -1);
+        const body = heroSprite(look, t.cls.id === 'sniper' || t.cls.id === 'mechanic' || t.cls.id === 'forester' ? reload : -1);
         if (body.mortar) {
           const { bed, tube, pivot } = body.mortar;
           smooth(ctx, bed, x, y, 0, ZOOM);
@@ -4693,7 +4795,7 @@ export class Scene {
         ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
         ctx.fillText('z', x + 9, y - 10 - (this.clock * 6 % 4));
       }
-      this._stamp(ctx, this._badge(t), x - BADGE_HALF, y + 8);
+      this._stamp(ctx, this._badge(t), x - BADGE_HALF, y + (raised ? 19 : 8));
       if (t.player.pendingMove) this._pending(ctx, t, x, y);
     }
   }
@@ -5527,7 +5629,10 @@ export class Scene {
     fill.addColorStop(0.35, brew[2]);
     fill.addColorStop(1, brew[0]);
     ctx.fillStyle = fill;
-    lump(ctx, 0, 0, 4.2, 3, 5, 0.08, 9);
+    ctx.beginPath();ctx.moveTo(-7.4,-.9);
+    ctx.bezierCurveTo(-1,-2.6,1,-5.7,4,-1.5);
+    ctx.bezierCurveTo(6,2.6,1.1,5,-3,2);
+    ctx.lineTo(-5,2);ctx.lineTo(-3,1);ctx.closePath();
     ctx.fill();
     ctx.fillStyle = 'rgba(255, 255, 255, .55)';
     lump(ctx, 1.2, -1.1, 1.2, 0.6, 7, 0.1, 6);
@@ -5761,13 +5866,17 @@ export class Scene {
         } else if (b.look === 'tracer') {
           this._tracer(ctx, e, x, y);
         } else if (b.look === 'bolt') {
-          const dx = e.x2 - e.x1, dy = e.y2 - e.y1, len = Math.hypot(dx, dy) || 1;
-          ctx.strokeStyle = b.color;
-          ctx.lineWidth = b.width;
-          ctx.beginPath();
-          ctx.moveTo(x - dx / len * 7, y - dy / len * 7);
-          ctx.lineTo(x, y);
-          ctx.stroke();
+          ctx.save();
+          ctx.translate(x,y);ctx.rotate(Math.atan2(e.y2-e.y1,e.x2-e.x1));
+          ctx.fillStyle='#462e1e';ctx.fillRect(-11,-.9,10,1.8);
+          ctx.fillStyle=b.color;ctx.fillRect(-11,-.7,10,.78);
+          ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-3.8,-1.6);ctx.lineTo(-3,0);ctx.lineTo(-3.8,1.6);
+          ctx.fillStyle='#d8e3da';ctx.fill();
+          for (const side of [-1,1]) {
+            ctx.beginPath();ctx.moveTo(-8,0);ctx.lineTo(-11,side*1.8);ctx.lineTo(-12,side*.45);
+            ctx.fillStyle='#b75432';ctx.fill();
+          }
+          ctx.restore();
         } else if (b.look === 'drop') {
           this._drop(ctx, x, y, Math.atan2(e.y2 - e.y1, e.x2 - e.x1), e.crit ? 1.35 : 1);
         } else if (b.look === 'shard') {

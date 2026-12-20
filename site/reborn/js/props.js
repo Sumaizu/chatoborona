@@ -124,83 +124,147 @@ export function drawDrone(kind,frame) {
   return machineSprite(m);
 }
 
-const BIRD = { flap: [1, 0.72, 0.42], lift: [0, 1, 2], feathers: ['#5a3a1e', '#7c4a22', '#94602f', '#7c4a22', '#a0703e'] };
-
-export function drawBird(frame) {
-  const m = new Model(40, 0.5), open = BIRD.flap[frame], lift = BIRD.lift[frame];
-  for (let i = 0; i < 5; i++) {
-    const dx = (i - 2) * 1.3;
-    m.limb(20, 24, 3, 20 + dx * 1.4, 32.5 - Math.abs(i - 2) * 0.6, 2.6, 1.1, i % 2 ? '#5a3a1e' : '#6b4423', 0, 0.8);
-  }
-  for (const side of [-1, 1]) {
-    const sx = 20 + side * 3, sy = 17, z = 4 + lift * 0.5;
-    for (let i = 0; i < 6; i++) {
-      const a = -0.42 + i * 0.22, len = (12.5 - i * 1.1) * (0.55 + open * 0.45);
-      const tx = sx + side * Math.cos(a) * len * (0.4 + open * 0.6), ty = sy + Math.sin(a) * len + (1 - open) * 3;
-      const mx = sx + (tx - sx) * 0.72, my = sy + (ty - sy) * 0.72;
-      m.limb(sx, sy, z, mx, my, z + lift * 0.5, 2.2, BIRD.feathers[i % 5], 0.2, 1.5);
-      m.limb(mx, my, z + lift * 0.5, tx, ty, z + lift * 0.6, 1.4, i % 2 ? '#3f2a18' : '#4a2f17', 0.2, 0.45);
-    }
-    m.limb(sx, sy - 0.6, z + 1, sx + side * 5.2 * (0.4 + open * 0.6), sy - 1.2 + (1 - open) * 2, z + 1 + lift * 0.4,
-      2.4, '#a0703e', 0.3, 1.2);
-  }
-  m.egg(20, 19.5, 4.6, 4.2, 6.6, 3, '#8b5a2b', 0.3);
-  for (const [x, y] of [[18.6, 18], [21.4, 18.6], [19.2, 21.4], [20.8, 22]]) {
-    m.limb(x, y - 1, 7.4, x + 0.3, y + 1, 7.2, 0.45, '#4a2f17');
-  }
-  m.egg(20, 12, 6.4, 3.4, 3.6, 2.6, '#7c4a22', 0.3);
-  m.egg(20, 11.2, 8, 2.2, 2.4, 1.4, '#94602f', 0.4);
-  for (const side of [-1, 1]) m.egg(20 + side * 2.6, 12.6, 6.8, 1.1, 1.6, 1, '#e7d3b0');
-  m.limb(20, 8.8, 7, 20, 6, 6.6, 0.9, '#f59e0b', 0.3, 0.2);
-  for (const side of [-1, 1]) {
-    m.ball(20 + side * 1.8, 10.2, 8.4, 0.75, '#111827', 0.8);
-    m.dot(20 + side * 1.8 - 0.4, 9.6, '#f8fafc');
-  }
-  return m.paint();
+function fieldItem(span,paint) {
+  const fine=5, m=new Model(span*fine,fine,0,0);
+  m.fieldDetail=true;
+  paint(m);
+  const image=m.paint();
+  image.fine=fine;
+  return image;
 }
 
-const HAWK = { flap: [1, 0.7, 0.4], lift: [0, 1, 2], feathers: ['#3b2414', '#4a2c17', '#5c371c', '#4a2c17', '#6b4423'] };
-
-export function drawHawk(frame) {
-  const m = new Model(52, 0.5), open = HAWK.flap[frame], lift = HAWK.lift[frame], c = 26;
-  for (let i = 0; i < 7; i++) {
-    const dx = (i - 3) * 1.15;
-    m.limb(c, 30, 3, c + dx * 1.9, 41 - Math.abs(i - 3) * 0.5, 2.4, 1.2, i % 2 ? '#7c3f1d' : '#9a4f24', 0, 0.8);
-  }
-  for (const x of [c - 2.6, c, c + 2.6]) m.limb(x, 37, 3.4, x + (x - c) * 0.3, 39.6, 3.2, 0.4, '#3b2414');
-  for (const side of [-1, 1]) {
-    const sx = c + side * 3.4, sy = 22, z = 4 + lift * 0.5;
-    for (let i = 0; i < 8; i++) {
-      const a = -0.5 + i * 0.17, len = (18 - i * 1.2) * (0.55 + open * 0.45);
-      const tx = sx + side * Math.cos(a) * len * (0.4 + open * 0.6), ty = sy + Math.sin(a) * len + (1 - open) * 4;
-      const mx = sx + (tx - sx) * 0.7, my = sy + (ty - sy) * 0.7;
-      m.limb(sx, sy, z, mx, my, z + lift * 0.5, 2.4, HAWK.feathers[i % 5], 0.2, 1.5);
-      m.limb(mx, my, z + lift * 0.5, tx, ty, z + lift * 0.6, i < 3 ? 1.1 : 1.5, i < 3 ? '#1c1209' : '#2e1c0f', 0.2,
-        0.45);
+function forestBird(frame, hawk) {
+  return fieldItem(42,m=>{
+    const a=frame*Math.PI/8, beat=Math.cos(a), fold=(1-beat)*.5, lag=Math.sin(a);
+    const rust=hawk?'#98562e':'#517989', shade=hawk?'#432f28':'#253642';
+    const ivory=hawk?'#d8b780':'#b2cabc', k=.8*(hawk?1:.74);
+    const stroke=(x,y,z,u,v,h,r,c,t)=>m.limb(x*k,y*k,z*k,u*k,v*k,h*k,r*k,c,.14,t*k);
+    for(let i=-2;i<=2;i++){
+      const y=hawk?11-.39*Math.abs(i):8+2.1*Math.abs(i);
+      stroke(i*.36,3,2,i*(1.8-.5*fold)+lag,y,1,1.2,shade,.54);
+      stroke(i*.47,5,2.6,i*(1.54-.42*fold)+lag*.8,y-1.9,2,1.02,rust,.44);
     }
-    m.limb(sx, sy - 0.8, z + 1, sx + side * 7.5 * (0.4 + open * 0.6), sy - 1.6 + (1 - open) * 2.4,
-      z + 1 + lift * 0.4, 2.6, '#7a5230', 0.3, 1.2);
-    for (let k = 0; k < 3; k++) {
-      const px = sx + side * (2.4 + k * 2) * (0.4 + open * 0.6), py = sy - 0.6 + (1 - open) * k * 0.6;
-      m.dot(px, py, '#c9a46a');
+    for(const d of [-1,1]){
+      const elbow=5.3-1.1*fold, wrist=10.4-4.6*fold;
+      const wy=-4+fold*4.6+lag*1.7, z=4-3*lag;
+      for(let j=0;j<12;j++){
+        const t=j/11, theta=t*1.86-.32;
+        const x0=2.2+(wrist-2.2)*(1-t*t), y0=wy*(1-t)-t*.9;
+        const span=(hawk?7.7:9.1)*(1-.54*fold)*(1-.33*t);
+        const x1=x0+span*Math.cos(theta), y1=y0+span*Math.sin(theta)+fold*4.3+lag;
+        const xm=(x0+x1)/2+.5, ym=(y0+y1)/2-.6;
+        const h=z+(6-z)*t;
+        stroke(d*x0,y0,h,d*xm,ym,h+.24,1.35,j%3?rust:ivory,1.07);
+        stroke(d*xm,ym,h+.2,d*x1,y1,h-.33,1.08,shade,.16);
+        stroke(d*xm,ym,h+1,d*(xm*.5+x1*.5),(ym+y1)*.5,h+.55,.28,j%2?rust:ivory,.05);
+      }
+      stroke(d*1.7,-1,5,d*elbow,-1.7,6,2.5,rust,2.26);
+      stroke(d*elbow,-1.7,6,d*wrist,wy,z+1,2.3,rust,1.63);
+      for(let j=0;j<7;j++){
+        const t=j/6, x=2+(wrist-2)*t, y=-1.5+(wy+1.5)*t*t;
+        stroke(d*x,y,7+(z-5)*t,d*(x+1.4),y+3.3-t,7+(z-5)*t,.99,j%3?rust:ivory,.14);
+      }
     }
-  }
-  m.egg(c, 24.5, 4.6, 5, 7.8, 3.2, '#5c371c', 0.3);
-  for (const [x, y] of [[c - 1.6, 22], [c + 1.6, 23], [c - 1, 26.4], [c + 1.2, 27.4]]) {
-    m.limb(x, y - 1.2, 7.8, x + 0.2, y + 1.2, 7.6, 0.5, '#d9c29a');
-  }
-  m.egg(c, 16, 6.6, 3.8, 4.2, 2.8, '#6b4423', 0.3);
-  m.egg(c, 15.2, 8.4, 2.6, 2.8, 1.5, '#e8dcc0', 0.4);
-  for (const side of [-1, 1]) m.limb(c + side * 2.2, 15.4, 8.2, c + side * 3.4, 17.4, 7.4, 0.55, '#3b2414');
-  m.limb(c, 12.6, 7.6, c, 10, 7.2, 1.1, '#facc15', 0.3, 0.3);
-  m.limb(c, 10.2, 7.2, c, 9, 6.6, 0.5, '#1f2937');
-  for (const side of [-1, 1]) {
-    m.ball(c + side * 2.1, 13.6, 8.8, 0.95, '#fbbf24', 0.8);
-    m.ball(c + side * 2.1, 13.6, 9.4, 0.5, '#111827', 0.8);
-    m.dot(c + side * 2.1 - 0.4, 13.2, '#f8fafc');
-  }
-  return m.paint();
+    stroke(0,-3,7,0,6,6,2.76,rust,1.51);
+    for(let j=-1;j<=1;j++)stroke(j*1.21,-2,9.15,j*.95,4,8,.51,shade,.12);
+    stroke(0,-5,9,0,-2,9,2.21,ivory,1.24);
+    stroke(0,-6,9.6,0,-8.5,9,.88,'#d89c43',.13);
+    for(const d of [-1,1])stroke(d*1.5,-5.8,10.9,d*2,-4,10,.49,'#241e15',.17);
+  });
 }
+
+export const drawBird=frame=>forestBird(frame,false);
+export const drawHawk=frame=>forestBird(frame,true);
+
+function hoop(m,x,y,z,rx,ry,r,c) {
+  const pt=a=>[x+rx*Math.cos(a),y+ry*Math.sin(a),z];
+  for(let i=0;i<48;i++)m.limb(...pt(i*Math.PI/24),...pt((i+1)*Math.PI/24),r,c,.44);
+}
+
+export function drawCauldron(plague) {
+  const brew=BREWS[plague?'plague':'toxic'];
+  return fieldItem(38,m=>{
+    for(const d of [-1,1]){
+      m.limb(d*7,6,2,d*9,11,0,1.6,'#393334',.35,1.25);
+      hoop(m,11.8*d,-1,5,3.1,4.4,.88,'#967044');
+    }
+    m.egg(0,1,4,12.6,11,4.6,'#41434a',.44);
+    hoop(m,0,1,6,12,10.1,.53,'#987042');
+    hoop(m,0,-1.8,8,11.1,9.66,1.18,'#5c5e5d');
+    hoop(m,0,-1.8,8.8,10.7,9.3,.41,'#ac8b55');
+    m.egg(0,-1.8,8.4,10.36,8.92,.39,brew[0]);
+    m.egg(0,-1.4,8.64,9.24,7.92,.54,brew[1],.65);
+    for(let j=0;j<24;j++){
+      const a=j*2.4,r=Math.sqrt(j)*1.62;
+      const x=Math.cos(a)*r,y=Math.sin(a)*r*.8-1.4;
+      m.limb(x,y,9,x-.85*Math.sin(a),y+.85*Math.cos(a),9.16,.48,brew[j%3?2:0],.42,.19);
+    }
+    for(const d of [-1,1]){
+      m.ball(d*11,-2,9,1,'#a88249',.5);
+      m.limb(5*d,6,9.2,5.6*d,9,8,.69,brew[1],.24,.34);
+      m.ball(5.6*d,9.2,8.1,.64,brew[2]);
+    }
+  });
+}
+
+export function drawTrap(closed) {
+  return fieldItem(26,m=>{
+    const jaw='#6d7778', dark='#373d3f';
+    m.limb(-9,0,1,9,0,1,1.22,dark);
+    m.limb(0,-7,1,0,7,1,1.44,dark);
+    m.egg(0,0,2,3.5,3.1,.66,'#985d32',.35);
+    hoop(m,0,0,2.5,3,2.67,.36,'#c19c61');
+    hoop(m,0,0,3,8,closed?3:8,.95,jaw);
+    for(const d of [-1,1]){
+      for(let i=-2;i<=2;i++)m.limb(d*8.8,i*.77,2,d*10.5,i*.77,2,.41,jaw,.72);
+      m.ball(d*8.25,0,3.65,1.08,'#be9759',.52);
+      for(let j=1;j<=8;j++){
+        const a=j*Math.PI/9, x=7.9*Math.cos(a), y=d*(closed?3:7.9)*Math.sin(a);
+        m.limb(x,y,3.6,x*.66+d*.38,y*(closed?-.43:.56),5,.79,'#979e98',.64,.1);
+      }
+    }
+  });
+}
+
+export function drawStump() {
+  return fieldItem(30,m=>{
+    const bark=['#704024','#8b512d','#65371f','#99552b','#774222'];
+    const vein=(a,b,r,c,t)=>m.limb(...a,...b,r,c,.1,t);
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24, dx=Math.cos(a), dy=Math.sin(a);
+      const x=dx*(11.75+.32*Math.sin(i*5)), y=-1.55+dy*10.6;
+      const bx=dx*(11.8+.5*Math.cos(i*4)), by=1.27+dy*10.31;
+      vein([x,y,6.5],[bx,by,2],1.09,bark[i%5],1.18);
+      if(dy>0)vein([x,y+.4,7.6],[bx+.3*Math.sin(i),by,3.3],.29,i%3?'#512e19':'#c68242',.12);
+    }
+    const point=(a,r,z)=>[Math.cos(a)*r,Math.sin(a)*r,z];
+    for(const [a,turn,len] of [[.18,.31,14.4],[.66,-.16,15.8],[1.05,.18,14.9],[1.62,-.2,14.3],
+      [2.13,.17,15.6],[2.42,.31,15],[2.88,-.14,14.6],[3.6,.19,15],[4.02,-.13,15.1],[5.55,.23,15.5]]){
+      const start=point(a,10.5,7.4), knee=point(a+turn*.32,12.75,5.2), end=point(a+turn,len,.5);
+      vein(start,knee,1.29,'#884925',1);
+      vein(knee,end,1.02,'#64391f',.13);
+      vein(knee,point(a-turn*.42,14.15,.5),.66,'#784424',.1);
+      vein([start[0],start[1],8.5],[knee[0],knee[1],6.16],.29,'#cd9054',.16);
+      vein([knee[0],knee[1],6.16],end,.19,'#b47a3c',.04);
+    }
+    m.egg(0,-1.55,7.66,11.93,10.8,.71,'#693818');
+    m.egg(0,-1.55,8.23,11.42,10.33,.53,'#eab667');
+    for(let j=0;j<171;j++){
+      const a=j*.213,r=.53+j*.057+.24*Math.sin(3*a);
+      const ring=t=>[r*Math.cos(t),-1.55+r*.9*Math.sin(t),8.79];
+      vein(ring(a),ring(a+.214),.16,'#ac6632',.135);
+    }
+    for(const a of [.5,2.3,4.2,5.6])vein([11.3*Math.cos(a),-1.55+10.2*Math.sin(a),8.97],
+      [5.7*Math.cos(a+.23),-1.55+5*Math.sin(a+.23),8.97],.39,'#75401e',.03);
+    for(const a of [.83,2.45,3.83,5.63]){
+      for(let j=-2;j<=2;j++){
+        const t=a+j*.074;
+        vein(point(t,12,7.5),point(t+.09,13.9,8.1),.68,j%2?'#73933b':'#40672a',.07);
+      }
+    }
+  });
+}
+
 
 export function drawGrenade(kind, lit) {
   const m = new Model(22, 1);
@@ -435,7 +499,7 @@ const ROOTS = { bark: ['#5b3a22', '#6b4a2c', '#4e3220', '#7a5636', '#644024'], s
   thorn: '#e3d4b0', leaf: ['#4d7c0f', '#65a30d'], drop: 3 };
 
 function arch(m, roll, from, to, high, r) {
-  const steps = 10, point = (f) => [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f - high * Math.sin(f * Math.PI),
+  const steps = 16, point = (f) => [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f - high * Math.sin(f * Math.PI),
     high * Math.sin(f * Math.PI)];
   const bark = ROOTS.bark[Math.floor(roll() * ROOTS.bark.length) % ROOTS.bark.length];
   for (const [x, y] of [from, to]) {
@@ -445,6 +509,19 @@ function arch(m, roll, from, to, high, r) {
   for (let k = 0; k < steps; k++) {
     const p = point(k / steps), q = point((k + 1) / steps), w = (f) => r * (1.15 - 0.3 * Math.sin(f * Math.PI));
     m.limb(p[0], p[1], p[2] + 1.5, q[0], q[1], q[2] + 1.5, w(k / steps), bark, 0.2, w((k + 1) / steps));
+  }
+  for (let j=0;j<steps;j++) {
+    const vine = t => {
+      const [x,y,z]=point(t);
+      return [x,y+Math.sin(t*15)*r,z+1.6+Math.cos(t*15)*r];
+    };
+    const a=vine(j/steps), b=vine((j+1)/steps);
+    m.limb(...a,...b,.64,'#7d983b',.22,.48);
+    if (j===4 || j===11) {
+      const [x,y,z]=a, dir=j===4?-1:1;
+      m.limb(x,y,z+1,x+dir*2.6,y-2,z+1.7,1.04,'#90b741',.18,.09);
+      m.limb(x,y,z+1,x-dir*1.5,y-2.8,z+2.2,.87,'#497436',.18,.08);
+    }
   }
   for (const f of [0.3, 0.5, 0.7]) {
     if (roll() > 0.55) continue;
@@ -458,7 +535,7 @@ function arch(m, roll, from, to, high, r) {
 }
 
 export function drawRootWall(spots, length, size, half) {
-  const m = new Model(size, 1), seed = Math.round(length * 13 + spots[0].x * 7 + spots[0].y * 3);
+  const m = new Model(size*2, 2, size/2), seed = Math.round(length * 13 + spots[0].x * 7 + spots[0].y * 3);
   let n = 0;
   const roll = () => grain(n++, seed, 7), ease = half * 2.2;
   const at = (s, u) => {
@@ -484,7 +561,7 @@ export function drawRootWall(spots, length, size, half) {
 }
 
 export function drawSnare(r) {
-  const size = Math.ceil(r * 3 + 10), m = new Model(size, 1), c = size / 2, foot = c + r * 0.55;
+  const size = Math.ceil(r * 3 + 10), m = new Model(size*2, 2, size/2), c = size / 2, foot = c + r * 0.55;
   let n = 0;
   const roll = () => grain(n++, r, 11);
   for (let i = 0; i < 3; i++) {
@@ -494,73 +571,8 @@ export function drawSnare(r) {
   return m.paint();
 }
 
-const TRAP = { steel: '#7d8792', jaw: '#8f98a3', tooth: '#e8edf2', pan: '#a9b2bc', spring: '#5d6670',
-  ground: '#2f343c', pin: '#c3cad2' };
-
-export function drawTrap(closed) {
-  const m = new Model(48, 2), cx = 24, cy = 24, ring = 8;
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 8; k++) {
-      const a0 = (k / 8 - 0.5) * 1.5, a1 = ((k + 1) / 8 - 0.5) * 1.5, r0 = ring + 1.7, r1 = ring + 1.7;
-      m.limb(cx + side * Math.cos(a0) * r0, cy + Math.sin(a0) * r0, 0.9, cx + side * Math.cos(a1) * r1,
-        cy + Math.sin(a1) * r1, 0.9, 0.85, TRAP.spring, 0.5);
-    }
-    m.ball(cx + side * ring, cy, 1.6, 1.25, TRAP.pin, 0.7);
-  }
-  if (!closed) {
-    m.egg(cx, cy, 0, ring - 0.4, ring - 0.4, 0.4, TRAP.ground, 0.1);
-    m.egg(cx, cy, 0.6, 3, 3, 0.55, TRAP.pan, 0.7);
-    m.limb(cx - 2.2, cy + 0.4, 1.2, cx + 2.2, cy + 0.4, 1.2, 0.32, TRAP.spring, 0.6);
-    around(56, 0, cx, cy, ring, ring, (x, y) => m.ball(x, y, 1, 0.9, TRAP.jaw, 0.6));
-    around(18, 0.17, cx, cy, ring - 0.3, ring - 0.3, (x, y, a, i) => {
-      const len = i % 2 ? 2.4 : 3.3;
-      m.limb(x, y, 1.6, x - Math.cos(a) * len, y - Math.sin(a) * len, 2.4, 0.7, TRAP.tooth, 0.85, 0.06);
-    });
-    return m.paint();
-  }
-  for (let i = 0; i <= 30; i++) {
-    const t = i / 30, x = cx - ring + t * ring * 2, lift = Math.sin(t * Math.PI);
-    m.ball(x, cy - 1.1 - lift * 2.2, 2.4 + lift * 3, 0.9, TRAP.jaw, 0.6);
-    m.ball(x, cy + 1.1 + lift * 2.2, 2.4 + lift * 3, 0.9, '#7b848e', 0.55);
-  }
-  for (let i = 0; i < 10; i++) {
-    const x = cx - 6.3 + i * 1.4, up = i % 2 === 0, lift = Math.sin((x - cx + ring) / (ring * 2) * Math.PI);
-    m.limb(x, up ? cy - 2.6 : cy + 2.6, 3 + lift * 3, x + 0.15, up ? cy + 0.9 : cy - 0.9, 3.6 + lift * 3, 0.5,
-      TRAP.tooth, 0.85, 0.06);
-  }
-  return m.paint();
-}
-
 export const BREWS = { toxic: ['#365314', '#65a30d', '#a3e635', '#ecfccb'], plague: ['#1e1033', '#4c1d95', '#8b5cf6',
   '#ddd6fe'] };
-
-const POT = { iron: '#2c2e35', band: '#454a54', rim: '#3d414a', rivet: '#8b929c', leg: '#1f2127', handle: '#5b616b' };
-
-export function drawCauldron(plague) {
-  const m = new Model(72, 3), c = 36, brew = BREWS[plague ? 'plague' : 'toxic'];
-  for (const a of [Math.PI * 0.2, Math.PI * 0.8, Math.PI * 1.5]) {
-    m.limb(c + Math.cos(a) * 7.6, c + 1 + Math.sin(a) * 6.8, 1.5, c + Math.cos(a) * 9.6, c + 1.6 + Math.sin(a) * 8.6, 0.2,
-      1.05, POT.leg, 0.4, 0.75);
-  }
-  m.egg(c, c + 2.2, 1, 9.6, 8.8, 7, POT.iron, 0.6);
-  around(30, 0, c, c + 2.4, 9.5, 8.7, (x, y) => m.ball(x, y, 5, 0.6, POT.band, 0.5));
-  around(8, 0.35, c, c + 2.4, 9.6, 8.8, (x, y) => m.ball(x, y, 5.4, 0.42, POT.rivet, 0.9));
-  for (const side of [-1, 1]) {
-    const hx = c + side * 8.6;
-    m.limb(hx, c - 1.6, 8.6, hx + side * 2.4, c - 0.6, 8, 0.6, POT.handle, 0.7);
-    m.limb(hx + side * 2.4, c - 0.6, 8, hx + side * 2.3, c + 1.6, 7.6, 0.6, POT.handle, 0.7);
-    m.limb(hx + side * 2.3, c + 1.6, 7.6, hx + side * 0.2, c + 2.2, 7.6, 0.6, POT.handle, 0.7);
-  }
-  around(52, 0, c, c - 1.2, 8.3, 7.3, (x, y) => m.ball(x, y, 9.6, 1.15, POT.rim, 0.75));
-  m.egg(c, c - 1.2, 9.2, 7.2, 6.2, 0.6, brew[0], 0.2);
-  m.egg(c - 0.3, c - 1.4, 9.6, 6.1, 5.2, 0.5, brew[1], 0.5);
-  m.egg(c - 2.2, c - 3, 10, 2.4, 1.3, 0.3, brew[2], 0.8);
-  for (const [dx, dy, len] of [[-5.6, 5.2, 2.2], [4.2, 6, 1.6]]) {
-    m.limb(c + dx, c + dy, 9.2, c + dx * 1.08, c + dy + len, 7.6, 0.55, brew[1], 0.6, 0.4);
-    m.ball(c + dx * 1.08, c + dy + len + 0.2, 7.4, 0.55, brew[2], 0.8);
-  }
-  return m.paint();
-}
 
 const LAVA = {
   warm: ['#fff3b0', '#ffd84a', '#f97316', '#c2410c', '#7c2d12'],
@@ -645,43 +657,6 @@ export function drawHillock() {
   for (const [x0, y0, x1, y1] of [[14, 18.6, 26, 18.6], [20, 14, 20, 23.2], [16, 15.6, 18.4, 17], [22.4, 20.4, 24.6, 22]]) {
     m.limb(x0, y0, 9.5, x1, y1, 9.5, 0.3, c.seam);
   }
-  return m.paint();
-}
-
-const STUMP = { bark: '#5a3a22', barkLit: '#7b5233', seam: '#3a2414', wood: '#d6ad72', ring: '#b08354', core: '#8f6238',
-  moss: '#5f9e3c', mossLit: '#86c25a', stalk: '#efe3cc', cap: '#d23b2f', spot: '#fff4e0' };
-
-export function drawStump() {
-  const c = STUMP, m = new Model(84, 3), o = 42, oy = 42.6;
-  around(5, 0.5, o, oy, 1, 1, (x, y, a, i) => {
-    const reach = 9.6 + (i % 3) * 0.7, bend = a + (i % 2 ? 0.16 : -0.12);
-    const x0 = o + Math.cos(a) * 5.8, y0 = oy + Math.sin(a) * 5.4;
-    const x1 = o + Math.cos(bend) * reach, y1 = oy + Math.sin(bend) * reach * 0.92;
-    const xm = (x0 * 3 + x1 * 2) / 5, ym = (y0 * 3 + y1 * 2) / 5;
-    m.limb(x0, y0, 3.6, xm, ym, 1.6, 2.3, c.bark, 0.25, 1.7);
-    m.limb(xm, ym, 1.6, x1, y1, 0.4, 1.7, c.bark, 0.2, 1.2);
-    m.limb(xm, ym, 2.6, x1, y1, 1.1, 0.5, c.barkLit, 0.3, 0.35);
-  });
-  m.limb(o, oy, 0, o, oy, 7.4, 7.6, c.bark, 0.3);
-  around(22, 0.1, o, oy, 7.4, 7.2, (x, y, a, i) => {
-    m.limb(x, y, 0.6, x, y, 7.3, 0.85, i % 3 ? c.barkLit : c.seam, 0.35);
-  });
-  m.egg(o, oy, 7.5, 6.3, 6, 0.45, c.ring, 0.15);
-  m.egg(o - 0.2, oy - 0.2, 7.8, 5.6, 5.3, 0.35, c.wood, 0.25);
-  for (const r of [4, 2.5]) around(Math.round(r * 9), 0, o - 0.2, oy - 0.2, r, r * 0.95, (x, y) => {
-    m.ball(x, y, 8.1, 0.26, c.ring, 0.1);
-  });
-  m.ball(o - 0.2, oy - 0.2, 8.1, 0.8, c.core, 0.2);
-  m.limb(o - 0.2, oy - 0.2, 8.2, o + 4.2, oy - 3, 8.2, 0.3, c.seam);
-  m.limb(o + 2, oy - 1.6, 8.2, o + 2.9, oy - 0.3, 8.2, 0.22, c.seam);
-  for (const [dx, dy, rx, ry] of [[-5.4, 3.6, 2.6, 1.6], [-3.4, 5.6, 2.2, 1.3], [-6.6, 0.8, 1.4, 2], [-1.2, 6.8, 1.5, 1]]) {
-    m.egg(o + dx, oy + dy, 7.3, rx, ry, 0.5, c.moss, 0.05);
-    m.egg(o + dx - 0.3, oy + dy - 0.3, 7.7, rx * 0.6, ry * 0.6, 0.35, c.mossLit, 0.05);
-  }
-  const mx = o + 8.4, my = oy + 5.2;
-  m.limb(mx, my, 0, mx, my, 2.6, 0.55, c.stalk, 0.3);
-  m.egg(mx, my, 2.8, 1.9, 1.8, 1.1, c.cap, 0.6);
-  for (const [dx, dy] of [[-0.7, -0.6], [0.8, 0.2], [-0.2, 0.9]]) m.ball(mx + dx, my + dy, 3.7, 0.3, c.spot, 0.6);
   return m.paint();
 }
 

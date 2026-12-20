@@ -964,6 +964,7 @@ function fieldOperator(m, o) {
   o.head(m);
 }
 
+
 function headset(m, y, w, color) {
   for (const d of [-1, 1]) {
     const x = 16 + d * w;
@@ -1308,160 +1309,154 @@ function mortarman(m) {
 
 const LEAVES = ['#4d7c0f', '#65a30d', '#3f6212', '#84cc16'];
 
-function bareBack(m, top, skin, shade) {
-  m.limb(10.6, top, 7, 21.4, top, 7, 2.1, skin);
-  [[top + 0.6, 4.6], [top + 2.2, 3.9], [top + 3.8, 3.2]].forEach(([y, half], i) => {
-    m.limb(16 - half, y, 8.4 - i * 0.5, 16 + half, y, 8.4 - i * 0.5, 1, i % 2 ? shade : skin);
-  });
-}
-
-function leafSkirt(m, cy) {
-  for (let i = 0; i < 11; i++) {
-    const a = Math.PI * (-0.15 + 1.3 * i / 10), x = 16 + Math.cos(a) * 4.4, y = cy + Math.sin(a) * 1.8;
-    m.limb(x, y, 5.6, x + Math.cos(a) * 1.6, y + Math.sin(a) * 1.4 + 0.8, 4.4, 1, LEAVES[i % 4], 0.3, 0.4);
+function woodlandHero(m, role) {
+  const bow=role==='bow', hunter=role==='hunter', sage=role==='druid', plague=role==='plague';
+  const oak='#77421e', leather='#57321f', gilt='#d9a84d', horn='#ecd49c', shade='#2a2020';
+  const [cloth,lining,trim] = {
+    bow:['#477037','#23432d','#99ad50'],hunter:['#75402b','#422d26','#c37c3d'],
+    druid:['#286358','#143b37','#7ca759'],witch:['#603664','#322139','#b36a49'],
+    plague:['#3e324f','#241b33','#83588b']
+  }[role];
+  const panel=(x,y,a,rows,c,f=.08)=>tailoredPanel(m,x,y,a,rows,c,f);
+  const stroke=(a,b,r,c,t=r,shine=.12)=>m.limb(...a,...b,r,c,shine,t);
+  function curve(a,b,c,r,color,end,shine=.14) {
+    const pt=t=>a.map((v,i)=>v*(1-t)**2+2*b[i]*t*(1-t)+c[i]*t*t);
+    for(let i=0;i<8;i++)stroke(pt(i/8),pt((i+1)/8),r+(end-r)*i/8,color,r+(end-r)*(i+1)/8,shine);
   }
-}
-
-const BOW = { tilt: -0.35, nock: [[21.4, 18.6], [19.6, 16.8], [17.8, 14.2]] };
-
-function arrow(m, tail, head, z) {
-  m.limb(tail[0], tail[1], z, head[0], head[1], z + 0.2, 0.35, '#c8a26a');
-  m.ball(head[0], head[1], z + 0.2, 0.6, '#9ca3af', 0.6);
-  const len = Math.hypot(head[0] - tail[0], head[1] - tail[1]), ux = (head[0] - tail[0]) / len;
-  const uy = (head[1] - tail[1]) / len;
-  for (const side of [-1, 1]) {
-    m.limb(tail[0] + ux * 0.6, tail[1] + uy * 0.6, z, tail[0] - uy * side * 0.9, tail[1] + ux * side * 0.9, z, 0.3,
-      side < 0 ? '#ef4444' : '#f5f5f4');
+  function jewel(x,y,z,r,c) {
+    m.egg(x,y,z,r*1.22,r*1.36,r*.55,gilt,.65);
+    m.egg(x,y,z+r*.52,r*.86,r*1.03,r*.68,c,.84);
+    m.ball(x-r*.29,y-r*.32,z+r*1.1,.22*r,'#fff9d0');
   }
-}
-
-function forester(m) {
-  const drawn = m.reload < 0, hand = drawn ? [17.2, 15.4] : BOW.nock[m.reload];
-  legs(m, 16, 25.8, SKIN, 0, 2.2, 1.6, 1.8);
-  leafSkirt(m, 24.6);
-  m.limb(19.2, 25, 5.4, 21.4, 19.6, 8, 1.1, '#7a4e26', 0.3, 0.9);
-  m.limb(21.2, 20.2, 8.2, 21.6, 19.2, 8.4, 1, '#5c3a1c');
-  for (const [x, y, c] of [[21.2, 18.4, '#ef4444'], [22.2, 18.9, '#f5f5f4'], [21.9, 17.9, '#f5f5f4']]) {
-    m.egg(x, y, 8.8, 0.6, 0.4, 0.3, c);
+  const ready=m.reload<0||m.reload>2?1:[0,.28,.66][m.reload];
+  const tilt=bow?.33:hunter?-.18:sage?.13:-.24;
+  panel(16,19,tilt,[[-5,-3,3,6],[-2,-5.8,5.4,8],[2,-5.2,5.5,8.7],[4.5,-4.6,4,7],[6,-3,2.3,5]],lining,.19);
+  panel(16,21,tilt,[[-4,-5,4.1,8],[-1,-5.5,5.2,9.6],[2,-4.8,5.5,8.8],[4,-4,3.3,7.5],[6,-1.7,2.3,5]],cloth,.19);
+  function sleeve(d,x,y,hx,hy){
+    const a=Math.atan2(x-hx,hy-y), len=Math.hypot(hx-x,hy-y);
+    panel(x,y,a,[[-2,-.8,1,8],[-1,-2,1.8,9.6],[.6,-2.15,2.06,10],[len*.48,-1.72,1.75,9.8],[len*.79,-1.36,1.27,10.42],[len,-1.07,1,10.3]],cloth,.16);
+    const at=(t,side,z)=>[x+(hx-x)*t+side*Math.cos(a),y+(hy-y)*t+side*Math.sin(a),z];
+    stroke(at(.48,0,10),at(.86,0,10.65),1.49,leather,1.18);
+    for(const t of [.51,.77])stroke(at(t,-1.18,11.02),at(t,1.18,11.02),.23,t>.7?gilt:oak);
+    for(let i=-1;i<=1;i++)stroke(at(.9,i*.6,11.2),at(1.09,i*.52,11.4),.44,'#bc7950',.35);
+    stroke(at(.91,-d,11.55),at(1.04,-d*.39,11.87),.45,'#ce9263',.28);
+    panel(x,y,d*.18,[[-1.9,-.8,.86,10.2],[-.74,-1.98,2.1,11.2],[1.6,-1.88,2.03,11.25],[3,-.75,1.4,10]],hunter?leather:lining);
+    curve([x-1.72,y-.6,11.45],[x,y-2.3,11.89],[x+1.72,y-.6,11.45],.2,gilt,.17);
   }
-  bareBack(m, 19.8, SKIN, '#d39a70');
-  m.limb(11.8, 19, 8.9, 19.6, 21.6, 8.5, 0.3, '#5c3a1c');
-  m.limb(12.4, 24, 7.2, 19.6, 24, 7.2, 0.5, '#3f6212');
-  m.limb(10.8, 20, 7.4, 15.2, 11.4, 8.8, 1.3, SKIN);
-  m.limb(21.2, 20, 7.4, hand[0], hand[1], 8.6, 1.3, SKIN);
-  const q = turned(m, 16, 10.6, BOW.tilt);
-  q.limb(16, 10.6, 9.4, 12.2, 11.2, 9.6, 0.9, '#8a5a2e', 0.2, 0.75);
-  q.limb(12.2, 11.2, 9.6, 9.2, 13.6, 9.4, 0.75, '#7a4e26', 0.2, 0.45);
-  q.limb(16, 10.6, 9.4, 19.4, 11.2, 9.6, 0.9, '#8a5a2e', 0.2, 0.75);
-  q.limb(19.4, 11.2, 9.6, 20.9, 11.6, 9.6, 0.7, '#b07d45', 0, 0.6);
-  q.limb(20.9, 11.6, 9.6, 22.8, 13.6, 9.4, 0.6, '#7a4e26', 0.2, 0.4);
-  q.ball(20.2, 11.4, 10.2, 0.6, '#3f2a18');
-  const tips = [q.at(9.2, 13.6), q.at(22.8, 13.6)];
-  const rest = [(tips[0][0] + tips[1][0]) / 2, (tips[0][1] + tips[1][1]) / 2];
-  if (drawn) {
-    for (const [x, y] of tips) m.limb(x, y, 9.2, 16.8, 15.4, 9.6, 0.22, '#e7e5e4');
-    arrow(m, [16.6, 15.2], [16.1, 6.4], 10);
+  function hair(x,y,c,light,long) {
+    m.egg(x,y,12.47,4.08,4.24,3.21,c,.15);
+    for(let j=-6;j<=6;j++){
+      const a=j*.58;
+      curve([x+a*.37,y-2.9,14.42],[x+a*1.43,y-.1,17.32-Math.abs(a)*.39],
+        [x+a*1.15+.6*Math.sin(j),y+long+.6*Math.cos(j*4),12.7],.63,j%3?c:light,.18);
+    }
+  }
+  function braid(x,y,dx,col,lit) {
+    for(let i=0;i<6;i++){
+      const u=x+dx*i+.37*Math.sin(i*.8),v=y+i*.91,d=i%2?1:-1;
+      stroke([u-d*.63,v,13.5],[u+d*.56,v+.97,13.55],1.06-i*.09,i%2?col:lit,.72-i*.07);
+    }
+    stroke([x+5*dx-.72,y+5.65,14],[x+5*dx+.28,y+5.65,14],.28,gilt);
+  }
+  if(bow){
+    sleeve(-1,10.8,16.3,14.6,7.7);
+    sleeve(1,21.8,19.1,20.8,11.1+ready*2.1);
+    stroke([20,24,9.2],[10.7,20.6,10],1.49,oak,1.86);
+    for(let i=0;i<4;i++){
+      const y=17.8+i*1.43;
+      stroke([12,21,10.5],[6.2,y,11.2],.22,horn);
+      stroke([9,20+(i-1)*.75,11.4],[5.5,y,11.6],.69,i%2?'#b8512e':horn,.07);
+    }
+    hair(15.6,17.4,'#874021','#bb6633',3.8);
+    braid(15.7,20.1,.6,'#8a4021','#b8662e');
+    for(const d of [-1,1]) {
+      stroke([15.6+d*3.5,16,13.7],[15.6+d*5.8,17.3,14],.74,'#dfaa75',.06);
+      curve([15.6,14,14.7],[15.6+d*3,14.3,15.9],[15.6+d*4,18,13.8],.28,gilt,.18);
+    }
+    jewel(15.6,14.3,15,.65,'#74b785');
+    for(const d of [-1,1]){
+      const tip=[15+d*10.8,7.6+d*3.1,12.2];
+      curve([15,7.5,12],[15+d*5,4.6+d*1.4,12.7],tip,.77,'#a4632b',.3);
+      curve([15+d*7.3,6.56+d*2,12.45],tip,[tip[0]+d*.73,tip[1]-.8,12.3],.39,gilt,.13);
+      stroke(tip,[16.2+2.1*ready,8.4+4.3*ready,12.5],.11,horn);
+    }
+    if(ready>.2){
+      stroke([18.3,12.7,12.6],[13.4,3,12.6],.23,horn);
+      stroke([14,4,12.7],[12.7,1.65,12.8],.68,'#ced2c1',.04);
+    }
+  } else if(sage){
+    sleeve(-1,10.5,17,7.6,11.5);
+    sleeve(1,21.6,17.9,23.4,11.6);
+    for(const d of [-1,1])for(let j=0;j<7;j++){
+      const x=16+d*(2.65+j*.71);
+      curve([x,17+j*.22,11.4],[x+d*2,20+j*.4,12.6],[x+d*1.19,26-j*.64,9.8],1.32,
+        ['#497d53','#79a254','#305d45'][j%3],.07);
+    }
+    panel(16,20,0,[[-3,-3.6,3.5,13],[1,-3.62,3.76,13.6],[3.4,-3.7,3.62,12.6],[4.5,-1.83,2.28,11.2]],'#9b947c',.16);
+    hair(16,17.4,'#c0b39b','#f3dfba',6.5);
+    for(const d of [-1,1]){
+      curve([16+d*1.3,16,15.7],[16+d*6.1,15.2,15.8],[16+d*6.4,8.6,14.7],.74,'#ac7946',.12);
+      curve([16+d*5,13.7,15.4],[16+d*8,13.7,15.8],[16+d*9.5,10,15.3],.49,horn,.08);
+      stroke([16+d*5.68,12.4,15.2],[16+d*4.42,10.3,15.5],.37,horn,.07);
+      braid(16+d*3.2,19,d*.36,'#ac9271','#e3cfaa');
+    }
+    jewel(16,16,15.8,1,'#2dc491');
+    curve([22.3,19,10],[24.4,11,11.8],[23,6.2,12],.75,oak,.48);
+    curve([23,7,12],[27,4,12.3],[23.6,2.1,12.5],.63,gilt,.09);
+    curve([23,7,12],[20,5.1,12.6],[22,3,12.9],.72,oak,.14);
+    jewel(23.1,4.6,13,1.12,'#61efc5');
+    for(let i=0;i<4;i++)stroke([8,11,12],[6+i,9.8-Math.sin(i),12.4],.44,'#8abe64',.08);
+  } else if(hunter){
+    sleeve(-1,10.8,18.9,18.8,9.8);
+    sleeve(1,21.2,16.5,21.4,12.5);
+    for(let i=0;i<28;i++){
+      const a=i*.153-.52,x=Math.cos(a),y=Math.sin(a);
+      stroke([15+3.9*x,18+3*y,11.8],[15+7*x,18.6+(6.7+Math.sin(i*8))*y,10.6],1.3,
+        ['#706451','#a19071','#d3b88c','#564836'][i%4],.11);
+    }
+    panel(14.8,18,-.13,[[-6,-1.2,1.25,12],[-3,-3.35,3.18,14],[-1,-4.4,4.34,15.6],[2,-4.1,4.2,15],[4,-2.3,2,13.8]],'#736a58',.16);
+    for(const d of [-1,1]){
+      stroke([14.8+d*2.65,18.5,15.4],[14.8+d*5.25,21.3,16],1.28,shade,.12);
+      stroke([14.8+d*2.9,18.8,16.44],[14.8+d*4.87,21.1,16.44],.64,'#bf9369',.04);
+      stroke([14.8+d*1.2,15.2,15.35],[14.8+d*3.4,16.4,15],.52,horn,.12);
+      m.ball(14.7+d*1.93,15.6,15.85,.39,'#f1a02e',.74);
+    }
+    m.egg(14.1,12.25,13,1.19,.81,.86,shade);
+    stroke([20.7,17,11.6],[20.7,4.6,12],1.42,oak,.84);
+    stroke([20.7,13,13],[20.7,4,13],.64,'#474d50');
+    for(const d of [-1,1]){
+      const tip=[20.7+d*8.2,7.6,12.6];
+      curve([20.7,6.9,12.4],[20.7+d*4.8,3.2,13.3],tip,.94,'#6c7370',.34);
+      stroke([20.7,8.5,12.6],[20.7+d*5,5.92,13],.44,gilt,.18);
+      stroke(tip,[20.7,8+3.6*ready,13.4],.15,horn);
+      m.ball(tip[0],tip[1],13,.62,gilt,.66);
+    }
+    if(ready>.3)stroke([20.7,11,13.7],[20.7,2.7,13.7],.37,horn,.17);
+    for(const y of [5.7,9,12.6])stroke([19.7,y,13.4],[21.7,y,13.4],.21,gilt);
   } else {
-    m.limb(tips[0][0], tips[0][1], 9.2, tips[1][0], tips[1][1], 9.2, 0.22, '#e7e5e4');
-    if (m.reload === 1) arrow(m, hand, [hand[0] - 2.6, hand[1] - 7.6], 10.2);
-    if (m.reload === 2) arrow(m, rest, [16.1, 6.4], 10);
-  }
-  m.ball(15.2, 11.2, 9.6, 1.25, SKIN);
-  m.ball(hand[0], hand[1], 9.8, 1.25, SKIN);
-  m.ball(16, 18.2, 10.6, 3.6, SKIN);
-  m.ball(16, 18.9, 11.6, 3.1, '#4a3524');
-  for (const [x, y, c] of [[14.4, 17.6, LEAVES[1]], [17.8, 19.6, LEAVES[0]]]) m.egg(x, y, 14.4, 1, 0.6, 0.4, c);
-}
-
-function druid(m) {
-  robed(m, {
-    robe: '#5b4a2e', dark: '#3f2f1c', sleeve: '#4d6b2f', trim: '#3f6212', hands: [11.6, 15, 21, 12.6],
-    weapon: (q) => {
-      q.limb(21, 13, 6, 21.4, 10.4, 15.6, 0.75, '#6b4a2b');
-      q.limb(21.4, 10.4, 15.6, 22.8, 8.8, 16.6, 0.65, '#7a5a35');
-      q.limb(22.8, 8.8, 16.6, 22.2, 7, 17, 0.6, '#6b4a2b');
-      q.limb(22.2, 7, 17, 20.6, 7.4, 16.8, 0.55, '#7a5a35');
-      q.ball(21.6, 8.8, 17, 1.2, '#86efac', 1);
-      for (const [x, y] of [[20.6, 8.2], [22.2, 9.6], [21.2, 9.8]]) q.egg(x, y, 17.4, 0.6, 0.4, 0.3, '#bbf7d0');
-    },
-    head: (q) => {
-      q.ball(16, 17, 11.2, 4.2, SKIN);
-      q.ball(16, 18, 12.2, 3.5, '#5b4a2e');
-      for (let i = 0; i < 10; i++) {
-        const a = i * Math.PI / 5;
-        q.egg(16 + Math.cos(a) * 3.6, 17.6 + Math.sin(a) * 3.4, 13.4, 1.1, 0.7, 0.5, LEAVES[i % 4]);
-      }
-    },
-  });
-  for (let i = 0; i < 9; i++) {
-    const a = Math.PI * (0.1 + 0.8 * i / 8), x = 16 + Math.cos(a) * 7.6, y = 22 + Math.sin(a) * 6.6;
-    m.egg(x, y, 4.6, 1.2, 0.8, 0.5, LEAVES[i % 4]);
-  }
-  for (const [ax, ay, bx, by] of [[11, 25, 9.6, 28.6], [16, 27, 16.4, 30.6], [21, 25, 22.6, 28.4]]) {
-    m.limb(ax, ay, 2.6, bx, by, 1, 0.5, '#3f2a18', 0, 0.25);
+    const venom=plague?'#b46df6':'#a5e64c';
+    sleeve(-1,10.4,17.3,7.6,12.2);
+    sleeve(1,21.4,17.2,22.8,9.2);
+    braid(12,19,-.72,plague?'#aa98b8':'#9b4c2c',plague?'#dbcfcb':'#c8783a');
+    panel(15.5,18,-.29,[[-6.5,-1.5,1.2,12],[-5.2,-6.4,4.3,13],[-2,-8.1,7.1,13.6],[1,-7.6,8.4,13.1],[3.3,-5.5,6.1,13.3],[5,-2.6,3.7,12.8],[5.6,-.8,1,12]],lining,.125);
+    for(const d of [-1,1])curve([15.3,12.2,13],[15.6+d*9.1,12.8-d*2.2,13.9],[15.6+d*7.5,18-d*2.25,13.6],.21,trim,.13);
+    panel(15,18,-.55,[[-4,-1.9,1.5,13.7],[-3,-3.3,3.6,14.8],[-.4,-4.16,4.3,15.66],[1,-3.47,3.8,16],[2,-3.62,3.48,16.5],[4,-2.8,2.45,17.26],[6,-1.2,2.3,17.86],[7.4,.35,2.95,18],[8.5,2.36,3.65,17.8],[9,3.36,3.96,17]],cloth,.13);
+    curve([20.7,23.05,17.63],[23.4,23.72,18.3],[24.8,21.8,16.4],.95,cloth,.05);
+    curve([11.63,19.6,15.13],[12.18,15.3,17.05],[18.7,14.81,15.8],.6,leather,.54);
+    curve([11.63,19,15.46],[12.18,14.7,17.5],[18.4,14.4,16.2],.16,gilt,.12);
+    jewel(13.5,16.3,16.71,1.04,venom);
+    for(let i=0;i<3;i++)stroke([11.8,15.5,15.5],[8-i,14.8+i*1.86,14.7],.57,i===1?gilt:trim,.04);
+    panel(7.3,11.5,.23,[[-2.6,-1.8,2,11.7],[-2.3,-2.25,2.2,12.4],[2.6,-2.25,2.2,12.4],[2.9,-2,1.8,11.8]],leather);
+    jewel(7.3,11.5,12.8,.88,gilt);
+    m.egg(22.8,8.7,12,2.1,2.35,1.74,plague?'#47285f':'#45672a',.83);
+    m.egg(22.6,9,13.15,1.74,1.47,1,venom,.79);
+    stroke([22.8,7,12.5],[23.2,5.1,12.9],.86,'#91af90',.66);
+    stroke([22.4,5.6,13.4],[24,5.9,13.4],.34,gilt);
+    for(let i=0;i<3;i++)m.ball(23.5+Math.sin(i*3.6),4.5-i*.97,13,.41-i*.07,venom);
+    if(plague)for(const d of [-1,1])curve([15+d*5,17,15],[15+d*8,16,15.8],[15+d*6,11,16],.87,'#cbb8a2',.06);
   }
 }
 
-function crossbowman(m) {
-  legs(m, 16, 25.6, '#3b2a1a', 0, 2.2, 1.6, 1.8);
-  m.limb(10.6, 20, 7, 21.4, 20, 7, 2.1, '#6b4423');
-  [[20.6, 4.6], [22.2, 3.9], [23.8, 3.2]].forEach(([y, half], i) => {
-    m.limb(16 - half, y, 8.4 - i * 0.5, 16 + half, y, 8.4 - i * 0.5, 1, i % 2 ? '#5a3a1e' : '#7a4f29');
-  });
-  m.limb(16, 20.4, 9, 16, 24, 7.4, 0.3, '#3b2a1a');
-  m.limb(12.4, 24.6, 6.6, 19.6, 24.6, 6.6, 0.5, '#2a1d12');
-  const [lx, ly, rx, ry] = reloadHands(m, [15.2, 8.6, 16.8, 13.8]);
-  m.limb(10.8, 20.2, 7.4, lx, ly, 8.6, 1.3, '#6b4423');
-  m.limb(21.2, 20.2, 7.4, rx, ry, 8.6, 1.3, '#6b4423');
-  const q = swing(m, rx, ry);
-  q.limb(16, 17, 9.6, 16, 3.4, 9.8, 1, '#5c3d22');
-  q.limb(16, 16.4, 10.4, 16, 12.8, 10.4, 0.6, '#3b2a1a');
-  for (const side of [-1, 1]) {
-    q.limb(16, 4.4, 10, 16 + side * 4.6, 5.2, 10, 0.75, '#2d323b', 0.5);
-    q.limb(16 + side * 4.6, 5.2, 10, 16 + side * 7.2, 6.8, 9.8, 0.6, '#2d323b', 0.5, 0.4);
-    q.ball(16 + side * 7.2, 6.8, 9.8, 0.55, METAL, 0.7);
-    q.limb(16 + side * 7.2, 6.8, 10.2, 16, m.reload < 0 ? 10.4 : 6.2, 10.6, 0.2, '#e7e5e4');
-  }
-  q.limb(16, 4.6, 10.6, 16, 2.4, 10.6, 0.5, METAL, 0.6);
-  q.limb(15, 2.6, 10, 17, 2.6, 10, 0.35, METAL, 0.6);
-  if (m.reload < 0) {
-    q.limb(16, 10.2, 11, 16, 3.4, 11, 0.32, '#a16207');
-    q.ball(16, 3, 11, 0.5, '#cbd5e1', 0.8);
-  }
-  q.limb(16.8, 13.4, 9.6, 17.4, 14.6, 9.2, 0.35, '#111827');
-  if (m.reload >= 0) {
-    m.limb(lx - 0.3, ly + 1.6, 10.4, lx + 0.3, ly - 2, 10.6, 0.32, '#a16207');
-    m.ball(lx + 0.3, ly - 2.3, 10.8, 0.5, '#cbd5e1', 0.8);
-  }
-  m.ball(lx, ly, 9.6, 1.2, '#3b2a1a');
-  m.ball(rx, ry, 9.6, 1.2, '#3b2a1a');
-  m.ball(16, 18.4, 10.6, 3.6, SKIN);
-  m.egg(16, 18.8, 11.4, 3.9, 3.8, 3.1, '#3f2a18', 0.2);
-  m.limb(16, 21.2, 12, 16, 24.6, 9.8, 1.4, '#3f2a18', 0, 0.4);
-  m.limb(13, 15.8, 13.6, 19, 15.8, 13.6, 0.45, '#5a3a1e');
-}
-
-const HEX = { toxic: ['#22c55e', '#a3e635', '#ecfccb'], plague: ['#1e1033', '#6d28d9', '#c4b5fd'] };
-
-function witch(m, fire = HEX.toxic) {
-  robed(m, {
-    robe: '#6b21a8', dark: '#4c1d95', sleeve: '#7e22ce', trim: '#84cc16', hands: [11.6, 15, 20.6, 12],
-    weapon: (q) => {
-      q.ball(20.6, 10.6, 11.4, 1.6, fire[0], 1);
-      q.ball(20.4, 9.4, 12.4, 1.2, fire[1], 1);
-      q.ball(20.8, 8.4, 13.2, 0.7, fire[2], 1);
-    },
-    head: (q) => {
-      q.ball(16, 17, 11.2, 4.2, '#c4e7a8');
-      q.egg(16, 17.6, 12.2, 6.4, 6, 0.6, '#4c1d95');
-      q.egg(16, 17.6, 12.6, 4.2, 4, 0.5, '#84cc16');
-      q.limb(16, 17.8, 13, 16.6, 19.6, 15.6, 2.7, '#6b21a8', 0, 1.9);
-      q.limb(16.6, 19.6, 15.6, 18, 21.6, 17.4, 1.9, '#7e22ce', 0, 1.1);
-      q.limb(18, 21.6, 17.4, 19.8, 22.4, 17.8, 1.1, '#6b21a8', 0, 0.45);
-      q.egg(15.2, 18.6, 15.8, 0.9, 0.7, 0.4, '#84cc16');
-    },
-  });
-}
 
 function giantTurret(m) {
   const radius = 8.85;
@@ -2370,12 +2365,12 @@ function serpentLava(m) {
 
 const SKINS = {
   pyro: ragged,
-  forester,
-  'forester-ragged': forester,
-  'forester-druid': druid,
-  'forester-hunter': crossbowman,
-  'forester-witch': witch,
-  'forester-witch-plague': (m) => witch(m, HEX.plague),
+  'forester': m => woodlandHero(m, 'bow'),
+  'forester-ragged': m => woodlandHero(m, 'bow'),
+  'forester-druid': m => woodlandHero(m, 'druid'),
+  'forester-hunter': m => woodlandHero(m, 'hunter'),
+  'forester-witch': m => woodlandHero(m, 'witch'),
+  'forester-witch-plague': m => woodlandHero(m, 'plague'),
   mechanic: wrench,
   'mechanic-ragged': wrench,
   'mechanic-turret': turreteer,
@@ -2479,8 +2474,8 @@ export const MUZZLES = {
   'pyro-dragon': MOUTH, 'pyro-dragon-blue': MOUTH, 'pyro-dragon-fly': HIGH_MOUTH, 'pyro-dragon-flap': HIGH_MOUTH,
   'pyro-dragon-blue-fly': HIGH_MOUTH, 'pyro-dragon-blue-flap': HIGH_MOUTH, sniper: PISTOL, 'sniper-ragged': PISTOL,
   'sniper-scope': [[RIFLE_X, -7]], 'sniper-assault': [[RIFLE_X, -4.9]], 'sniper-marksman': [[RIFLE_X, -6]],
-  forester: [[16.1, 6.4]], 'forester-ragged': [[16.1, 6.4]], 'forester-druid': [[21.6, 8.8]],
-  'forester-hunter': [[16, 2.4]], 'forester-witch': [[20.6, 8.6]], 'forester-witch-plague': [[20.6, 8.6]],
+  forester: [[18.3, 3.6]], 'forester-ragged': [[18.3, 3.6]], 'forester-druid': [[23.1, 4.6]],
+  'forester-hunter': [[20.7, 2.7]], 'forester-witch': [[22.8, 8.7]], 'forester-witch-plague': [[22.8, 8.7]],
   mechanic: [[19.2, 6.8]], 'mechanic-ragged': [[19.2, 6.8]], 'mechanic-turret': [[19.6, 6.4]],
   'mechanic-demo': [[21.2, 1]], 'mechanic-mortar': [[16, MORTAR.y - MORTAR.reach]],
   'mechanic-turret-giant': [[16, -6.6]],
@@ -2500,11 +2495,11 @@ export const MUZZLES = {
 
 export const RELOAD_FRAMES = RELOAD.frames;
 
-export const FINE_HEROES = /^(sniper|mechanic|priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
+export const FINE_HEROES = /^(forester|sniper|mechanic|priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
 export const ANGEL_BODY = 1.15;
 export const HERO = { scale: 1.3, center: [16, 18] };
 const BODIES = [[/^priest-angel/, ANGEL_BODY], [/^priest-(monk|inquisitor)/, 1.25], [/^priest(-ragged)?$/, 1.22], [/^priest/, 1.08],
-  [/^sorceress-shamaness/, 1.2], [/^sorceress/, 1.35], [/^forester(-ragged)?$|^forester-hunter/, 1.2],
+  [/^sorceress-shamaness/, 1.2], [/^sorceress/, 1.35], [/^forester/, 1.02],
   [/^mechanic-(mortar|demo)$/, 0.96], [/^mechanic-turret$/, 1.07], [/^mechanic-turret-giant/, 1.1], [/^sniper-scope/, 0.84], [/^sniper-marksman/, 0.92],
   [/^thunder-raiju/, 1.05], [/^thunder-thor/, 1.2], [/^frost-(hydro|cryo)/, 1.35], [/^frost-kraken/, 1.25], [/^earth-serpent/, 1.25], [/^earth/, 1.25]];
 export const sizeOf = (id) => {
@@ -2513,11 +2508,11 @@ export const sizeOf = (id) => {
 };
 
 export function drawHero(id, reload = -1) {
-  const fine = FINE_HEROES.test(id) ? 2 : 1, size = sizeOf(id), room = /-hit[LR]\d$/.test(id) ? 2 : 1;
+  const fine = id.startsWith('forester') ? 3 : FINE_HEROES.test(id) ? 2 : 1, size = sizeOf(id), room = /-hit[LR]\d$/.test(id) ? 2 : 1;
   const side = Math.ceil(28 * size * room) * 2;
   const m = new Model(side * fine, 1.08 * fine * HERO.scale * size, HERO.center[0], HERO.center[1]);
   m.reload = reload;
-  m.fieldDetail = /^(sniper|mechanic)(-|$)/.test(id);
+  m.fieldDetail = /^(forester|sniper|mechanic)(-|$)/.test(id);
   HEROES[id](m);
   const canvas = m.paint();
   canvas.fine *= fine;
