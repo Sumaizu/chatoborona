@@ -2963,6 +2963,31 @@ test('инквизитор, упокоение: нежить и демонов �
   near(hit(imp), 10 * HOLY.repose);
 });
 
+test('инквизитор, цепи веры: с шансом 15% шар сковывает цель на 1,5 с, нежить и демонов — вдвое дольше', () => {
+  const battle = makeBattle(), t = priest(battle, 2, 4, ['inquisitor', 'chains']);
+  const rat = walker(battle, 5, 1e9), zombie = creature(battle, 'zombie', 6, 1e9);
+  still(rat, zombie);
+  battle.random = () => HOLY.chains.chance / 2;
+  const left = (mob) => mob.holdUntil - battle.time;
+  holyHit(battle, t, rat);
+  ok(left(rat) > HOLY.chains.time - 0.2 && left(rat) <= HOLY.chains.time, 'скован на 1,5 с: ' + left(rat));
+  holyHit(battle, t, zombie);
+  ok(left(zombie) > HOLY.chains.time * HOLY.chains.wicked - 0.2, 'нежить — вдвое дольше: ' + left(zombie));
+  ok(battle.events.some((e) => e.kind === 'chains' && e.mob === rat), 'цепи видны');
+  const free = walker(battle, 7, 1e9);
+  still(free);
+  battle.random = () => 0.99;
+  holyHit(battle, t, free);
+  no(free.holdUntil > battle.time, 'без удачи — не сковывает');
+  eq(choiceOf('priest', ['inquisitor']).map((option) => option.skill.id).indexOf('sanctity'), 4, 'у всех стилей общие — с 5-го');
+});
+
+function holyHit(battle, t, mob) {
+  battle._target = () => mob;
+  battle._fire(t);
+  runFor(battle, HOLY.inquisitor.flight + 0.05);
+}
+
 test('инквизитор, сияние: шар взрывается на 2 клетки и дважды перескакивает, с мощью — чаще', () => {
   const battle = makeBattle(), t = priest(battle, 10, 4, ['inquisitor', 'radiance']);
   battle.random = () => 0;

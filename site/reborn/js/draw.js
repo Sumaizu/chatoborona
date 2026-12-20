@@ -4055,6 +4055,32 @@ export class Scene {
     ctx.stroke();
   }
 
+  _chains(ctx, e, share) {
+    if (!e.mob || e.mob.dead) return;
+    const spot = this.shown.get(e.mob.id) || e.mob, x = at(spot.x), y = at(spot.y) - (spot.lift || 0);
+    const grow = Math.min(1, e.t / 0.15), fade = share > 0.85 ? (1 - share) / 0.15 : 1, r = 9 * grow;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    for (const tilt of [-0.5, 0.5]) {
+      const links = 9;
+      for (let i = 0; i < links; i++) {
+        const a = i * Math.PI * 2 / links + e.seed + tilt, lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r * 0.45 + tilt * 6;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.strokeStyle = i % 2 ? '#fde68a' : '#f59e0b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 2.6, 1.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, x, y, 14, 'rgba(253, 230, 138, 1)', 0.25 * fade);
+    ctx.restore();
+  }
+
   _staffLine(ctx, e) {
     const k = (e.t - e.wait) / (e.life - e.wait);
     if (k < 0) return;
@@ -5207,6 +5233,8 @@ export class Scene {
         const lead = event.lead, tip = this._muzzle(t), head = Math.atan2(lead.y - tip.y, lead.x - tip.x) + event.bend;
         this._fire(t, lead.x, lead.y, lead, (x2, y2, late) => launch(event.x, event.y, late, head));
       } else this._fire(t, event.x, event.y, event.mob, launch);
+    } else if (event.kind === 'chains') {
+      add({ kind: 'chains', life: event.time, mob: event.mob, seed: Math.random() * 6 });
     } else if (event.kind === 'staffStrike') {
       const pose = this._pose(t), at0 = this.clock + event.time;
       this._face(t, event.x, event.y, null, event.time + STAFF_HIT.life);
@@ -5897,6 +5925,10 @@ export class Scene {
       }
       if (e.kind === 'staffLine') {
         this._staffLine(ctx, e);
+        continue;
+      }
+      if (e.kind === 'chains') {
+        this._chains(ctx, e, share);
         continue;
       }
       if (e.kind === 'chord') {
