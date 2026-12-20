@@ -282,7 +282,8 @@ const SWORD = { hand: [21, 12.8], blade: 14.6, grip: 3, wide: 2.6, guard: 3.2, r
 const JUDGEMENT = { life: 1.6, reach: 30, band: 1.4 };
 const HOLY_RING = { life: 0.9, band: 0.7 };
 const AEGIS_SHOW = 0.6;
-const STAFF_HIT = { life: 0.3 };
+const STAFF_HIT = { life: 0.3, lift: 16, line: 0.45 };
+const MONK_ORB = { ring: 15, spin: 1.3, size: 4.6 };
 const FLAME_HOLD = 0.3;
 const FLAME_BITS = 34;
 const BADGE_HALF = 16;
@@ -4012,10 +4013,73 @@ export class Scene {
     ctx.restore();
   }
 
+  _monkOrbs(ctx, t, x, y, now) {
+    if (!t.orbs) return;
+    const seed = t.x * 7 + t.y * 13;
+    for (const orb of t.orbs) {
+      const a = this.clock * MONK_ORB.spin + orb.n * Math.PI * 2 / t.orbs.length + seed;
+      const hx = x + Math.cos(a) * MONK_ORB.ring, hy = y + Math.sin(a) * MONK_ORB.ring * 0.55 - 6 + Math.sin(this.clock * 2 + orb.n) * 1.5;
+      let ox = hx, oy = hy;
+      if (now >= orb.out && now < orb.back) {
+        const spot = orb.mob && !orb.mob.dead ? this.shown.get(orb.mob.id) || orb.mob : orb;
+        const tx = now < orb.hit ? at(spot.x) : at(orb.x), ty = (now < orb.hit ? at(spot.y) - (spot.lift || 0) : at(orb.y)) - 4;
+        const out = now < orb.hit, k = out ? (now - orb.out) / (orb.hit - orb.out) : (now - orb.hit) / (orb.back - orb.hit);
+        const e = out ? k * k : 1 - (1 - k) * (1 - k);
+        ox = out ? hx + (tx - hx) * e : tx + (hx - tx) * e;
+        oy = out ? hy + (ty - hy) * e : ty + (hy - ty) * e;
+        oy -= Math.sin(k * Math.PI) * 8;
+      }
+      this._orb(ctx, ox, oy);
+    }
+  }
+
+  _orb(ctx, x, y) {
+    const r = MONK_ORB.size;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, x, y, r * 2.6, 'rgba(253, 224, 71, 1)', 0.35);
+    ctx.restore();
+    const body = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+    body.addColorStop(0, '#fffbe0');
+    body.addColorStop(0.35, '#fcd34d');
+    body.addColorStop(0.8, '#b7791f');
+    body.addColorStop(1, '#7c4a0e');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(94, 234, 212, .55)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.92, r * 0.34, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  _staffLine(ctx, e) {
+    const k = (e.t - e.wait) / (e.life - e.wait);
+    if (k < 0) return;
+    const fade = 1 - k, x1 = at(e.x1), y1 = at(e.y1), x2 = at(e.x2), y2 = at(e.y2);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const [w, c, a] of [[16, 'rgba(253, 186, 71, 1)', 0.16], [7, 'rgba(255, 230, 160, 1)', 0.22]]) {
+      ctx.globalAlpha = a * fade;
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w * (0.6 + 0.4 * fade);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = fade;
+    glow(ctx, x2, y2, 18, 'rgba(255, 243, 176, 1)', 0.7 * fade);
+    ctx.restore();
+  }
+
   _mantras(ctx, t) {
     const own = MANTRAS.filter((id) => t.runes.has(id));
     if (!own.length) return;
-    const pose = this._pose(t), x = at(pose.x), y = at(pose.y), r = HOLY.mantra.radius * CELL, seed = t.x * 7 + t.y * 13;
+    const pose = this._pose(t), x = at(pose.x), y = at(pose.y), r = (t.mantraReach || HOLY.mantra.radius) * CELL, seed = t.x * 7 + t.y * 13;
     const master = own.length === MANTRAS.length;
     const tint = (shift) => {
       if (!master) return null;
@@ -4692,6 +4756,10 @@ export class Scene {
         spot.lift = HOVER.lift + HOVER.bob * Math.sin((this.clock * HOVER.rate + t.x * 0.37) * Math.PI * 2);
         look = t.look + (Math.floor(this.clock * 4 + t.x) % 2 ? '-flap' : '-fly');
       }
+      if (t.style === 'monk' && pose.leap && this.clock < pose.leap.until) {
+        const k = (this.clock - pose.leap.at) / (pose.leap.until - pose.leap.at);
+        spot.lift += Math.sin(k * Math.PI) * STAFF_HIT.lift;
+      }
       if (t.style === 'monk' && pose.staff && this.clock < pose.staff.until) look = t.look + '-strike';
       const sea = t.style === 'kraken' && battle.swims(t);
       if (sea) look = t.look + '-sea';
@@ -4763,6 +4831,7 @@ export class Scene {
           smooth(ctx, tube, x, y + pivot * ZOOM / body.fine, facing, ZOOM);
         } else smooth(ctx, body, mx, my + lift, facing, ZOOM);
         if (t.style === 'angel' && !t.planted) this._sword(ctx, t, x, y + lift, facing);
+        if (t.style === 'monk') this._monkOrbs(ctx, t, x, y + lift, battle.time);
         if (t.style === 'raiju') this._furSparks(ctx, t, x, y + lift, facing);
         if (t.style === 'cryo') this._iceRing(ctx, t, x, y + lift);
         if (t.style === 'hydro') this._waterBow(ctx, t, x, y + lift, facing, look);
@@ -5138,12 +5207,17 @@ export class Scene {
         const lead = event.lead, tip = this._muzzle(t), head = Math.atan2(lead.y - tip.y, lead.x - tip.x) + event.bend;
         this._fire(t, lead.x, lead.y, lead, (x2, y2, late) => launch(event.x, event.y, late, head));
       } else this._fire(t, event.x, event.y, event.mob, launch);
+    } else if (event.kind === 'staffStrike') {
+      const pose = this._pose(t), at0 = this.clock + event.time;
+      this._face(t, event.x, event.y, null, event.time + STAFF_HIT.life);
+      pose.leap = { at: this.clock, until: at0 };
+      pose.staff = { at: at0, until: at0 + STAFF_HIT.life, mob: null, x2: event.x, y2: event.y };
+      add({ kind: 'staffLine', life: event.time + STAFF_HIT.line, wait: event.time, x1: t.cx, y1: t.cy, x2: event.x, y2: event.y });
     } else if (event.kind === 'strike') {
-      const monk = t.style === 'monk', life = monk ? STAFF_HIT.life : SWORD.life;
+      const life = SWORD.life;
       this._fire(t, event.x, event.y, event.mob, (x2, y2) => {
-        if (monk) this._pose(t).staff = { at: this.clock, until: this.clock + life, mob: event.mob, x2, y2 };
-        else this._pose(t).swing = { at: this.clock };
-        const big = event.smite || event.heavy;
+        this._pose(t).swing = { at: this.clock };
+        const big = event.smite;
         this._sparks(x2, y2, big ? ['#ffffff', '#fff7cc', '#fde68a'] : ['#fffbe6', '#fde68a',
           event.crit ? '#ffffff' : '#fbbf24'], big ? 16 : event.crit ? 8 : 4, big ? 2.4 : 1.6, 0.35);
         if (event.smite) add({ kind: 'holyRing', life: 0.45, x: x2, y: y2, radius: 0.8, seed: Math.random() * 6 });
@@ -5819,6 +5893,10 @@ export class Scene {
       }
       if (e.kind === 'holyRing') {
         this._holyRing(ctx, e, share);
+        continue;
+      }
+      if (e.kind === 'staffLine') {
+        this._staffLine(ctx, e);
         continue;
       }
       if (e.kind === 'chord') {

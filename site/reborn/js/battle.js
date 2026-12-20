@@ -96,12 +96,13 @@ export const WOOD = { bow: { reload: 0.8 }, grace: { radius: 2.5, haste: 0.15 },
   beartrap: { count: 5, time: 3, reopen: 10, reach: 0.45 }, hail: { every: 10, radius: 4, fall: 0.6, extra: 0.5 },
   venomBurst: { radius: 1, time: 4, dps: 0.4 }, plague: 0.3,
   cauldron: { every: 2.5, reach: 5, flight: 0.7, mul: 0.8, radius: 0.8, time: 8, dps: 0.3 } };
-export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach: 1.5, interval: 0.4, mul: 0.8 },
-  inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT }, smite: { every: 5, mul: 11, below: 0.3 },
+export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach: 5, interval: 1.1, mul: 0.6, orbs: 5, speed: 9 },
+  inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT },
+  smite: { every: 5, mul: 11, below: 0.3, boss: 0.1, cap: 0.6 },
   mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10 },
-  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, heavy: { chance: 0.15, stun: 1 },
-  mantra: { radius: 3, haste: 0.15, damage: 0.15, range: 0.15, might: 0.2 }, burst: { radius: 2, share: 0.5 },
-  repose: 3, chain: { jumps: 2, reach: 2 }, aegis: 0.2, blessing: 0.1, insight: 0.1 };
+  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
+  mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
+  repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, aegis: 0.2, blessing: 0.1, insight: 0.1 };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
   enchantress: { reach: 4, interval: 1.45, mul: 3.8, wind: 0.3, speed: 9, curve: 1.15 },
   shamaness: { reach: 2, interval: 1.8, mul: 1.6 }, resonance: { reach: 5, mul: 1.5 },
@@ -1260,12 +1261,12 @@ export class Battle {
       }
     }
     if (!target) return;
-    if (this._daze(target, power.hold)) this._event({ kind: 'hex', mob, tower: target });
+    if (this._daze(target, power.hold, mob)) this._event({ kind: 'hex', mob, tower: target });
   }
 
   _wail(mob, power) {
     const dazed = this.towers.filter((t) => near({ x: t.cx, y: t.cy }, mob.x, mob.y, power.range)
-      && this._daze(t, power.hold));
+      && this._daze(t, power.hold, mob));
     this._event({ kind: 'wail', mob, radius: power.range, towers: dazed });
   }
 
@@ -1303,7 +1304,7 @@ export class Battle {
       return along >= 0 && along <= power.length && aside <= power.width;
     };
     for (const t of this.towers) {
-      if (burnt({ x: t.cx, y: t.cy })) this._daze(t, power.hold);
+      if (burnt({ x: t.cx, y: t.cy })) this._daze(t, power.hold, mob);
     }
     this._event({ kind: 'breath', mob, x: mob.x + dx * power.length, y: mob.y + dy * power.length });
   }
@@ -1317,7 +1318,8 @@ export class Battle {
         target = t;
       }
     }
-    if (!target || target.wardUntil > this.time) return;
+    if (!target) return;
+    if (target.wardUntil > this.time) return this._rebuke(mob);
     target.webUntil = this.time + power.time;
     target.web = power.slow;
     this._event({ kind: 'web', mob, tower: target });
@@ -1419,7 +1421,10 @@ export class Battle {
     tower.style = cls.styles ? (cls.styles.find((item) => tower.runes.has(item.id)) || {}).id || null : null;
     tower.might = mightOf(mods.power || 0, mods.paragon || 0) * (1 + this._kin(tower));
     tower.lift = 1 + (tower.might / MIGHT.base - 1) * MIGHT.lift;
-    tower.knack = 1 + SHOT.knack * Math.log(Math.max(1, tower.might / MIGHT.base));
+    const grow = Math.log(Math.max(1, tower.might / MIGHT.base));
+    tower.knack = 1 + SHOT.knack * grow;
+    tower.chant = 1 + HOLY.mantra.rise * grow;
+    tower.mantraReach = HOLY.mantra.radius + HOLY.mantra.grow * grow;
     tower.react = cls.react && (cls.react.skill.startsWith('perk') ? open(tower, Number(cls.react.skill.slice(4)))
       : tower.runes.has(cls.react.skill)) ? cls.react.element : null;
     const boost = Math.max(FLOOR, 1 + (mods.damage || 0)) * (1 + (tower.might / MIGHT.base - 1) * MIGHT.damage)
@@ -2318,6 +2323,7 @@ export class Battle {
     const priests = this.towers.filter((t) => t.cls.id === 'priest');
     const graced = (id) => priests.filter((t) => t.runes.has(id)).length;
     const bless = 1 + HOLY.blessing * graced('blessing'), sanctity = graced('sanctity') > 0;
+    this.sanctifier = sanctity ? priests.filter((t) => t.runes.has('sanctity')).reduce((a, b) => (b.might > a.might ? b : a)) : null;
     const insight = fade(priests.filter((t) => t.runes.has('insight')).map(() => HOLY.insight));
     const springs = this.springs;
     this.blessed = bless;
@@ -2355,9 +2361,9 @@ export class Battle {
         by.add(g);
       }
       for (const monk of monks) {
-        if (!close(monk, t, HOLY.mantra.radius)) continue;
-        for (const id of MANTRAS) if (monk.runes.has(id)) mantras[id].push(1);
-        if (MANTRAS.every((id) => monk.runes.has(id))) might.push(HOLY.mantra.might);
+        if (!close(monk, t, monk.mantraReach)) continue;
+        for (const id of MANTRAS) if (monk.runes.has(id)) mantras[id].push(monk.chant);
+        if (MANTRAS.every((id) => monk.runes.has(id))) might.push(HOLY.mantra.might * monk.chant);
         by.add(monk);
       }
       if (t.cls.id === 'sniper' || t.cls.id === 'mechanic') {
@@ -2367,7 +2373,7 @@ export class Battle {
           by.add(m);
         }
       }
-      const chant = (id, value) => fade(mantras[id].map(() => value));
+      const chant = (id, value) => fade(mantras[id].map((power) => value * power));
       const howls = [], son = STORM.son, kin = (o) => o !== t && son.kin.includes(o.cls.id);
       const sons = this.towers.filter((o) => o !== t && o.style === 'thor' && o.runes.has('stormSon') && son.kin.includes(t.cls.id));
       const kinship = t.style === 'thor' && t.runes.has('stormSon') ? this.towers.filter(kin).length : 0;
@@ -2605,11 +2611,23 @@ export class Battle {
     });
   }
 
-  _daze(t, seconds) {
-    if (t.wardUntil > this.time) return false;
+  _daze(t, seconds, mob = null) {
+    if (t.wardUntil > this.time) {
+      if (mob) this._rebuke(mob);
+      return false;
+    }
     t.busy = Math.max(t.busy, this.time + seconds);
     t.stunUntil = Math.max(t.stunUntil, this.time + seconds);
     return true;
+  }
+
+  _rebuke(mob) {
+    const priest = this.sanctifier, s = HOLY.rebuke;
+    if (!priest || !this.towers.includes(priest) || mob.dead || mob.rebukedAt === this.time) return;
+    mob.rebukedAt = this.time;
+    this._event({ kind: 'holyRing', tower: priest, x: mob.x, y: mob.y, radius: s.ring });
+    this._hurt(mob, priest.damage * s.mul * priest.knack, priest, 'holy');
+    this._hold(mob, s.stun * priest.knack, priest);
   }
 
   _shoot(dt, now) {
@@ -2808,7 +2826,7 @@ export class Battle {
     if (power && power.id === 'curl' && mob.powerUntil > now && !guard) return;
     if (power && power.id === 'mirror' && mob.powerUntil > now && !dot && !guard) {
       mob.powerUntil = 0;
-      this._daze(t, power.hold);
+      this._daze(t, power.hold, mob);
       this._event({ kind: 'reflect', mob, tower: t });
       return;
     }
@@ -2926,7 +2944,7 @@ export class Battle {
     if (mob.silver && mob.silver.burst) {
       this._event({ kind: 'boom', x: mob.x, y: mob.y, radius: SILVER.burst });
       for (const t of this.towers) {
-        if (near({ x: t.cx, y: t.cy }, mob.x, mob.y, SILVER.burst)) this._daze(t, SILVER.daze);
+        if (near({ x: t.cx, y: t.cy }, mob.x, mob.y, SILVER.burst)) this._daze(t, SILVER.daze, mob);
       }
     }
     if (mob.silver && mob.silver.split && !mob.banished) {
@@ -3843,7 +3861,8 @@ function witchThrow(b, t, mob) {
 }
 
 function smite(b, t, target) {
-  const s = HOLY.smite, weak = b.mobs.filter((mob) => mob.hp <= mob.max * s.below && b._targetable(t, mob))
+  const s = HOLY.smite, edge = (mob) => Math.min(s.cap, (mob.info.boss ? s.boss : s.below) * t.knack);
+  const weak = b.mobs.filter((mob) => !mob.fatal && mob.hp <= mob.max * edge(mob) && b._targetable(t, mob))
     .sort((p, q) => q.max - p.max)[0], prey = weak || target;
   b._event({ kind: 'strike', tower: t, x: prey.x, y: prey.y, crit: true, mob: prey, smite: true });
   b._hurt(prey, weak ? prey.hp * 1e3 + 1e6 : t.damage * s.mul, t, 'holy', false, SHIELDS, true);
@@ -3854,7 +3873,7 @@ function holyGround(b, t, now) {
   const pool = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y));
   if (!pool.length) return;
   const s = HOLY.holyGround, mob = pool[Math.floor(b.random() * pool.length)];
-  t.nextHoly = now + s.every;
+  t.nextHoly = now + s.every / t.knack;
   b._event({ kind: 'holyOrb', tower: t, mob, x: mob.x, y: mob.y, time: s.flight });
   b._later(s.flight, () => {
     const x = mob.x, y = mob.y, crit = rollCrit(b, t);
@@ -4037,8 +4056,48 @@ function focus(b, t, now, alive) {
 }
 
 function holyThrow(b, t, target) {
-  holyBall(b, t, target, rollCrit(b, t), null, t.runes.has('chainLight') ? HOLY.chain.jumps : 0, new Set());
+  const jumps = t.runes.has('radiance') ? Math.round(HOLY.chain.jumps * t.knack) : 0;
+  holyBall(b, t, target, rollCrit(b, t), null, jumps, new Set());
   return true;
+}
+
+function monkOrbs(b, t, now, alive) {
+  const s = HOLY.monk;
+  if (!t.orbs) t.orbs = Array.from({ length: s.orbs }, (_, n) => ({ n, out: -1, hit: -1, back: -1, ready: 0, mob: null, x: 0, y: 0 }));
+  if (!alive) return;
+  for (const orb of t.orbs) {
+    if (now < orb.ready) continue;
+    const pool = b.mobs.filter((mob) => b._targetable(t, mob));
+    if (!pool.length) return;
+    const mob = pool[Math.floor(b.random() * pool.length)], crit = rollCrit(b, t);
+    const flight = Math.max(0.12, Math.hypot(mob.x - t.cx, mob.y - t.cy) / s.speed);
+    Object.assign(orb, { out: now, hit: now + flight, back: now + flight * 2, mob, x: mob.x, y: mob.y });
+    orb.ready = orb.back + b._intervalOf(t, now);
+    b._event({ kind: 'monkOrb', tower: t, mob, n: orb.n, time: flight, crit });
+    b._later(flight, () => {
+      orb.x = mob.x;
+      orb.y = mob.y;
+      if (!mob.dead) b._hurt(mob, t.damage * (crit ? t.critMul : 1), t);
+    }, t);
+  }
+}
+
+function staffStrike(b, t, now) {
+  const s = HOLY.staff, target = b._target(t);
+  if (!target) return;
+  const dx = target.x - t.cx, dy = target.y - t.cy, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+  const reach = t.range, x = t.cx + ux * reach, y = t.cy + uy * reach;
+  t.nextStaff = now + s.every;
+  b._event({ kind: 'staffStrike', tower: t, mob: target, x, y, time: s.leap });
+  b._later(s.leap, () => {
+    for (const mob of b.mobs.slice()) {
+      if (mob.dead || hidden(mob, b.time)) continue;
+      const px = mob.x - t.cx, py = mob.y - t.cy, along = px * ux + py * uy;
+      if (along < 0 || along > reach + 0.3 || Math.abs(px * uy - py * ux) > s.width) continue;
+      b._hurt(mob, t.damage * s.mul * t.critMul, t);
+      b._hold(mob, s.stun * t.knack, t);
+    }
+  }, t);
 }
 
 function holyBall(b, t, mob, crit, from, jumps, struck) {
@@ -4049,7 +4108,7 @@ function holyBall(b, t, mob, crit, from, jumps, struck) {
   b._later(flight, () => {
     const x = mob.x, y = mob.y;
     if (!mob.dead) b._hurt(mob, hit, t);
-    if (t.runes.has('holyBurst')) {
+    if (t.runes.has('radiance')) {
       const s = HOLY.burst;
       b._event({ kind: 'holyRing', tower: t, x, y, radius: s.radius });
       for (const other of b._around(x, y, s.radius, mob)) b._hurt(other, hit * s.share, t);
@@ -4742,20 +4801,21 @@ const SKILLS = {
   },
   priest: {
     fire(b, t) {
-      const target = t.planted ? null : b._target(t);
+      const target = t.planted || t.style === 'monk' ? null : b._target(t);
       if (!target) return false;
       if (t.style === 'inquisitor') return holyThrow(b, t, target);
       if (t.style === 'angel' && t.runes.has('smite')) return smite(b, t, target);
-      const heavy = t.style === 'monk' && t.runes.has('heavyShaft') && b.random() < HOLY.heavy.chance;
-      const crit = heavy ? (t.striking = true) : rollCrit(b, t);
-      if (t.style === 'angel' || t.style === 'monk') {
-        b._event({ kind: 'strike', tower: t, x: target.x, y: target.y, crit, mob: target, heavy });
-      } else b._event({ kind: 'shot', tower: t, x: target.x, y: target.y, crit, mob: target });
+      const crit = rollCrit(b, t);
+      if (t.style === 'angel') b._event({ kind: 'strike', tower: t, x: target.x, y: target.y, crit, mob: target });
+      else b._event({ kind: 'shot', tower: t, x: target.x, y: target.y, crit, mob: target });
       b._hurt(target, t.damage * (crit ? t.critMul : 1), t);
-      if (heavy) b._hold(target, HOLY.heavy.stun, t);
       return true;
     },
     every(b, t, now, alive) {
+      if (t.style === 'monk') {
+        monkOrbs(b, t, now, alive);
+        if (t.runes.has('staffStrike') && alive && now >= (t.nextStaff || 0)) staffStrike(b, t, now);
+      }
       if (t.style === 'angel' && t.runes.has('holyGround') && !t.planted && alive && now >= (t.nextHoly || 0)) {
         holyGround(b, t, now);
       }

@@ -1510,7 +1510,24 @@ test('ангел, кара: раз в 5 секунд добивает врага
   still(boss);
   boss.hp = boss.max * 0.2;
   ok(battle._fire(t));
-  ok(boss.dead, 'и босса, если у него 30% и меньше');
+  no(boss.dead, 'босса с 20% не добивает');
+  boss.hp = boss.max * 0.08;
+  ok(battle._fire(t));
+  ok(boss.dead, 'босса — с 10% и меньше');
+  const diablo = put(battle, battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, 0), 11);
+  still(diablo);
+  diablo.hp = diablo.max * 0.01;
+  ok(battle._fire(t));
+  no(diablo.dead, 'Диабло не добивает');
+  const mighty = priest(battle, 3, 4, []);
+  battle.setMods(mighty, { runes: ['angel', 'smite'], power: 900 });
+  const tough = walker(battle, 3.5, 1e12);
+  still(tough);
+  tough.hp = tough.max * 0.45;
+  for (const mob of battle.mobs.filter((mob) => mob !== tough)) mob.dead = true;
+  battle.mobs = [tough];
+  ok(battle._fire(mighty));
+  ok(tough.dead, 'с мощью граница выше: 45% при мощи 1000');
 });
 
 test('баланс: урон снайперов, штурмовиков, марксманов, инквизиторов, турельщиков, ведьм, магов огня и молнии, волшебниц выше', () => {
@@ -1607,37 +1624,54 @@ test('ангел, святая земля: шар света в случайно
   eq(hit(far), 0, 'дальше 4 клеток — нет');
 });
 
-test('жрец-монах: бьёт посохом на 1,5 клетки и очень часто', () => {
-  const battle = makeBattle(), plain = priest(battle, 2, 4, []), t = priest(battle, 10, 4, ['monk']);
-  ok(t.range >= 1.5 && t.range < 2.2, 'на 1,5 клетки');
-  ok(t.interval < plain.interval / 2, 'бьёт намного чаще');
-  const far = walker(battle, 13, 1e9), mob = walker(battle, 12, 1e9);
-  still(far, mob);
-  ok(battle._fire(t));
-  near(hit(mob), t.damage);
+test('жрец-монах: пять шаров кружат, летят в случайных врагов в 5 клетках и возвращаются', () => {
+  const battle = makeBattle(), t = priest(battle, 10, 4, ['monk']);
+  ok(t.range >= 5 && t.range < 6, 'на 5 клеток');
+  no(battle._fire(t), 'посохом больше не бьёт');
+  battle.step(TICK);
+  eq(t.orbs.length, HOLY.monk.orbs);
+  const mob = walker(battle, 13, 1e9), far = walker(battle, 17, 1e9);
+  still(mob, far);
+  battle.step(TICK);
+  eq(battle.events.filter((e) => e.kind === 'monkOrb' && e.tower === t).length, HOLY.monk.orbs, 'все пять полетели');
+  ok(t.orbs.every((orb) => orb.mob === mob), 'в того, кто в досягаемости');
+  runFor(battle, 3 / HOLY.monk.speed + 0.1);
+  near(hit(mob), t.damage * HOLY.monk.orbs, 'каждый шар ударил');
   eq(hit(far), 0);
-  ok(battle.events.some((e) => e.kind === 'strike' && e.tower === t && e.mob === mob), 'посох вытягивается до врага');
+  const back = Math.max.apply(null, t.orbs.map((orb) => orb.back));
+  ok(back > battle.time, 'шары ещё возвращаются');
+  const was = hit(mob);
+  runFor(battle, back - battle.time - TICK);
+  eq(hit(mob), was, 'пока не вернулись — не летят снова');
+  const weak = priest(battle, 2, 4, []), strong = priest(battle, 3, 4, []);
+  battle.setMods(weak, { runes: ['monk'] });
+  battle.setMods(strong, { runes: ['monk'], power: 900 });
+  ok(strong.damage > weak.damage * 5, 'урон шаров растёт с мощью');
 });
 
-test('монах, тяжёлое древко: с шансом удар — критический и оглушает', () => {
-  const battle = makeBattle(), t = priest(battle, 10, 4, ['monk', 'heavyShaft']);
-  const mob = walker(battle, 12, 1e9);
-  still(mob);
-  battle.random = () => HOLY.heavy.chance / 2;
-  ok(battle._fire(t));
-  near(hit(mob), t.damage * t.critMul);
-  ok(mob.holdUntil > battle.time, 'оглушён');
-  ok(battle.events.some((e) => e.kind === 'strike' && e.heavy));
-  const calm = walker(battle, 11, 1e9);
-  still(calm);
-  battle.random = () => 0.99;
-  battle._fire(t);
-  no(calm.holdUntil > battle.time, 'без удачи — обычный удар');
+test('монах, удар посоха: раз в 6 с прыжок, вся линия до края досягаемости — крит и оглушение', () => {
+  const battle = makeBattle(), t = priest(battle, 10, 4, ['monk', 'staffStrike']);
+  t.orbs = [];
+  const near1 = walker(battle, 12, 1e9), end = walker(battle, 14.5, 1e9), past = walker(battle, 17, 1e9);
+  still(near1, end, past);
+  const start = battle.time;
+  battle.step(TICK);
+  const strike = battle.events.find((e) => e.kind === 'staffStrike' && e.tower === t);
+  ok(strike, 'прыгает');
+  runFor(battle, HOLY.staff.leap + 0.05);
+  for (const mob of [near1, end]) {
+    near(hit(mob), t.damage * HOLY.staff.mul * t.critMul, 'по линии — сильный крит');
+    ok(mob.holdUntil > battle.time, 'оглушён');
+  }
+  eq(hit(past), 0, 'за краем досягаемости — нет');
+  ok(t.nextStaff - start >= HOLY.staff.every && t.nextStaff - start <= HOLY.staff.every + TICK * 2, 'раз в 6 с');
+  ok(!choiceOf('priest', ['monk']).some((option) => option.skill.id === 'heavyShaft'), 'тяжёлого древка больше нет');
 });
 
-test('монах, мантры: аура на 3 клетки — быстрее, сильнее, дальше; одинаковые складываются вполовину', () => {
+test('монах, мантры: аура на 2 клетки — быстрее, сильнее, дальше; одинаковые складываются вполовину; растут с мощью', () => {
   const battle = makeBattle(), monk = priest(battle, 5, 4, ['monk', 'mantraSpeed', 'mantraPower', 'mantraRange']);
-  const ally = battle.place(player(), 'forester', 7, 4), far = battle.place(player(), 'forester', 12, 4);
+  monk.orbs = [];
+  const ally = battle.place(player(), 'forester', 6, 4), far = battle.place(player(), 'forester', 12, 4);
   battle.step(TICK);
   for (const t of [monk, ally]) {
     near(t.boost.rate, HOLY.mantra.haste);
@@ -1656,6 +1690,13 @@ test('монах, мантры: аура на 3 клетки — быстрее,
   ally.critChance = 0;
   battle._hurt(mob, 10, ally);
   near(hit(mob), 10 * (1 + ally.boost.damage) * (1 + ally.boost.might));
+  const fresh = makeBattle(), sage = priest(fresh, 5, 4, []);
+  fresh.setMods(sage, { runes: ['monk', 'mantraPower'], power: 900 });
+  sage.orbs = [];
+  const pal = fresh.place(player(), 'forester', 8, 4);
+  fresh.step(TICK);
+  ok(sage.mantraReach > 3.3 && sage.mantraReach < 3.5, 'при мощи 1000 — около 3,4 клетки: ' + sage.mantraReach);
+  ok(pal.boost.damage > 0.2 && pal.boost.damage < 0.23, 'и около 21%: ' + pal.boost.damage);
 });
 
 test('монах, повелитель мантр: в профиле три мантры — одним навыком, а в выборе камня — тремя взятыми', () => {
@@ -1667,7 +1708,7 @@ test('монах, повелитель мантр: в профиле три ма
   no(options.some((option) => option.skill.name === 'Повелитель мантр'), 'в выборе общего навыка нет');
   eq(options.filter((option) => option.skill.name.startsWith('Мантра') && option.state === 'taken').length, 3,
     'три мантры — взятыми');
-  ok(options.some((option) => option.skill.id === 'heavyShaft' && option.state === 'open'));
+  ok(options.some((option) => option.skill.id === 'staffStrike' && option.state === 'open'));
   ok(choiceOf('priest', ['monk', 'mantraSpeed']).some((option) => option.skill.id === 'mantraPower'), 'пока не все три — по одной');
 });
 
@@ -2922,8 +2963,8 @@ test('инквизитор, упокоение: нежить и демонов �
   near(hit(imp), 10 * HOLY.repose);
 });
 
-test('инквизитор, священный взрыв и цепной свет: волна на 2 клетки, шар дважды перескакивает', () => {
-  const battle = makeBattle(), t = priest(battle, 10, 4, ['inquisitor', 'holyBurst', 'chainLight']);
+test('инквизитор, сияние: шар взрывается на 2 клетки и дважды перескакивает, с мощью — чаще', () => {
+  const battle = makeBattle(), t = priest(battle, 10, 4, ['inquisitor', 'radiance']);
   battle.random = () => 0;
   const first = walker(battle, 15, 1e9), a = walker(battle, 14, 1e9), b = walker(battle, 16, 1e9);
   const far = walker(battle, 20, 1e9);
@@ -2934,14 +2975,24 @@ test('инквизитор, священный взрыв и цепной све
   eq(hit(far), 0, 'дальний не задет');
   eq(battle.events.filter((e) => e.kind === 'shot' && e.tower === t).length, 3, 'два прыжка');
   eq(battle.events.filter((e) => e.kind === 'holyRing' && e.tower === t).length, 3, 'каждый шар взрывается');
+  ok(!choiceOf('priest', ['inquisitor']).some((option) => option.skill.id === 'holyBurst' || option.skill.id === 'chainLight'),
+    'вместо двух навыков — один');
+  const strong = priest(battle, 2, 4, []);
+  battle.setMods(strong, { runes: ['inquisitor', 'radiance'], power: 2900 });
+  ok(Math.round(HOLY.chain.jumps * strong.knack) > HOLY.chain.jumps, 'с мощью прыжков больше');
 });
 
 test('жрец, общие: благодать, божественная защита, благословение, просветление', () => {
   const battle = makeBattle(), ally = battle.place(player(), 'forester', 5, 4);
   const holy = priest(battle, 2, 6, ['inquisitor', 'sanctity', 'aegis', 'blessing', 'insight']);
-  priest(battle, 6, 6, ['monk', 'mantraPower']);
+  priest(battle, 5, 6, ['monk', 'mantraPower']);
   battle.step(TICK);
   no(battle._daze(ally, 2), 'союзника не оглушить');
+  const caster = walker(battle, 6, 1e9);
+  still(caster);
+  no(battle._daze(ally, 2, caster), 'и с врагом-заклинателем — тоже');
+  near(hit(caster), holy.damage * HOLY.rebuke.mul * holy.knack, 'а тот получает святой свет в ответ');
+  ok(caster.holdUntil > battle.time, 'и оглушён');
   near(ally.boost.damage, HOLY.mantra.damage * (1 + HOLY.blessing), 'аура сильнее на 10%');
   near(ally.boost.clarity, HOLY.insight);
   near(battle._aegis(), HOLY.aegis);

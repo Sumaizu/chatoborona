@@ -1698,7 +1698,7 @@ function angel(m, o = {}) {
   }
 }
 
-const MONK = { robe: '#d97706', deep: '#b45309', sash: '#facc15', wrap: '#a8a29e', staff: '#1f2937', cap: '#9ca3af' };
+const MONK = { robe: '#d97706', deep: '#b45309', sash: '#facc15', wrap: '#a8a29e' };
 
 function monk(m, strike = false) {
   for (let i = 0; i < 7; i++) {
@@ -1723,15 +1723,6 @@ function monk(m, strike = false) {
   for (let i = 0; i < 13; i++) {
     const a = Math.PI * (1.1 + 0.8 * i / 12), x = 16 + Math.cos(a) * 4.2, y = 18.4 + Math.sin(a) * 3.2;
     m.egg(x, y, 9.8, i % 4 === 0 ? 0.85 : 0.65, i % 4 === 0 ? 0.75 : 0.6, 0.5, i % 4 === 0 ? '#c9a227' : '#7c4a2a', 0.8);
-  }
-  if (!strike) {
-    m.limb(21.6, 23, 9.6, 21, 3.4, 10.6, 0.7, MONK.staff, 0.6);
-    m.limb(21.6, 23, 9.6, 21.55, 21.4, 9.7, 0.78, MONK.cap, 1);
-    m.limb(21.05, 5, 10.5, 21, 3.4, 10.6, 0.78, MONK.cap, 1);
-    for (const y of [14.8, 15.8, 9.8, 10.8]) {
-      const x = 21.55 - (23 - y) * 0.03;
-      m.limb(x, y + 0.25, 10.3, x, y - 0.25, 10.3, 0.78, '#44403c', 0.3);
-    }
   }
   m.ball(lx, ly, 9.8, 1.4, SKIN);
   m.ball(rx, ry, 9.8, 1.4, SKIN);

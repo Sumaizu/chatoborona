@@ -41,7 +41,7 @@ const SOUND_PRIORITY = ['over', 'divine', 'relic', 'win', 'boss', 'wave', 'jackp
 const SFX_PER_FRAME = 4;
 const SHOTS = { sniper: 'crack', mechanic: 'gun', forester: 'bolt',
   priest: 'holy', sorceress: 'cast', thunder: 'zap', frost: 'splash', earth: 'rock' };
-const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build', claw: 'hit', hammer: 'leap', rod: 'build', conjure: 'cast', strike: 'hit', wall: 'build', crumble: 'crumble',
+const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build', claw: 'hit', hammer: 'leap', rod: 'build', conjure: 'cast', strike: 'hit', staffStrike: 'leap', wall: 'build', crumble: 'crumble',
   bite: 'chomp', icicle: 'ice', tentacle: 'splash', splash: 'splash', arrow: 'bolt', pop: 'boom', drown: 'splash', ink: 'splash', slap: 'splash', iceBurst: 'freeze',
   vortex: 'wind', spring: 'build', bubble: 'splash',
   mound: 'build', thorns: 'rock', clink: 'clink', treasure: 'treasure', rattle: 'rattle', rise: 'rise',
