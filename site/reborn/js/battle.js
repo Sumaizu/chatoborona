@@ -66,7 +66,7 @@ export const FIRE = { styled: 1.5, giant: 1.5, splash: 1, wide: 1.5, breath: 0.6
   wall: { mul: 1.5, reach: 0.7 }, black: { chance: 1, damage: 0.2, max: 5 },
   phoenix: { every: 15, speed: 8, mul: 10, reach: 0.9, step: 0.25 }, styleMul: { fireball: 0.65, ignite: 0.5, dragon: 1.6 } };
 const TORCH_USERS = new Set(['sniper', 'mechanic', 'forester']);
-const LOFTY = new Set(['scope', 'mortar']);
+const LOFTY = new Set(['mortar']);
 export const SHOT = { scope: { mul: 11.7, aim: 2, reload: 3, steady: 2.5, far: 0.05,
   quick: { aim: 1.5, reload: 3 }, head: { elite: 3, boss: 1.5, gap: 5 } }, assault: { range: -1, interval: 0.55, mul: 0.61,
   crit: 0.25, mag: 30, reload: 3 }, marksman: { range: 1.5, interval: 2.2, mul: 2.8, crit: 0.25, mag: 5, reload: 3 },

@@ -5201,7 +5201,7 @@ test('серебряные — тоже элитные: охотник бьёт 
   ok(Math.abs(silver.holdUntil - gold.holdUntil) < 1e-9, 'оглушение — как у элитного');
 });
 
-test('карта: снайпер с прицелом и ракетчик бьют поверх гор — и радиус у них без теней от гор', () => {
+test('карта: ракетчик бьёт поверх гор — и радиус у него без теней от гор; снайпер, как все, сквозь горы не стреляет', () => {
   const battle = mapWith({ mountain: [[3, 4]] });
   const gun = battle.place(player(), 'mechanic', 3, 3), mortar = battle.place(player(), 'mechanic', 4, 3);
   battle.setMods(mortar, { runes: ['mortar'] });
@@ -5211,10 +5211,13 @@ test('карта: снайпер с прицелом и ракетчик бью�
   behind.holdUntil = 1e9;
   put(battle, behind, 30);
   ok(battle.screen(gun), 'у обычного стрелка горы закрывают обзор');
-  for (const t of [mortar, scope]) {
-    eq(battle.screen(t), null, t.style + ': радиус без теней');
-    ok(battle.sees(t, behind), t.style + ': видит за горой');
-  }
+  eq(battle.screen(mortar), null, 'ракетчик: радиус без теней');
+  ok(battle.sees(mortar, behind), 'ракетчик: видит за горой');
+  ok(battle.screen(scope) === battle.solid, 'снайперу горы закрывают обзор');
+  const hidden = walker(battle, 3, 1e6);
+  hidden.holdUntil = 1e9;
+  Object.assign(hidden, { x: 4.5, y: 5.5 });
+  no(battle.sees(scope, hidden), 'за горой снайпер не видит');
 });
 
 test('карта: с холма бьют дальше', () => {
