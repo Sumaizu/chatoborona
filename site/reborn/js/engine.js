@@ -42,6 +42,7 @@ export const STARS = new Map([
   ['sulffur_', 'gem'],
   ['seruka', 'sakura'],
   ['noika__', 'lime'],
+  ['mandarinko', 'mandarin'],
 ]);
 export const BOTS = [
   'nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'jeetbot', 'soundalerts', 'sery_bot',
@@ -161,6 +162,9 @@ export class Profiles {
     }
   }
 }
+
+const anchored = (member) => member.cls === 'mechanic' && member.skills.includes('turret')
+  && member.skills.includes('giant');
 
 export class Game {
   constructor(settings, profiles = null, { random = Math.random, clock = () => Date.now() / 1000,
@@ -399,8 +403,7 @@ export class Game {
 
   goTo(member, x, y) {
     if (!member || !this.movable) return false;
-    const anchored = member.cls === 'mechanic' && member.skills.includes('turret') && member.skills.includes('giant');
-    if (member.tower && anchored) {
+    if (member.tower && anchored(member)) {
       this._note('fixed', member);
       return false;
     }
@@ -1006,12 +1009,23 @@ export class Game {
     if (!member.asleep || !this.battle) return;
     member.asleep = false;
     const free = (spot) => (spot && this.battle.free(spot.x, spot.y, flier(member.skills)) ? spot : null);
-    this._place(member, free(cell) || free(member.seat));
+    this._place(member, anchored(member) ? free(member.seat) || this._besideSeat(member, free) : free(cell)
+      || free(member.seat));
     if (member.tower && member.left) this.battle.adopt(member.left, member.tower);
     member.left = null;
     if (member.tower && member.held) Object.assign(member.tower.run, member.held);
     member.held = null;
     this._emit('awake', { login: member.login });
+  }
+
+  _besideSeat(member, free) {
+    if (!member.seat) return null;
+    const near = [];
+    for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+      const spot = free({ x: member.seat.x + dx, y: member.seat.y + dy });
+      if (spot) near.push(spot);
+    }
+    return near.length ? near[Math.floor(this.random() * near.length)] : null;
   }
 
   _ignored(login) {

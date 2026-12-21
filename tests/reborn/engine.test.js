@@ -187,6 +187,27 @@ test('игра: механик с гигантской турелью на др�
   eq([member.tower.x, member.tower.y], [spot.x, spot.y]);
 });
 
+test('сон: механик с гигантской турелью просыпается на прежней клетке, а если она занята — на соседней; командой хода не уходит', () => {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Гена', 'Лев']) say(game, name, 'привет');
+  toWave(game);
+  const member = game.members.get('гена'), lev = game.members.get('лев');
+  member.cls = 'mechanic';
+  member.skills = ['turret', 'giant'];
+  game._refresh(member);
+  const seat = { x: member.tower.x, y: member.tower.y }, spot = game.battle.bestCell(2.5);
+  eq(say(game, 'Гена', 'сон'), 'sleep');
+  say(game, 'Гена', cellName(spot.x, spot.y));
+  ok(!member.asleep && member.tower, 'проснулся');
+  eq([member.tower.x, member.tower.y], [seat.x, seat.y], 'на прежней клетке, а не там, куда звал');
+  eq(say(game, 'Гена', 'сон'), 'sleep');
+  ok(game.battle.move(lev.tower, seat.x, seat.y), 'клетку занял другой');
+  say(game, 'Гена', cellName(spot.x, spot.y));
+  ok(member.tower, 'проснулся');
+  eq(Math.max(Math.abs(member.tower.x - seat.x), Math.abs(member.tower.y - seat.y)), 1, 'на соседней клетке');
+});
+
 test('игра: в наборе стример пишет номер карты — она сразу начинается; другие номера ничего не выбирают', () => {
   const { game } = makeGame({ settings: { channel: 'streamer' } });
   game.open();

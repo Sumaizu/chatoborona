@@ -1181,6 +1181,21 @@ test('друид, стена корней: 5 клеток дороги рядо�
   eq(hit(ghost), 0, 'нежить яд не берёт');
 });
 
+test('друид, стена корней: второй друид рядом продлевает первую стену, а не ставит свою поверх; рисуются одной полосой', () => {
+  const battle = makeBattle(), first = forester(battle, 10, 4, ['druid', 'roots']), second = forester(battle, 10, 2, ['druid', 'roots']);
+  const a = battle.rootsOf(first).cells.map((cell) => cell.x - 0.5), b = battle.rootsOf(second).cells.map((cell) => cell.x - 0.5);
+  eq(a, [8, 9, 10, 11, 12], 'первая на прежнем месте');
+  eq(b.length, 5, 'вторая — тоже 5 клеток');
+  no(b.some((x) => a.includes(x)), 'клетки не повторяются');
+  ok(b[0] === 13 || b[4] === 7, 'вторая вплотную к первой');
+  eq(battle.rootWalls().length, 1, 'одна сплошная стена');
+  eq(battle.rootWalls()[0].size, 10);
+  const inside = walker(battle, b[2], 1e9);
+  inside.holdUntil = 1e9;
+  runFor(battle, 1);
+  ok(inside.slowUntil > battle.time, 'вторая стена работает');
+});
+
 test('друид, стая: на третий раз три птицы становятся ястребами — сперва летучих, цели разные, бьют сильнее, наполовину ядом', () => {
   const battle = makeBattle(), t = forester(battle, 1, 4, ['druid', 'flock', 'flock', 'flock']);
   const lead = walker(battle, 17, 1e9), flyer = walker(battle, 6, 1e9, bat()), second = walker(battle, 9, 1e9);
@@ -5596,4 +5611,28 @@ test('стихии: мага огня не тянет к мобам с имму�
   still(storm);
   no(battle._targetable(thunder, storm), 'маг молнии тоже не целится в грозового элементаля');
   ok(battle._targetable(thunder, ember), 'а в огненного — да');
+});
+
+test('биомы: на кладбище ограды и деревья закрывают выстрел, с пня и с холма земляного мага — нет', () => {
+  const plan = makeMap(seeded(3), 'graveyard');
+  const battle = new Battle(plan, { random: seeded(7) });
+  let gun = null, mob = null;
+  for (let at = 0; at < SIZE * SIZE && !mob; at++) {
+    const x = at % SIZE, y = Math.floor(at / SIZE);
+    if (!battle.free(x, y) || battle.tiles[at]) continue;
+    for (let i = 0; i < battle.road.length && !mob; i++) {
+      const [u, v] = battle.road[i], d = Math.hypot(u - x, v - y);
+      if (d > 2.5 && d < 4 && !battle.clearRay(battle.solid, x + 0.5, y + 0.5, u + 0.5, v + 0.5)) {
+        gun = battle.place(player(), 'mechanic', x, y);
+        mob = { x: u + 0.5, y: v + 0.5, dead: false };
+      }
+    }
+  }
+  ok(mob, 'нашлось место за оградой');
+  no(battle.sees(gun, mob), 'с земли за оградой не видно');
+  battle.mounds.push({ player: gun.player, kind: 'stump', x: gun.x, y: gun.y });
+  ok(battle.sees(gun, mob), 'с пня видно');
+  battle.mounds.length = 0;
+  battle.mounds.push({ player: gun.player, kind: 'hill', x: gun.x, y: gun.y });
+  ok(battle.sees(gun, mob), 'с холма земляного мага видно');
 });

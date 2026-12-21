@@ -2464,6 +2464,52 @@ export class Battle {
     return t.blaze;
   }
 
+  _rootPlan() {
+    const druids = this.towers.filter((t) => t.style === 'druid' && t.runes.has('roots')), size = WOOD.roots.cells;
+    const key = druids.map((t) => t.x + ':' + t.y).join(';');
+    if (this._roots && this._roots.key === key) return this._roots;
+    const own = new Map(), used = new Set(), spans = [];
+    for (const t of druids) {
+      const { line, from: start } = this._blazeOf(t, size), cell = (k) => line[k][0] + ':' + line[k][1];
+      let from = start, low = Infinity;
+      for (let f = 0; f <= Math.max(0, line.length - size); f++) {
+        let clash = 0;
+        for (let k = f; k < Math.min(line.length, f + size); k++) if (used.has(cell(k))) clash += 1;
+        const score = clash * 1000 + Math.abs(f - start);
+        if (score < low) {
+          low = score;
+          from = f;
+        }
+      }
+      const end = Math.min(line.length, from + size);
+      for (let k = from; k < end; k++) used.add(cell(k));
+      own.set(t, { line, from, size: end - from, cells: line.slice(from, end).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) });
+      spans.push({ line, from, size: end - from });
+    }
+    for (let merged = true; merged;) {
+      merged = false;
+      for (const a of spans) for (const b of spans) {
+        if (a === b || a.line !== b.line || b.from > a.from + a.size || b.from + b.size < a.from) continue;
+        const last = Math.max(a.from + a.size, b.from + b.size);
+        a.from = Math.min(a.from, b.from);
+        a.size = last - a.from;
+        spans.splice(spans.indexOf(b), 1);
+        merged = true;
+        break;
+      }
+    }
+    this._roots = { key, own, spans };
+    return this._roots;
+  }
+
+  rootsOf(t) {
+    return this._rootPlan().own.get(t) || this._blazeOf(t, WOOD.roots.cells);
+  }
+
+  rootWalls() {
+    return this._rootPlan().spans;
+  }
+
   _sendPhoenix(t) {
     const exits = [this.path.slice().reverse()].concat(this.branches.map((fork) => this.path.slice(fork.merge).reverse()
       .concat(fork.cells.slice().reverse())));
@@ -4659,7 +4705,7 @@ const SKILLS = {
       if (t.style === 'witch') brew(b, t, now);
       if (t.style !== 'druid' || !t.runes.has('roots') || !alive || now < (t.nextRoots || 0)) return;
       t.nextRoots = now + PULSE;
-      const s = WOOD.roots, cells = b._blazeOf(t, s.cells).cells;
+      const s = WOOD.roots, cells = b.rootsOf(t).cells;
       for (const mob of b.mobs.slice()) {
         if (mob.dead || hidden(mob, now) || !cells.some((cell) => near(mob, cell.x, cell.y, s.reach))) continue;
         b._slow(mob, s.slow, PULSE * 1.5, null, t);

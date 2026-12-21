@@ -2920,12 +2920,10 @@ export class Scene {
   }
 
   _blazes(ctx, battle) {
+    for (const wall of battle.rootWalls()) this._rootWall(ctx, wall);
     for (const t of battle.towers) {
       if (t.cls.id === 'pyro' && t.runes.has('torch')) this._torch(ctx, t);
       if (t.torch && battle.towers.includes(t.torch)) this._torchLit(ctx, t);
-      if (t.style === 'druid' && t.runes.has('roots')) {
-        this._rootWall(ctx, battle._blazeOf(t, WOOD.roots.cells));
-      }
       if (t.style === 'cryo' && t.runes.has('frostRing')) this._frostRing(ctx, t);
       if (t.style !== 'ignite') continue;
       const blue = t.runes.has('blue'), tones = blue ? BLUE_FLAME : FLAME;

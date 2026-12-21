@@ -38,6 +38,7 @@ export const STARS = new Map([
   ['sulffur_', 'gem'],
   ['seruka', 'sakura'],
   ['noika__', 'lime'],
+  ['mandarinko', 'mandarin'],
 ]);
 export const BOTS = [
   'nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'jeetbot', 'soundalerts', 'sery_bot',
