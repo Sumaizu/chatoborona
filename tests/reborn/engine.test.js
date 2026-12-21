@@ -1284,6 +1284,29 @@ test('навыки: «навыки» показывает навыки игро�
   eq(say(game, 'Рина', '2'), 'skill');
 });
 
+test('команда «сон»: сразу уходит с карты, как при долгой тишине; просыпается так же — любой командой', () => {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Соня', 'Лев']) say(game, name, 'привет');
+  toWave(game);
+  const sonya = game.members.get('соня'), lev = game.members.get('лев');
+  const seat = { x: sonya.tower.x, y: sonya.tower.y };
+  sonya.coins = 40;
+  lev.coins = 0;
+  eq(say(game, 'Соня', 'сон'), 'sleep');
+  ok(sonya.asleep && !sonya.tower, 'уснула сразу');
+  no(game.battle.towers.some((t) => t.player === sonya), 'её нет на карте');
+  eq([sonya.coins, lev.coins], [0, 40], 'монеты отряду');
+  ok(game.events.some((e) => e.kind === 'sleep' && e.login === 'соня'));
+  eq(say(game, 'Соня', '!сон'), null, 'спящая второй раз не засыпает');
+  ok(sonya.asleep, 'и не просыпается от «сна»');
+  say(game, 'Соня', 'всем пока');
+  ok(sonya.asleep, 'просто сообщение не будит');
+  say(game, 'Соня', 'проф');
+  ok(!sonya.asleep && sonya.tower, 'команда будит');
+  eq([sonya.tower.x, sonya.tower.y], [seat.x, seat.y], 'на прежней клетке');
+});
+
 test('сон: ' + SLEEP_AFTER + ' волн и не меньше ' + SLEEP_IDLE / 60 + ' минут без команд — уходит с карты, монеты поровну отряду; любая команда будит', () => {
   const { game, clock } = makeGame();
   eq([SLEEP_AFTER, SLEEP_IDLE], [10, 600]);

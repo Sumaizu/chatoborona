@@ -30,6 +30,7 @@ export const ACTIONS = new Map([
   ['улучшить', 'upgrade'],
   ['реролл', 'reroll'],
   ['выбор', 'prefer'],
+  ['сон', 'nap'],
 ]);
 export const STARS = new Map([
   ['sumaizu', 'rainbow'],
@@ -350,7 +351,7 @@ export class Game {
     const mine = member && digit ? stones.find((item) => item.login === member.login) : null;
     const theirs = other && /^\d{1,2}$/.test(words[1] || '') ? stones.find((item) => item.login === other.login) : null;
     const choice = mine || theirs || null, picked = mine ? digit : theirs ? Number(words[1]) : 0;
-    if (member && (action || cell || control || asked || picked || move && owner)) {
+    if (member && (action && action !== 'nap' || cell || control || asked || picked || move && owner)) {
       this._wake(member, cell && this.movable ? cell : null);
     }
     let done = null;
@@ -373,6 +374,8 @@ export class Game {
       done = member ? this.showSkills(member) : null;
     } else if (action === 'prefer') {
       done = member ? this.prefer(member, Number(amount) || 0) : null;
+    } else if (action === 'nap') {
+      done = this.nap(member);
     } else if (action === 'reroll') {
       done = this.reroll(member);
     } else if (action === 'upgrade') {
@@ -973,6 +976,12 @@ export class Game {
     this._note('skill', member, SKILL_TIME, { skill: skill.id, auto, style: skill.kind === 'style' });
     this._emit('skill', { login: member.login, skill: skill.id, auto });
     return 'skill';
+  }
+
+  nap(member) {
+    if (!member || !member.tower || !this.battle || member.login === HELPER) return null;
+    this._sleep(member);
+    return 'sleep';
   }
 
   _sleep(member) {
