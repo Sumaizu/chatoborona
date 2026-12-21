@@ -17,7 +17,7 @@ const PLAIN = { tunnel: 0.6, mountains: [0, 3, 3, 8], lakes: [1, 2, 3, 6], river
 const NONE = [0, 0, 0, 0];
 const SHAPES = {
   grass: { exits: 3, tunnel: 0, mountains: NONE, ridges: 0, foothills: [0, 0, 0], ruins: [0, 0, 0], craters: [0, 0, 0],
-    relics: 0, watches: [0, 0], lakes: [0, 3, 3, 7], rivers: [0, 2], cross: true, hills: [3, 6, 2, 5] },
+    relics: 0, watches: [0, 0], lakes: [0, 3, 3, 7], rivers: [0, 2], cross: true, hills: [3, 6, 2, 5], inset: true },
   volcano: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   swamp: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   snow: { lakes: [0, 2, 3, 6], rivers: 0 },
@@ -28,7 +28,7 @@ const SHAPES = {
     hills: [4, 7, 2, 5] },
   cave: { tunnel: 1, mountains: [6, 9, 5, 10], ridges: [1, 2], lakes: [0, 2, 3, 5], rivers: 0 },
   ruins: { ruins: [[6, 9], 3, 6], relics: [5, 8], craters: [0.6, 1, 3], lakes: [0, 2, 3, 6], rivers: [0, 1] },
-  sea: { sea: true, twin: true, tunnel: 0, spots: 80 },
+  sea: { sea: true, twin: true, tunnel: 0, spots: 80, inset: true },
   sky: { islands: [9, 13, 4, 10], mountains: NONE, lakes: NONE, rivers: 0, ridges: 0, foothills: [0, 0, 0],
     ruins: [0, 0, 0], craters: [0, 0, 0], relics: 0, hills: [1, 3, 2, 4], spots: 60 },
 };
@@ -567,6 +567,11 @@ export function makeMap(random = Math.random, wanted = null) {
       found.push(fork);
     }
     const path = expand(nodes);
+    if (SHAPES[biome].inset) {
+      const [hx, hy] = path[path.length - 1], [px, py] = path[path.length - 2];
+      if (py !== hy || hy === SIZE - 1) continue;
+      path.pop();
+    }
     const forks = found.map((fork) => {
       const cell = [nodes[fork.at][0] * 2 + 1, nodes[fork.at][1] * 2 + 1];
       return { cells: forkCells(fork, nodes[fork.at]), merge: path.findIndex(([x, y]) => x === cell[0] && y === cell[1]) };

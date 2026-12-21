@@ -37,9 +37,9 @@ const touching = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 
 test('карта: главная дорога от края до края, без самопересечений и касаний, длина в пределах', () => {
   for (let seed = 1; seed <= 40; seed++) {
-    const { path } = makeMap(seeded(seed)), seen = new Set();
-    ok(path.length >= 66 && path.length <= 74, 'длина ' + path.length);
-    ok(edge(path[0]) && edge(path[path.length - 1]), 'концы у края');
+    const { path, biome } = makeMap(seeded(seed)), seen = new Set(), inset = biome === 'grass' || biome === 'sea';
+    ok(path.length >= (inset ? 65 : 66) && path.length <= 74, 'длина ' + path.length);
+    ok(edge(path[0]) && edge(path[path.length - 1]) !== inset, 'вход у края, сердце у края или на клетку от него');
     path.forEach(([x, y], i) => {
       ok(x >= 0 && y >= 0 && x < SIZE && y < SIZE, 'внутри поля');
       no(seen.has(y * SIZE + x), 'клетка дважды');

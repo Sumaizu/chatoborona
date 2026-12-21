@@ -4967,6 +4967,23 @@ test('карта: с вышки бьют на 2,5 клетки дальше и �
   near(frost.range, radius, 'сошёл — как было');
 });
 
+test('карты Луг и Море: сердце не у края, а на клетку от него; на других картах — у края', () => {
+  const border = ([x, y]) => x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1;
+  for (const biome of ['grass', 'sea', 'volcano']) {
+    const random = seeded(7);
+    for (let n = 0; n < 10; n++) {
+      const map = makeMap(random, biome), heart = map.path[map.path.length - 1], before = map.path[map.path.length - 2];
+      const out = [2 * heart[0] - before[0], 2 * heart[1] - before[1]];
+      if (biome === 'volcano') {
+        ok(border(heart), 'вулкан: сердце у края');
+        continue;
+      }
+      no(border(heart), biome + ': сердце не на крайней клетке ' + heart);
+      ok(border(out), biome + ': за сердцем — крайняя клетка');
+    }
+  }
+});
+
 test('карта Луг: три выхода из пещер с трёх разных сторон, без гор (скалы только у пещер), с холмами; реки до двух, озёра до трёх', () => {
   const random = seeded(11), side = ([x, y]) => (x === 0 ? 'left' : x === SIZE - 1 ? 'right' : y === 0 ? 'top' : y === SIZE - 1 ? 'bottom' : '');
   let rivers = 0, lakes = 0;
