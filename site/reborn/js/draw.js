@@ -10,7 +10,7 @@ import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_F
   boulderSprite, hillockSprite, stumpSprite, grenadeSprite, droneSprite, miniTurretSprite, birdSprite, hawkSprite, snareSprite, trapSprite, cauldronSprite, mobSprite, moundSprite, nukeSprite, phoenixSprite, pixelsOf,
   rocketSprite, shellSprite, splitSprite, starSprite, tintSprite, ventSprite, wallSprite } from './sprites.js';
 import { BREWS, SOILS, drawRootWall } from './props.js';
-import { ANGEL_BODY, MORTAR, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
+import { castCenter, castPoint, ANGEL_BODY, MORTAR, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
 import { gearColor } from './gacha.js';
 
 export const BOARD = EDGE * 2 + CELL * SIZE;
@@ -24,6 +24,7 @@ const TURN_EASE = 30;
 const TURN_MIN = 2;
 const AIM_SLACK = Math.PI / 8;
 const SHOT_HOLD = 0.15;
+const isCaster=t=>t.cls.id==='priest'&&(!t.style||t.style==='inquisitor');
 const SHOT_WAIT = 0.5;
 const SHOT_QUEUE = 4;
 const FLIGHT_MIN = 0.05;
@@ -273,8 +274,8 @@ const SPELLS = { wave: 7, chord: '94, 234, 212', shock: '251, 191, 36', lute: 'r
   notes: { siren: '#f9a8d4', dirge: '#dc2626', anthem: '#fde68a' } };
 const HOLY_LIGHT = { core: 'rgba(255, 251, 230, 1)', warm: 'rgba(253, 224, 120, 1)', ray: 'rgba(255, 244, 200, ',
   motes: 5, wave: 4 };
-const HOVER = { lift: 4, bob: 1.5, rate: 1.2, frames: [2, 1, 0, 1], shadow: 0.45 };
-const MANTRA_LOOKS = { mantraSpeed: '251, 146, 60', mantraPower: '239, 68, 68', mantraRange: '244, 114, 182' };
+const HOVER = { lift: 4, bob: 1.5, rate: 1.2, frames: [4, 5, 6, 7, 0, 1, 2, 3], shadow: 0.45 };
+const MANTRA_LOOKS = { mantraSpeed: '247, 180, 82', mantraPower: '220, 92, 53', mantraRange: '64, 181, 165' };
 const STAFF_ROD = { rear: [21.4, 18.6], wide: 1.4, cap: 3.2, reach: 0.4, back: 0.3, lunge: 2.2 };
 const HOLY_BLADE = ['#8a6410', '#e0b43a', '#fffbe6', '#f5d77a', '#8a6410'];
 const RED_BLADE = ['#7f1d1d', '#dc2626', '#fecaca', '#ef4444', '#7f1d1d'];
@@ -284,7 +285,7 @@ const JUDGEMENT = { life: 1.6, reach: 30, band: 1.4 };
 const HOLY_RING = { life: 0.9, band: 0.7 };
 const AEGIS_SHOW = 0.6;
 const STAFF_HIT = { life: 0.3, lift: 16, line: 0.45 };
-const MONK_ORB = { ring: 15, spin: 1.3, size: 4.6 };
+const MONK_ORB = { ring: 15, spin: 1.3, size: 3.45 };
 const FLAME_HOLD = 0.3;
 const FLAME_BITS = 34;
 const BADGE_HALF = 16;
@@ -948,6 +949,59 @@ function softCircle(cache, key, size, paint) {
   return cache.get(key);
 }
 
+function reliquary(c,x,y,r,angle,alpha,color,petals=6){
+ if(r<1||alpha<=0)return;
+ c.save();c.translate(x,y);c.rotate(angle);
+ c.globalAlpha*=alpha;c.lineJoin='round';c.strokeStyle=color;
+ const step=2*Math.PI/petals;
+ for(let i=0;i<petals;i++){
+  c.rotate(step);
+  c.beginPath();c.moveTo(r*.55,0);
+  c.bezierCurveTo(r*.72,-r*.17,r*.89,-r*.07,r,0);
+  c.bezierCurveTo(r*.89,r*.07,r*.72,r*.17,r*.55,0);
+  c.moveTo(r*.78,0);c.quadraticCurveTo(r*.84,r*.24,r*.77*Math.cos(step),r*.77*Math.sin(step));
+  c.lineWidth=.74;c.stroke();
+ }
+ c.restore();
+}
+function prayerStar(c,x,y,r,angle,col){
+ c.save();c.translate(x,y);c.rotate(angle);c.fillStyle=col;
+ c.beginPath();c.moveTo(0,-r);
+ for(let i=0;i<4;i++){
+  c.quadraticCurveTo(0,0,r,0);c.rotate(Math.PI*.5);
+ }
+ c.fill();c.restore();
+}
+function litany(c,x,y,angle,r,clock,hot){
+ const gold=hot?'#ffb454':'#8ceada';
+ c.save();c.translate(x,y);c.rotate(angle);c.globalCompositeOperation='lighter';
+ glow(c,0,0,r*2.6,gold,.35);
+ for(const d of [-1,1]){
+  const f=Math.sin(clock*15)*r*.45;
+  c.beginPath();c.moveTo(r*.5,0);
+  c.bezierCurveTo(-r,d*r*2+f,-r*1.8,-d*r+f,-r*3.4,0);
+  c.quadraticCurveTo(-r*1.6,d*r*.42,-r*.2,0);
+  c.fillStyle=d>0?gold+'c0':'#ffe6afcc';c.fill();
+ }
+ prayerStar(c,0,0,r*1.4,clock*3,'#ffffe2');
+ glow(c,0,0,r*.94,'#fffbd1',.88);c.restore();
+}
+function votiveWings(c,x,y,r,a){
+ c.save();c.translate(x,y);c.globalAlpha*=a;
+ for(const d of [-1,1]){
+  c.save();c.scale(d,1);
+  for(let j=0;j<6;j++){
+   const u=r*(1.24-j*.124),v=r*(-.93+j*.235);
+   c.fillStyle=j%2?'#fff5c5':'#ffcd7d';
+   c.beginPath();c.moveTo(0,r*.38);c.quadraticCurveTo(.72*u,v*.28,u,v);
+   c.quadraticCurveTo(u*.8,v+r*.33,0,r*.48);c.fill();
+  }
+  c.restore();
+ }
+ prayerStar(c,0,0,r*.71,0,'#fffaed');c.restore();
+}
+
+
 function glow(ctx, x, y, r, color, strength) {
   const image = softCircle(glows, color, 64, (g, half) => {
     const fill = g.createRadialGradient(half, half, 0, half, half, half);
@@ -1292,6 +1346,7 @@ export class Scene {
     const s = fly.seed * 100, t = this.clock, pulse = 0.6 + 0.4 * Math.sin(t * 2.2 + s);
     const x = at(fly.cx) + Math.sin(t * 0.8 + s) * 2, y = at(fly.cy) - 8 + Math.sin(t * 1.6 + s) * 2.5;
     ctx.save();
+    votiveWings(ctx,x,y,7+2*pulse,.84);
     ctx.globalAlpha = 0.25;
     ctx.fillStyle = '#000000';
     ctx.beginPath();
@@ -1713,9 +1768,31 @@ export class Scene {
     ctx.globalAlpha = 1;
   }
 
+  _castFrame(t,pose) {
+    const age=this.clock-((pose.castAt === undefined || pose.castAt === null ? -Infinity : pose.castAt));
+    const judge=t.style==='inquisitor';
+    if(age>=0 && age<(judge?.39:.33)){
+      return 3+Math.min(6,Math.floor(age/(judge?.055:.047)));
+    }
+    if(pose.queue.length){
+      const next=pose.queue[0];
+      if(!next.windup)return 11;
+      const k=(this.clock-next.at)/next.windup;
+      return k<.4?2:k<.75?10:11;
+    }
+    const lead=judge?.29:.24;
+    if(t.cooldown>0 && t.cooldown<lead && this.battle && this.battle.mobs.some(m=>!m.dead&&
+        Math.hypot(m.x-t.cx,m.y-t.cy)<=t.range+.5)){
+      return [0,1,2,2,10,11][Math.min(5,Math.floor(6*(1-t.cooldown/lead)))];
+    }
+    return -1;
+  }
+
   _muzzle(t, hand = 0) {
     const pose = this._pose(t), points = MUZZLES[pose.look] || MUZZLES[t.look] || MUZZLES[t.cls.id] || [[16, 4]];
-    const [mx, my] = points[Math.min(hand, points.length - 1)];
+    const [mx,my]=isCaster(t)
+      ? castPoint(t.style==='inquisitor',this._castFrame(t,pose),20.6,3.1,12)
+      : points[Math.min(hand,points.length-1)];
     const a = heavyGun(t) ? pose.angle : turnOf(pose.angle, HERO_TURN_STEPS) * (Math.PI * 2 / HERO_TURN_STEPS);
     const u = MODEL_UNIT * sizeOf(t.look), dx = (mx - HERO_X) * u, dy = (my - HERO_Y) * u;
     if (pose.look === 'mechanic-mortar') {
@@ -1742,6 +1819,11 @@ export class Scene {
     const b = e.bolt, zoom = b.size / 8, { cx, cy, angle } = this._flightOf(e, share);
     const tone = b.tone || (b.blue ? 'blue' : 'warm'), tones = FLAME_TONES[tone];
     const x = at(cx), y = at(cy);
+    if(tone==='holy'){
+      litany(ctx,x,y,Math.atan2(e.y2-e.y1,e.x2-e.x1),5.4*zoom,this.clock,true);
+      glow(ctx,x,y,7*zoom,'#ffcc75',.48);
+      return;
+    }
     glow(ctx, x, y, 9 * zoom + 4, HEAT[tone][0], 0.75);
     sprite(ctx, fireballSprite(tone, Math.floor(this.clock * 14) % FIREBALL_FRAMES), x, y, angle, zoom, 6 * zoom, 64);
     if (tone === 'storm') this._crackle(ctx, x, y, 5 * zoom + 3);
@@ -3195,6 +3277,13 @@ export class Scene {
 
   _holyAura(ctx, t, x, y) {
     const pulse = 0.5 + 0.5 * Math.sin(this.clock * 2.4 + t.x);
+    if(t.runes.has('blessing'))votiveWings(ctx,x,y-13,6.4,.72);
+    if(t.runes.has('beacon'))for(let i=0;i<3;i++){
+      const phi=this.clock*1.24+i*2.094;
+      prayerStar(ctx,x+Math.cos(phi)*14,y+Math.sin(phi)*13,2.4,phi,'#8ce7f1');
+    }
+    if(t.runes.has('sanctity'))reliquary(ctx,x,y,16,this.clock*.26,.55,'#faf0bc',7);
+    if(t.runes.has('repose'))reliquary(ctx,x,y,14,-this.clock*.38,.46,'#ff9652',5);
     if (t.style === 'angel') glow(ctx, x, y - 2, 30, 'rgba(255, 236, 170, 1)', 0.12 + 0.06 * pulse);
     else if (t.style === 'inquisitor') glow(ctx, x, y - 2, 18, HOLY_LIGHT.warm, 0.16 + 0.08 * pulse);
   }
@@ -3206,6 +3295,11 @@ export class Scene {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
+    const wings=t.style==='angel';
+    for(let j=0;j<(wings?5:3);j++){
+      const phi=a-1.57+(j-(wings?2:1))*.52;
+      prayerStar(ctx,hx+9*Math.cos(phi),hy+9*Math.sin(phi),j===(wings?2:1)?3.4:1.8,phi,wings?'#fff2bc':'#ffb566');
+    }
     rings.forEach((r, n) => {
       for (let i = 0; i < 10; i++) {
         const from = i * Math.PI / 5 + this.clock * (n ? -0.7 : 0.9), shine = 0.5 + 0.5 * Math.sin(this.clock * 3 + i * 1.3 + n);
@@ -3224,7 +3318,8 @@ export class Scene {
   _holyTip(ctx, t) {
     const tip = this._muzzle(t), x = at(tip.x), y = at(tip.y), seed = t.x * 7 + t.y * 13;
     const flash = this._pose(t).flash > 0 ? 1 : 0, beat = 0.5 + 0.5 * Math.sin(this.clock * 3.1 + seed);
-    const size = t.style === 'inquisitor' ? 1.25 : 1;
+    const size = t.style === 'inquisitor' ? .97 : .82;
+    prayerStar(ctx,x,y,4+flash*3,this.clock*.56,t.style==='inquisitor'?'#ffd086':'#8bfff3');
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     glow(ctx, x, y, (13 + 3 * beat + flash * 6) * size, HOLY_LIGHT.warm, 0.4 + 0.15 * beat);
@@ -3811,6 +3906,7 @@ export class Scene {
 
   _holyMotes(ctx, e, share) {
     const dx = at(e.x2) - at(e.x1), dy = at(e.y2) - at(e.y1), len = Math.hypot(dx, dy) || 1;
+    litany(ctx,at(e.x1)+dx*share,at(e.y1)+dy*share,Math.atan2(dy,dx),e.crit?5:3.9,this.clock,false);
     const nx = -dy / len, ny = dx / len;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -3851,6 +3947,16 @@ export class Scene {
     const b = facing + turn, fx = Math.sin(b), fy = -Math.cos(b), sx = -fy, sy = fx, u = MODEL_UNIT;
     const long = SWORD.blade * u, wide = SWORD.wide * u / 2, gx = hx + fx * 1.2 * u, gy = hy + fy * 1.2 * u;
     const tipX = gx + fx * long, tipY = gy + fy * long;
+    if(k>.21&&k<.86){
+      ctx.save();ctx.translate(hx,hy);ctx.rotate(b-Math.PI/2);
+      ctx.globalAlpha=.72*Math.sin((k-.21)*Math.PI/.65);
+      for(let j=0;j<4;j++){
+        const r=long*(1.03-j*.082);
+        ctx.strokeStyle=j?'#ffcc7388':'#fffce5';ctx.lineWidth=j?.83:1.48;
+        ctx.beginPath();ctx.arc(0,0,r,0,1.13-j*.16);ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.save();
     if (k < SWORD.cut && k > SWORD.wind * 0.6) {
       const from = facing + SWORD.back, inner = long * 0.35, outer = long * 1.08;
@@ -3935,17 +4041,18 @@ export class Scene {
     const fade = 1 - share, band = HOLY_RING.band * CELL;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+
+    prayerStar(ctx,x,y,13*fade,e.seed,'#fff8df');
     glow(ctx, x, y, r, HOLY_LIGHT.warm, 0.18 * fade);
     const ring = ctx.createRadialGradient(x, y, Math.max(0, r - band), x, y, r + band * 0.4);
     ring.addColorStop(0, 'rgba(255, 236, 170, 0)');
+    if(e.cinder)ring.addColorStop(.48,'rgba(255,154,65,'+(.53*fade)+')');
     ring.addColorStop(0.7, 'rgba(255, 248, 220, ' + (0.85 * fade) + ')');
     ring.addColorStop(1, 'rgba(255, 210, 120, 0)');
     ctx.fillStyle = ring;
-    ctx.beginPath();
-    ctx.arc(x, y, r + band * 0.4, 0, Math.PI * 2);
-    ctx.arc(x, y, Math.max(0, r - band), 0, Math.PI * 2, true);
-    ctx.fill();
-    for (let i = 0; i < 18; i++) {
+    const outer=r+band;
+    ctx.fillRect(x-outer,y-outer,outer*2,outer*2);
+    if(!e.cinder)for (let i = 0; i < 18; i++) {
       const a = i * 0.349 + e.seed + Math.sin(this.clock * 2 + i) * 0.1, d = r + Math.sin(i * 2.7 + this.clock * 5) * band * 0.3;
       glow(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, 4, HOLY_LIGHT.core, 0.7 * fade);
     }
@@ -3955,6 +4062,8 @@ export class Scene {
   _judgement(ctx, e, share) {
     const pose = this._pose(e.tower), x = at(pose.x), y = at(pose.y), r = JUDGEMENT.reach * CELL * share;
     const band = JUDGEMENT.band * CELL, fade = 1 - share * share;
+    votiveWings(ctx,x,y,30+share*64,fade);
+    reliquary(ctx,x,y,r*.85,share*.4,fade,'#fff3ac',12);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.25 * (1 - share);
@@ -4015,10 +4124,10 @@ export class Scene {
     const ex = px + ax * long, ey = py + ay * long;
     ctx.save();
     const body = ctx.createLinearGradient(px + nx * w, py + ny * w, px - nx * w, py - ny * w);
-    body.addColorStop(0, '#0b1220');
-    body.addColorStop(0.3, '#4b5563');
-    body.addColorStop(0.55, '#1f2937');
-    body.addColorStop(1, '#05080f');
+    body.addColorStop(0, '#45201a');
+    body.addColorStop(0.3, '#ac7240');
+    body.addColorStop(0.55, '#763a23');
+    body.addColorStop(1, '#281614');
     ctx.fillStyle = body;
     ctx.beginPath();
     ctx.moveTo(px + nx * w, py + ny * w);
@@ -4028,12 +4137,14 @@ export class Scene {
     ctx.closePath();
     ctx.fill();
     const cap = STAFF_ROD.cap * u;
+    prayerStar(ctx,ex,ey,3+out*3,this.clock*4,'#ffe29e');
+    if(t.runes.has('staffStrike'))reliquary(ctx,ex,ey,4+out*5,this.clock*3,.9,'#ffbb6d',5);
     for (const [sx, sy, dir] of [[px, py, 1], [ex, ey, -1]]) {
       const fx = sx + ax * cap * dir, fy = sy + ay * cap * dir;
       const metal = ctx.createLinearGradient(sx + nx * w, sy + ny * w, sx - nx * w, sy - ny * w);
-      metal.addColorStop(0, '#6b7280');
-      metal.addColorStop(0.35, '#f3f4f6');
-      metal.addColorStop(1, '#4b5563');
+      metal.addColorStop(0, '#9b5729');
+      metal.addColorStop(0.35, '#ffda76');
+      metal.addColorStop(1, '#6a3828');
       ctx.fillStyle = metal;
       ctx.beginPath();
       ctx.moveTo(sx + nx * w * 1.05, sy + ny * w * 1.05);
@@ -4066,35 +4177,44 @@ export class Scene {
         const spot = orb.mob && !orb.mob.dead ? this.shown.get(orb.mob.id) || orb.mob : orb;
         const tx = now < orb.hit ? at(spot.x) : at(orb.x), ty = (now < orb.hit ? at(spot.y) - (spot.lift || 0) : at(orb.y)) - 4;
         const out = now < orb.hit, k = out ? (now - orb.out) / (orb.hit - orb.out) : (now - orb.hit) / (orb.back - orb.hit);
-        const e = out ? k * k : 1 - (1 - k) * (1 - k);
-        ox = out ? hx + (tx - hx) * e : tx + (hx - tx) * e;
-        oy = out ? hy + (ty - hy) * e : ty + (hy - ty) * e;
-        oy -= Math.sin(k * Math.PI) * 8;
+        const dx=tx-hx, dy=ty-hy, distance=Math.hypot(dx,dy);
+        const theta=Math.PI*(out?k:1+k);
+        const along=(1-Math.cos(theta))*.5;
+        const side=(orb.n%2?-1:1)*Math.sin(theta)*Math.min(.30,29/Math.max(1,distance));
+        ox=hx+dx*along-dy*side;
+        oy=hy+dy*along+dx*side;
       }
-      this._orb(ctx, ox, oy);
+      this._prayerOrb(ctx,ox,oy,orb.n);
     }
   }
 
-  _orb(ctx, x, y) {
-    const r = MONK_ORB.size;
+  _prayerOrb(ctx, x, y, index) {
+    const phase=this.clock*2.65+index*1.257, pulse=.5+.5*Math.sin(phase);
+    const r=MONK_ORB.size*(.97+.08*pulse);
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, x, y, r * 2.6, 'rgba(253, 224, 71, 1)', 0.35);
+    glow(ctx,x,y,r*2.6,'#52ffe1',.36+.1*pulse);
+    const light=ctx.createRadialGradient(x,y,0,x,y,r);
+    light.addColorStop(0,'#fffef0');
+    light.addColorStop(.25,'#d8fff1');
+    light.addColorStop(.5,'#59ecc5');
+    light.addColorStop(.83,'#178a7c');
+    light.addColorStop(1,'#143844');
+    ctx.fillStyle=light;
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    ctx.translate(x,y);ctx.rotate(.24*Math.sin(phase));
+    ctx.beginPath();ctx.moveTo(0,-r*.9);
+    ctx.quadraticCurveTo(.12*r,-.12*r,.67*r,0);
+    ctx.quadraticCurveTo(.12*r,.12*r,0,.9*r);
+    ctx.quadraticCurveTo(-.12*r,.12*r,-.67*r,0);
+    ctx.quadraticCurveTo(-.12*r,-.12*r,0,-.9*r);
+    ctx.fillStyle='#fffbd1';ctx.fill();
+    for(const d of [-1,1]){
+      ctx.beginPath();ctx.moveTo(d*r*.66,-r*.48);
+      ctx.quadraticCurveTo(d*r*1.31,0,d*r*.66,r*.48);
+      ctx.quadraticCurveTo(d*r*.94,0,d*r*.66,-r*.48);
+      ctx.fillStyle='#f8d480';ctx.fill();
+    }
     ctx.restore();
-    const body = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
-    body.addColorStop(0, '#fffbe0');
-    body.addColorStop(0.35, '#fcd34d');
-    body.addColorStop(0.8, '#b7791f');
-    body.addColorStop(1, '#7c4a0e');
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(94, 234, 212, .55)';
-    ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    ctx.ellipse(x, y, r * 0.92, r * 0.34, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
   }
 
   _chains(ctx, e, share) {
@@ -4104,7 +4224,7 @@ export class Scene {
     ctx.save();
     ctx.globalAlpha = fade;
     for (const tilt of [-0.5, 0.5]) {
-      const links = 9;
+      const links = 12;
       for (let i = 0; i < links; i++) {
         const a = i * Math.PI * 2 / links + e.seed + tilt, lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r * 0.45 + tilt * 9;
         ctx.save();
@@ -4113,7 +4233,7 @@ export class Scene {
         ctx.strokeStyle = '#78350f';
         ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.ellipse(0, 0, 3.8, 2, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 3.65, i%2?1.15:2.05, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = i % 2 ? '#fff3b0' : '#fbbf24';
         ctx.lineWidth = 1.5;
@@ -4121,6 +4241,7 @@ export class Scene {
         ctx.restore();
       }
     }
+    prayerStar(ctx,x,y+4,5*grow,this.clock,'#fff1a4');
     ctx.globalCompositeOperation = 'lighter';
     glow(ctx, x, y, 20, 'rgba(253, 230, 138, 1)', 0.4 * fade);
     ctx.restore();
@@ -4163,9 +4284,24 @@ export class Scene {
     ctx.globalCompositeOperation = 'lighter';
     looks.forEach((rgb, n) => {
       glow(ctx, x, y, r, 'rgba(' + rgb + ', 1)', (0.09 + 0.03 * Math.sin(this.clock * 1.6 + seed + n)) / looks.length);
-      rim(ctx, x, y, r * (1 - n * 0.025), rgb, 0.32);
+      rim(ctx, x, y, r * (1 - n * 0.025), rgb, 0.20);
     });
-    const count = master ? 18 : 8;
+    for(let i=0;i<own.length;i++){
+      const a=this.clock*.84+i*Math.PI*2/own.length;
+      const x1=x+Math.cos(a)*19,y1=y+Math.sin(a)*16;
+      const ink='rgb('+MANTRA_LOOKS[own[i]]+')';
+      ctx.save();ctx.translate(x1,y1);ctx.rotate(a);
+      ctx.strokeStyle=ink;ctx.lineWidth=1.05;
+      for(let k=0;k<2;k++){
+        ctx.beginPath();ctx.moveTo(-3+k*2,-3);
+        if(own[i]==='mantraSpeed')ctx.lineTo(k*2,0);
+        else if(own[i]==='mantraRange')ctx.quadraticCurveTo(4+k*2,0,-3+k*2,3);
+        else ctx.bezierCurveTo(3,2,1,-2,3,3);
+        ctx.lineTo(-3+k*2,3);ctx.stroke();
+      }
+      ctx.restore();
+    }
+    const count = master ? 15 : 7;
     for (let n = 0; n < (master ? 1 : looks.length); n++) {
       for (let i = 0; i < count; i++) {
         const k = (this.clock * 0.22 + noise(i + n * 40, seed) + n / 3) % 1;
@@ -4847,7 +4983,7 @@ export class Scene {
         spot.lift = HOVER.lift + HOVER.bob * Math.sin(u * Math.PI * 2);
         spot.x += SWORD.drift[0] * Math.sin(this.clock * 0.55 + seed);
         spot.y += SWORD.drift[1] * Math.sin(this.clock * 0.9 + seed * 1.3);
-        look = t.look + '-w' + HOVER.frames[Math.floor(((u + 0.25) % 1) * 4)];
+        look = t.look + '-w' + HOVER.frames[Math.floor(((u + 0.25) % 1) * HOVER.frames.length)];
       }
       else if (t.style === 'dragon' && battle.aloft(t) && !(t.pull && now < t.pull.end)) {
         spot.lift = HOVER.lift + HOVER.bob * Math.sin((this.clock * HOVER.rate + t.x * 0.37) * Math.PI * 2);
@@ -4857,7 +4993,7 @@ export class Scene {
         const k = (this.clock - pose.leap.at) / (pose.leap.until - pose.leap.at);
         spot.lift += Math.sin(k * Math.PI) * STAFF_HIT.lift;
       }
-      if (t.style === 'monk' && pose.staff && this.clock < pose.staff.until) look = t.look + '-strike';
+      if (t.style === 'monk' && pose.staff && this.clock >= pose.staff.at && this.clock < pose.staff.until) look = t.look + '-strike';
       const sea = t.style === 'kraken' && battle.swims(t);
       if (sea) look = t.look + '-sea';
       if (battle.bathes(t)) look = t.look + '-lava';
@@ -4889,7 +5025,7 @@ export class Scene {
       if (!still) {
         if (!(t.pull && now < t.pull.end)) this._steer(t, pose);
         if (t.beam && !t.beam.mob.dead) pose.aim = Math.atan2(t.beam.mob.x - t.cx, -(t.beam.mob.y - t.cy));
-        pose.angle = heavyGun(t) ? t.angle : turnToward(pose.angle, pose.aim, dt);
+        if(pose.castAt!==this.clock)pose.angle = heavyGun(t) ? t.angle : turnToward(pose.angle, pose.aim, dt);
         this._release(t, pose);
         pose.kick = Math.max(0, pose.kick - dt);
         pose.flash = Math.max(0, pose.flash - dt);
@@ -4912,16 +5048,18 @@ export class Scene {
       }
       if (lit) glow(ctx, x, y, 22, 'rgba(255, 255, 255, .9)', 0.5);
       ctx.globalAlpha = t.busy > now && look === t.look ? 0.5 : 1;
-      const lift = pose.kick > 0 ? Math.round(pose.kick / KICK * 2) : 0;
+      const lift = !isCaster(t) && pose.kick > 0 ? Math.round(pose.kick / KICK * 2) : 0;
       const reload = t.reloadUntil > now && look === t.look ? Math.floor(this.clock * 5) % RELOAD_FRAMES : -1;
       if (FINE_HEROES.test(look) && !heavyGun(t)) {
         if (t.cls.id === 'priest') this._holyAura(ctx, t, x, y);
         const facing = turnOf(pose.angle, HERO_TURN_STEPS) * Math.PI * 2 / HERO_TURN_STEPS;
-        const lunge = t.style === 'monk' && pose.staff && this.clock < pose.staff.until ? this._thrust(t) : -1;
+        const lunge = t.style === 'monk' && pose.staff && this.clock >= pose.staff.at && this.clock < pose.staff.until ? this._thrust(t) : -1;
         const reach = lunge * STAFF_ROD.lunge * MODEL_UNIT * sizeOf(t.look);
         const mx = lunge > 0 ? x + Math.sin(facing) * reach : x, my = lunge > 0 ? y - Math.cos(facing) * reach : y;
         if (lunge >= 0) this._rod(ctx, t, mx, my + lift, facing, lunge);
-        const body = heroSprite(look, t.cls.id === 'sniper' || t.cls.id === 'mechanic' || t.cls.id === 'forester' ? reload : -1);
+        const castFrame=isCaster(t)?this._castFrame(t,pose):-1;
+        pose.prepared=castFrame>=10||castFrame>=0&&castFrame<3;
+        const body = heroSprite(look, isCaster(t) ? castFrame : t.cls.id === 'sniper' || t.cls.id === 'mechanic' || t.cls.id === 'forester' ? reload : -1);
         if (body.mortar) {
           const { bed, tube, pivot } = body.mortar;
           smooth(ctx, bed, x, y, 0, ZOOM);
@@ -4946,7 +5084,12 @@ export class Scene {
       if (t.style === 'caller') this._staffZap(ctx, t);
       if (t.style === 'geo') this._sandTip(ctx, t);
       if (t.heads) this._heads(ctx, t);
-      if (t.style === 'angel' || t.style === 'inquisitor') this._halo(ctx, t, x, y);
+      if (t.style === 'angel') this._halo(ctx,t,x,y);
+      if (t.style === 'inquisitor') {
+        const [hx,hy]=castCenter(true,this._castFrame(t,pose));
+        const a=turnOf(pose.angle,HERO_TURN_STEPS)*Math.PI*2/HERO_TURN_STEPS,u=MODEL_UNIT*sizeOf(t.look);
+        this._halo(ctx,t,x+u*(hx*Math.cos(a)-hy*Math.sin(a)),y+u*(hx*Math.sin(a)+hy*Math.cos(a)));
+      }
       if (pose.flash > 0 && t.cls.id !== 'priest' && t.cls.id !== 'sorceress') {
         const tip = this._muzzle(t), fx = at(tip.x), fy = at(tip.y);
         glow(ctx, fx, fy, 7, 'rgba(255, 236, 160, .95)', 0.9);
@@ -5194,9 +5337,9 @@ export class Scene {
     this._pose(t).lock = { x, y, mob, until: this.clock + hold };
   }
 
-  _fire(t, x, y, mob, spawn, hold = 0) {
+  _fire(t, x, y, mob, spawn, hold = 0, windup = 0) {
     const pose = this._pose(t);
-    pose.queue.push({ x, y, mob, mx: mob ? mob.x : x, my: mob ? mob.y : y, spawn, hold, at: this.clock });
+    pose.queue.push({ x, y, mob, mx: mob ? mob.x : x, my: mob ? mob.y : y, spawn, hold, windup, at: this.clock });
     this._release(t, pose);
   }
 
@@ -5204,6 +5347,7 @@ export class Scene {
     while (pose.queue.length) {
       const next = pose.queue[0], spot = aimSpot(next), late = this.clock - next.at;
       const off = Math.abs(turnGap(pose.angle, bearing(t, spot)));
+      if (late + 1e-6 < next.windup) return;
       if (off > AIM_SLACK && late < SHOT_WAIT && pose.queue.length <= SHOT_QUEUE) return;
       pose.queue.shift();
       if (off > AIM_SLACK) pose.angle = bearing(t, spot);
@@ -5277,6 +5421,7 @@ export class Scene {
       }
       const flight = event.time || TRAVEL;
       const launch = (x2, y2, late = 0, head = null) => {
+        if(!away&&isCaster(t))this._pose(t).castAt=this.clock;
         const tip = away ? { x: event.sx, y: event.sy - (event.high ? DRONE_LIFT / CELL : 0) }
           : this._muzzle(t, event.hand || 0);
         if (away && !event.high && t.cls.id === 'mechanic' && t.style === 'turret') {
@@ -5303,7 +5448,11 @@ export class Scene {
       else if (event.lead) {
         const lead = event.lead, tip = this._muzzle(t), head = Math.atan2(lead.y - tip.y, lead.x - tip.x) + event.bend;
         this._fire(t, lead.x, lead.y, lead, (x2, y2, late) => launch(event.x, event.y, late, head));
-      } else this._fire(t, event.x, event.y, event.mob, launch);
+      } else {
+        const windup=isCaster(t) && !this._pose(t).prepared
+          ? Math.max(0,Math.min(t.style==='inquisitor'?.15:.1,flight-FLIGHT_MIN)) : 0;
+        this._fire(t,event.x,event.y,event.mob,launch,0,windup);
+      }
     } else if (event.kind === 'chains') {
       add({ kind: 'chains', life: event.time, mob: event.mob, seed: Math.random() * 6 });
     } else if (event.kind === 'staffStrike') {
@@ -5345,7 +5494,7 @@ export class Scene {
       const tip = this._bladeTip(t);
       add({ kind: 'holyOrb', life: event.time, x1: tip.x, y1: tip.y, x2: event.x, y2: event.y, mob: event.mob });
     } else if (event.kind === 'holyRing') {
-      add({ kind: 'holyRing', life: HOLY_RING.life, x: event.x, y: event.y, radius: event.radius,
+      add({ kind: 'holyRing', life: HOLY_RING.life, cinder:Boolean(t)&&t.style==='inquisitor', x: event.x, y: event.y, radius: event.radius,
         seed: Math.random() * 6 });
       this._sparks(event.x, event.y, ['#ffffff', '#fff7cc', '#fde68a'], 16, 3, 0.5);
     } else if (event.kind === 'lastStand') {
@@ -5360,8 +5509,10 @@ export class Scene {
     } else if (event.kind === 'aegis') {
       const [bx, by] = this.battle.path[this.battle.path.length - 1];
       this._aegisAt = this.clock;
+      add({kind:'blessing',life:.76,x:bx+.5,y:by+.5});
       this._sparks(bx + 0.5, by + 0.5, ['#ffffff', '#fff7cc', '#fde68a'], 12, 2, 0.5);
     } else if (event.kind === 'banished') {
+      add({kind:'blessing',life:.45,x:event.mob.x,y:event.mob.y,banish:true});
       const spot = this.shown.get(event.mob.id) || event.mob;
       this._sparks(spot.x, spot.y, ['#fffbe6', '#fde68a'], 6, 1.2, 0.5);
     } else if (event.kind === 'warded') {
@@ -5738,6 +5889,7 @@ export class Scene {
       this.decals.push({ kind: 'crater', t: 0, life: 7, x: event.x, y: event.y, r: event.radius * 0.45 });
     } else if (event.kind === 'heal') {
       const [bx, by] = this.battle.path[this.battle.path.length - 1], x = bx + 0.5, y = by + 0.5;
+      if(t&&t.cls&&t.cls.id==='priest')add({kind:'blessing',life:.9,x,y});
       add({ kind: 'pulse', life: 0.7, x, y, r: 1.2, color: '#4ade80', width: 3 });
       add({ kind: 'text', life: 1.8, x, y: y - 0.9, text: '+' + event.lives + ' ♥', color: '#4ade80' });
       this._sparks(x, y, ['#4ade80', '#ffffff'], 10, 2, 0.6, 2);
@@ -5993,6 +6145,12 @@ export class Scene {
         this._glob(ctx, e, share);
         continue;
       }
+      if(e.kind==='blessing'){
+        const x=at(e.x),y=at(e.y)-share*13;
+        if(!e.banish)votiveWings(ctx,x,y,19+8*share,1-share);
+        reliquary(ctx,x,y,10+11*share,share,1-share,e.banish?'#ffa357':'#fff9aa');
+        prayerStar(ctx,x,y,12*(1-share),0,'#fff5d2');continue;
+      }
       if (e.kind === 'holyRing') {
         this._holyRing(ctx, e, share);
         continue;
@@ -6029,9 +6187,17 @@ export class Scene {
         }
         const ox = at(e.x1 + (e.x2 - e.x1) * share), oy = at(e.y1 + (e.y2 - e.y1) * share) - Math.sin(share * Math.PI) * 26;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        glow(ctx, ox, oy, 14, HOLY_LIGHT.warm, 0.6);
-        glow(ctx, ox, oy, 6, HOLY_LIGHT.core, 1);
+        const radius=6+.42*Math.sin(share*Math.PI);
+        const sphere=ctx.createRadialGradient(ox,oy,0,ox,oy,radius*2.7);
+        sphere.addColorStop(0,'#fff');
+        sphere.addColorStop(.23,'#fffde4');
+        sphere.addColorStop(.33,'#ffdf88');
+        sphere.addColorStop(.367,'#fffbd9');
+        sphere.addColorStop(.39,'#ffc345ba');
+        sphere.addColorStop(.58,'#ffb53555');
+        sphere.addColorStop(1,'#ffb53500');
+        ctx.fillStyle=sphere;
+        ctx.fillRect(ox-radius*3,oy-radius*3,radius*6,radius*6);
         ctx.restore();
         continue;
       }

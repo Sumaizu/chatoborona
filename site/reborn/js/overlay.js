@@ -8,10 +8,7 @@ import {
 } from './stats.js';
 import { View } from './view.js';
 
-const CODE_FILES = ['overlay.html', 'css/overlay.css', 'js/overlay.js', 'js/view.js', 'js/draw.js', 'js/sprites.js',
-  'js/engine.js', 'js/battle.js', 'js/balance.js', 'js/classes.js', 'js/field.js', 'js/gacha.js', 'js/chat.js',
-  'js/config.js', 'js/demo.js', 'js/sound.js', 'js/events.js', 'js/models.js', 'js/monsters.js', 'js/props.js',
-  'js/guide.js', 'js/rules.js', 'js/stats.js'];
+const CODE = /\.(html|css|js)$/;
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 const UPDATE_CHECK_SECONDS = LOCAL ? 5 : 300;
 const STATS_EVERY_SECONDS = 600;
@@ -39,32 +36,51 @@ function watchVisibility(onShow, onHide) {
   if (pageShown()) onShow();
 }
 
-async function filesFingerprint() {
-  const marks = await Promise.all(CODE_FILES.map(async (name) => {
-    const response = await fetch(fileUrl(name), { method: 'HEAD', cache: 'no-store' });
-    if (!response.ok) throw new Error(name);
-    return response.headers.get('etag') || response.headers.get('last-modified') || '';
+function codeFiles() {
+  const files = new Set([fileUrl('overlay.html')]);
+  for (const entry of performance.getEntriesByType('resource')) {
+    const url = new URL(entry.name);
+    if (url.origin === location.origin && CODE.test(url.pathname)) files.add(url.origin + url.pathname);
+  }
+  return Array.from(files).sort();
+}
+
+async function fileMarks(files) {
+  const marks = await Promise.all(files.map(async (url) => {
+    const response = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+    if (!response.ok) throw new Error(url);
+    return [url, response.headers.get('etag') || response.headers.get('last-modified') || ''];
   }));
-  return marks.join('|');
+  return new Map(marks);
 }
 
-function refreshCache() {
-  return Promise.all(CODE_FILES.map((name) => fetch(fileUrl(name), { cache: 'reload' })));
+function refreshCache(files) {
+  return Promise.all(files.map((url) => fetch(url, { cache: 'reload' })));
 }
 
-function prefetchUpdates() {
-  let fingerprint = null;
-  const check = async () => {
+function watchUpdates() {
+  const known = new Map(), state = { ready: false, check: null };
+  let busy = false;
+  state.check = async () => {
+    if (busy || state.ready) return;
+    busy = true;
     try {
-      const current = await filesFingerprint();
-      if (fingerprint !== null && current !== fingerprint) await refreshCache();
-      fingerprint = current;
+      const files = codeFiles(), marks = await fileMarks(files);
+      const changed = files.some((url) => known.has(url) && known.get(url) !== marks.get(url));
+      for (const [url, mark] of marks) if (!known.has(url)) known.set(url, mark);
+      if (changed) {
+        await refreshCache(files);
+        state.ready = true;
+      }
     } catch (error) {
       return;
+    } finally {
+      busy = false;
     }
   };
-  check();
-  setInterval(check, UPDATE_CHECK_SECONDS * 1000);
+  state.check();
+  setInterval(state.check, UPDATE_CHECK_SECONDS * 1000);
+  return state;
 }
 
 function run(view) {
@@ -95,6 +111,7 @@ function run(view) {
     Promise.resolve(after).then(() => loadLeaders())
       .then((rows) => view.showLeaders(rows, settings.channel), () => view.showLeaders(null));
   };
+  let updates = null;
   let stepped = performance.now(), finished = game.results, was = game.state;
   setInterval(() => {
     const now = performance.now();
@@ -105,6 +122,8 @@ function run(view) {
       if (live && finished) showLeaders(reportRun(runNote(settings, chat.status.roomId, finished, host)));
     }
     if (live && game.state === 'summit' && was !== 'summit') showLeaders();
+    if (updates && game.state === 'over' && was !== 'over') updates.check();
+    if (updates && updates.ready && was === 'over' && game.state === 'lobby') location.reload();
     was = game.state;
   }, STEP_MS);
   let drawn = performance.now();
@@ -180,7 +199,7 @@ function run(view) {
   if (EMBEDDED) return;
   chat.start();
   watchVisibility(show, hide);
-  prefetchUpdates();
+  updates = watchUpdates();
 }
 
 run(new View());

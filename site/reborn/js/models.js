@@ -1542,239 +1542,247 @@ function vTorso(m, cloth, shade, top = 17, waist = 23) {
   m.limb(16, top + 1.6, 9.6, 16, waist - 0.6, 7.8, 0.5, shade, 0, 0.3);
 }
 
-const CLERIC = { robe: '#5d6673', robeDark: '#454d58', tabard: '#b0262b', tabardDark: '#7e1a1f', fur: '#6b4a33',
-  furLight: '#8a6447', furDark: '#4a3122', leather: '#5a3b24', buckle: '#c9a245', chain: '#9aa3ad', bronze: '#b8863b',
-  scalp: '#cf9a74', wood: '#7a5230', iron: '#8a929c', light: '#fff1c2' };
-const CROSIER = [20.6, 3.4];
-
-function pilgrim(m) {
-  const c = CLERIC, [sx, sy] = CROSIER, sleeve = { sleeve: c.tabard, wide: 1.25 };
-  m.egg(16, 21.6, 2.2, 6, 6.2, 2, c.robe, 0.15);
-  for (const [x, y] of [[11.8, 25.4], [14, 27], [16, 27.4], [18, 27], [20.2, 25.4]]) {
-    m.limb(16, 20, 3.6, x, y, 2.4, 0.5, c.robeDark, 0, 0.75);
-  }
-  m.egg(16, 19, 6.6, 5.2, 5.6, 3, c.tabard, 0.2);
-  for (const side of [-1, 1]) {
-    m.limb(16 + side * 4.8, 16.6, 7.4, 16 + side * 4.2, 23.8, 6, 0.45, c.tabardDark, 0.2, 0.35);
-  }
-  m.limb(10.6, 21.6, 8.4, 21.4, 21.6, 8.4, 0.8, c.leather, 0.3);
-  for (const x of [12.6, 19.4]) m.egg(x, 21.6, 9.1, 0.7, 0.5, 0.4, c.buckle, 0.9);
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 7; k++) {
-      const f = k / 6;
-      m.ball(16 + side * (5 + f * 0.8), 22 + f * 3.4, 8.2 - f * 2, 0.32, c.chain, 0.8);
-    }
-  }
-  m.limb(10.8, 25.2, 6.2, 10.8, 27.2, 6, 0.35, c.bronze, 0.7);
-  m.limb(10, 25.9, 6.2, 11.6, 25.9, 6.2, 0.35, c.bronze, 0.7);
-  arm(m, 11.4, 12.8, 14.6, 9.6, sleeve);
-  arm(m, 20.6, 20.6, 12.6, 10.6, sleeve);
-  for (const [x, y, z] of [[12.8, 15.4, 9.4], [20.6, 13.4, 10.4]]) m.egg(x, y, z, 1.15, 0.8, 0.7, c.leather, 0.3);
-  for (let i = 0; i < 18; i++) {
-    const a = Math.PI * (0.8 + 1.4 * i / 17), x = 16 + Math.cos(a) * 4.9, y = 17.8 + Math.sin(a) * 3.4 + 0.3;
-    m.ball(x, y, 10.2 + (i % 2) * 0.3, 1.2 + (i % 3) * 0.14, i % 3 === 0 ? c.furLight : i % 3 === 1 ? c.fur : c.furDark, 0.1);
-  }
-  m.limb(sx, 18.4, 9.6, sx, sy + 1.2, 11.2, 0.62, c.wood, 0.25, 0.55);
-  for (const y of [12.8, 6.2]) m.limb(sx, y, 11, sx, y - 0.8, 11, 0.72, c.iron, 0.8);
-  m.egg(sx, sy + 0.6, 11.4, 0.9, 1.1, 0.8, c.iron, 0.8);
-  m.ball(sx, sy - 0.2, 12.2, 0.7, c.light, 1);
-  m.ball(12.8, 14.6, 10, 1.1, SKIN);
-  m.ball(20.6, 12.6, 10.8, 1.1, SKIN);
-  for (const side of [-1, 1]) m.egg(16 + side * 3.1, 17.2, 11.6, 0.55, 0.75, 0.5, SKIN);
-  m.ball(16, 17.2, 11.8, 3.2, SKIN);
-  m.egg(16, 18.4, 12.6, 2.7, 1.9, 1.3, c.scalp, 0.1);
-  m.ball(15.3, 16.3, 14.6, 0.75, '#f3cfae', 0.6);
+const CAST_KEYS = {
+  staff:[[.3,.5,.12],[.8,1,.24],[1.2,1.35,.36],[-.65,-2.42,-.21],
+    [-.9,-2.8,-.24],[-.8,-2.38,-.19],[-.5,-1.52,-.12],[.16,-.72,.02],[.26,-.22,.068],[.14,0,.025],[.9,.4,.25],[.14,-1,.06]],
+  mace:[[.6,.42,.23],[1.23,1.08,.53],[1.94,1.48,.85],[-.6,-2.2,-.16],
+    [-1.35,-2.38,-.44],[-1.62,-1.82,-.56],[-.92,-1.19,-.38],[.1,-.52,-.14],[.42,-.15,.085],[.2,0,.048],[1.5,.5,.54],[.68,-.94,.18]]
+};
+const BODY_BEATS=[
+ [.14,.28,.44],[.33,.72,1.03],[.48,1.06,1.47],[-.105,-.48,-1.92],
+ [-.265,-.92,-2.33],[-.33,-1.1,-1.89],[-.25,-.88,-1.24],[-.12,-.42,-.48],
+ [.025,.14,.17],[.018,.06,.07],[.305,.83,.46],[.105,.26,-.86]
+];
+export function castCenter(judge,frame){
+ const [x,y]=torso(judge,frame,16,18,0);
+ return [x-16,y-18];
 }
-
-const WING = { white: '#fffaf0', cream: '#f2e3bd', gold: '#e8c25a', bone: '#f8f0dc' };
-
-const FLAPS = [0.05, 0.45, 0.85, 0.45];
-const WING_SPAN = 0.65;
-
-function wing(m, side, flap) {
-  const lean = FLAPS[flap], c = Math.cos(lean), rise = Math.sin(lean);
-  const at = (x, y, z) => [16 + side * (2 + (x - 2) * c * WING_SPAN), 19.4 + (y - 19.4) * WING_SPAN,
-    z + (x - 2) * rise * 1.1 * WING_SPAN];
-  const arm = [[2.6, 19.4, 9.6], [7.4, 21.4, 10.4], [12, 24.4, 11], [15.6, 28.6, 11.4]];
-  const along = (f) => {
-    const k = f * (arm.length - 1), j = Math.min(arm.length - 2, Math.floor(k)), u = k - j;
-    return arm[j].map((v, n) => v + (arm[j + 1][n] - v) * u);
-  };
-  for (let i = 0; i < 18; i++) {
-    const f = i / 17, root = along(f), long = 4.6 + f * 6.6, spread = 1.15 - f * 0.75;
-    const x = root[0] - Math.cos(spread) * long * 0.35 + f * 1.2, y = root[1] + Math.sin(spread) * long;
-    const [ax, ay, az] = at(root[0], root[1], root[2]), [bx, by, bz] = at(x, y, root[2] - 1.2);
-    m.limb(ax, ay, az, bx, by, bz, 1.2 - f * 0.25, i % 3 ? WING.white : WING.cream, 0.3, 0.5);
-    if (i % 3 === 1) m.egg(bx, by, bz + 0.3, 0.5, 0.7, 0.3, WING.gold, 0.8);
-  }
-  for (let i = 0; i < 13; i++) {
-    const root = along(i / 12);
-    const [ax, ay, az] = at(root[0], root[1], root[2] + 0.6), [bx, by, bz] = at(root[0] - 0.4, root[1] + 3, root[2]);
-    m.limb(ax, ay, az, bx, by, bz, 1.1, WING.white, 0.4, 0.7);
-  }
-  for (let i = 0; i < arm.length - 1; i++) {
-    const [ax, ay, az] = at(...arm[i]), [bx, by, bz] = at(...arm[i + 1]);
-    m.limb(ax, ay, az + 0.8, bx, by, bz + 0.8, 0.85, WING.bone, 0.5, 0.7);
-  }
+function torso(judge,frame,x,y,z,part=1){
+ const beat=BODY_BEATS[frame];
+ if(!beat||!part)return [x,y,z];
+ const force=judge?1:.79, turn=beat[0]*force*(part===2?.46:1);
+ const c=Math.cos(turn),s=Math.sin(turn);
+ return [16+beat[1]*force+(x-16)*c-(y-18)*s,
+         18+beat[2]*force+(x-16)*s+(y-18)*c,z];
 }
-
-function foldedWing(m, side) {
-  for (let i = 0; i < 9; i++) {
-    const f = i / 8, x = 16 + side * (3.2 + f * 2.4), y = 18.4 + f * 1.4;
-    m.limb(x, y, 10.6 - f * 0.6, 16 + side * (2.6 + f * 1.6), 29.4 + f * 2.6, 4 - f, 1.25 - f * 0.3,
-      i % 3 ? WING.white : WING.cream, 0.3, 0.5);
-    if (i % 3 === 1) m.egg(16 + side * (2.6 + f * 1.6), 30 + f * 2.6, 4.4 - f, 0.5, 0.8, 0.3, WING.gold, 0.8);
-  }
-  m.limb(16 + side * 3, 18.2, 11.4, 16 + side * 5.6, 22.6, 10.8, 0.9, WING.bone, 0.5, 0.7);
+export function castPoint(judge,frame,x,y,z){
+ return torso(judge,frame,...wrist(judge,frame,x,y,z));
 }
-
-function angel(m, o = {}) {
-  const kneel = Boolean(o.kneel);
-  if (kneel) {
-    m.egg(16, 22.4, 1, 8.8, 7.2, 0.8, '#efe5cc');
-    for (let i = 0; i < 11; i++) {
-      const a = Math.PI * (0.1 + 0.8 * i / 10), x = 16 + Math.cos(a) * 8.2, y = 22.4 + Math.sin(a) * 6.6;
-      m.limb(16, 21, 2.4, x, y, 1.2, 0.8, i % 2 ? '#faf5e8' : '#e9dcbc', 0, 1.3);
-    }
-    foldedWing(m, -1);
-    foldedWing(m, 1);
-  } else {
-    wing(m, -1, o.flap || 0);
-    wing(m, 1, o.flap || 0);
-    for (let i = 0; i < 9; i++) {
-      const a = Math.PI * (0.18 + 0.64 * i / 8), x = 16 + Math.cos(a) * 5.4, y = 22 + Math.sin(a) * 6.6;
-      m.limb(16, 20.4, 3.6, x, y, 1.8, 0.8, i % 2 ? '#faf5e8' : '#e9dcbc', 0, 1.2);
-      if (i % 2 === 0) {
-        m.limb(x, y, 1.8, x + Math.cos(a) * 0.6, y + 1.6, 1.4, 0.24, TEMPLE.gold, 0.8);
-        m.egg(x + Math.cos(a) * 0.7, y + 2.3, 1.3, 0.5, 0.8, 0.4, '#c98a1b', 0.8);
-      }
-    }
-    m.limb(16, 20.6, 4.8, 16, 28.4, 2.6, 0.8, '#c9a227', 0.8, 0.5);
-  }
-  vTorso(m, '#d9a521', '#f5d77a');
-  m.limb(12.4, 21.6, 6.8, 19.6, 21.6, 6.8, 0.5, '#b8860b', 0.8);
-  const [lx, ly, rx, ry] = kneel ? [15, 12.6, 17, 12.6] : [11.6, 13.8, 21, 12.8];
-  for (const [sx, hx, hy] of [[10.6, lx, ly], [21.4, rx, ry]]) {
-    m.limb(sx, 17.2, 7.6, hx, hy + 1.2, 8.6, 1.4, '#e9dcbc', 0, 1.1);
-    m.limb(hx, hy + 2.4, 8.8, hx, hy + 0.8, 9, 1.25, '#d9a521', 0.9);
-  }
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 3; k++) {
-      m.limb(16 + side * 4.4, 16.2 + k * 1.1, 9 - k * 0.4, 16 + side * 7, 17 + k * 1.2, 8.4 - k * 0.4, 0.9 - k * 0.15,
-        k % 2 ? '#b8860b' : '#e0b43a', 1, 0.5);
-    }
-  }
-  if (kneel) {
-    m.limb(13, 10.4, 9.6, 19, 10.4, 9.6, 0.65, '#d9a521', 1, 0.45);
-    for (const [a, b] of [[0.3, 1.3], [1.9, 2.9], [3.5, 4.5], [5.1, 6.1]]) {
-      m.limb(16 + Math.cos(a) * 2.2, 10.4 + Math.sin(a) * 2.2, 9.8, 16 + Math.cos(b) * 2.2, 10.4 + Math.sin(b) * 2.2,
-        9.8, 0.36, '#b91c1c', 0.9);
-    }
-    m.limb(16, 10.4, 9.8, 16, 12.8, 10.6, 0.55, '#c9a227', 0.9);
-    m.ball(16, 13.4, 11.2, 0.8, '#d9a521', 1);
-  } else if (o.armed) {
-    m.limb(rx, ry + 1, 10, rx, ry - 0.4, 10, 0.55, '#c9a227', 0.9);
-    m.limb(rx - 2.8, ry - 0.6, 10.2, rx + 2.8, ry - 0.6, 10.2, 0.6, '#d9a521', 1, 0.45);
-    m.ball(rx, ry - 0.6, 10.6, 0.8, '#fbbf24', 1);
-    for (const [a, b] of [[0.3, 1.3], [1.9, 2.9], [3.5, 4.5], [5.1, 6.1]]) {
-      m.limb(rx + Math.cos(a) * 2.2, ry - 0.6 + Math.sin(a) * 2.2, 10.4, rx + Math.cos(b) * 2.2,
-        ry - 0.6 + Math.sin(b) * 2.2, 10.4, 0.36, '#b91c1c', 0.9);
-    }
-    m.limb(rx, ry - 1.4, 10.4, rx, ry - 13.6, 10.8, 1, '#dc2626', 1, 0.5);
-    m.limb(rx, ry - 1.4, 11.2, rx, ry - 12.8, 11.4, 0.32, '#fecaca', 1, 0.15);
-    m.limb(rx, ry - 13.4, 10.8, rx, ry - 15, 10.8, 0.5, '#b91c1c', 1, 0.1);
-    m.limb(rx - 1.6, ry - 9.6, 10.6, rx + 1.6, ry - 9.6, 10.6, 0.32, '#ef4444', 1);
-    m.ball(rx, ry + 2.2, 10.2, 0.75, '#d9a521', 1);
-  }
-  m.ball(lx, ly, 9.6, 1.4, '#d9a521', 1);
-  m.ball(rx, ry, 9.6, 1.4, '#d9a521', 1);
-  const bow = kneel ? 1.2 : 0;
-  m.egg(16, 17.6 - bow, 11.2 - bow, 3.6, 4, 3.4, '#e0b43a', 1);
-  m.egg(16, 14.6 - bow, 11.4 - bow, 1.9, 1.1, 1.6, '#b8860b', 0.8);
-  m.egg(16, 14.3 - bow, 12.2 - bow, 1.2, 0.5, 0.6, '#3b2a1a');
-  m.limb(16, 13.8 - bow, 14.4 - bow, 16, 21.4 - bow, 14 - bow, 0.6, '#f5d77a', 1, 0.3);
-  for (const side of [-1, 1]) {
-    m.limb(16 + side * 3, 17.4 - bow, 13 - bow, 16 + side * 4.6, 20.6 - bow, 12.6 - bow, 0.5, '#f8e7a8', 1, 0.2);
-  }
+function wrist(judge,frame,x,y,z){
+ const key=CAST_KEYS[judge?'mace':'staff'][frame];
+ if(!key)return [x,y,z];
+ const [u,v,a]=key,c=Math.cos(a),s=Math.sin(a);
+ return [20.6+u+(x-20.6)*c-(y-13.1)*s,13.1+v+(x-20.6)*s+(y-13.1)*c,z];
 }
+function clergy(m,role,o={}){
+ const monk=role==='monk',angel=role==='angel',judge=role==='judge',poor=role==='novice';
+ const [base,cloth,silk,edge,gem]={
+  novice:['#362927','#735140','#a5825e','#d1ac72','#89d5ba'],
+  priest:['#192c46','#335479','#e6dec5','#ebb955','#37d7cd'],
+  judge:['#28172a','#841e36','#333042','#e7b263','#fd5634'],
+  angel:['#394c73','#c6d8ee','#fff5dc','#f5bf53','#6fcbe3'],
+  monk:['#4a1b16','#bd471b','#ef9e36','#ffcd72','#46beac']
+ }[role];
+ const dark='#342025',gold='#ae6c2b',skin=monk?'#b77349':'#b97f5a';
+ let part=0;
+ const frame=angel||monk?-1:m.reload;
+ const body=(x,y,z)=>torso(judge,frame,x,y,z,part);
+ const panel=(x,y,a,p,c,f=.13)=>{
+  const [u,v]=body(x,y,0);
+  const turn=(BODY_BEATS[frame]?BODY_BEATS[frame][0]||0:0)*(judge?1:.79)*(part===2?.46:part);
+  tailoredPanel(m,u,v,a+turn,p,c,f);
+ };
+ const egg=(x,y,z,...args)=>m.egg(...body(x,y,z),...args);
+ const ball=(x,y,z,...args)=>m.ball(...body(x,y,z),...args);
+ let weapon=false;
+ const point=p=>body(...(weapon?wrist(judge,frame,...p):p));
+ const rod=(a,b,r,c,t=r,l=.2)=>m.limb(...point(a),...point(b),r,c,l,t);
+ function arch(a,b,c,r,col,end=r){
+  const p=t=>a.map((v,i)=>v*(1-t)**2+2*b[i]*t*(1-t)+c[i]*t*t);
+  for(let i=0;i<7;i++)rod(p(i/7),p((i+1)/7),r+(end-r)*i/7,col,r+(end-r)*(i+1)/7);
+ }
+ function stud(x,y,z,r,col=gem){
+  egg(x,y,z,r*1.24,r*1.35,r*.65,edge,.72);
+  egg(x,y,z+r*.55,r*.8,r,r*.62,col,.88);
+  ball(x-r*.29,y-r*.33,z+r*1.08,.18*r,'#ffffe1');
+ }
+ if(angel)for(const d of [-1,1]){
+  const a=(o.flap||0)*Math.PI/4,fold=o.kneel;
+  const tuck=fold?1:(1-Math.cos(a))*.31,lag=fold?0:Math.sin(a);
+  const wrist=13.3-5*tuck,elbowY=20.6+tuck*1.8,wy=15.1+tuck*4;
+  const point=(x,y,z)=>[16+d*x,y,z];
+  const root=point(3.4,19.4,7),elbow=point(8,elbowY,7.4),hand=point(wrist,wy,7.2);
+  function feather(x,y,u,v,h,w,col,bend){
+   const len=Math.hypot(u-x,v-y),angle=Math.atan2(d*(x-u),v-y);
+   const rows=[[0,-.21,.28,0],[.23,-.91,.81,.47],[.52,-1,.9,.13],[.8,-.6,.62,-.45],[.96,-.24,.17,-1],[1,-.035,.035,-1.3]].map(([f,l,r,z])=>{
+    const bow=d*bend*4*f*(1-f);
+    return [f*len,bow+w*l,bow+w*r,h+z];
+   });
+   panel(16+d*x,y,angle,rows,col,.026);
+   const mid=point((x+u)/2+2*bend*Math.cos(angle),(y+v)/2+2*d*bend*Math.sin(angle),h+.95);
+   arch(point(x,y,h+.2),mid,point(u,v,h-1.22),.145,'#fffae6',.025);
+  }
+  for(let i=0;i<10;i++){
+   const t=i/9;
+   const x=wrist-7*t,y=wy+(elbowY-wy)*t;
+   const u=(1-tuck)*(19.15-13.75*t+2.75*Math.sin(t*Math.PI))+tuck*(10-6*t);
+   const v=(1-tuck)*(11.6+17.9*t+6.25*Math.sin(t*Math.PI)+.38*Math.sin(i*2.55)+lag*2.1*(1-t))+tuck*(29+3*t);
+   feather(x,y,u,v,2.4+i*.17,1.93-.48*t,['#dde6f1','#fff9e9','#c1d1e2'][i%3],-1.36+.89*t);
+  }
+  arch(root,elbow,hand,1.48,'#b3c1ce',.72);
+  for(let i=0;i<8;i++){
+   const t=i/7;
+   feather(wrist-8.4*t,wy+(elbowY-wy)*t-.7,
+     (1-tuck)*(17.4-11.2*t)+tuck*(10-5*t),wy+1.3+10*t+3*Math.sin(t*Math.PI)+tuck*5,
+     6.45+.12*i,1.84,i%2?'#f1eddb':'#fffaf1',-.67);
+  }
+  for(let i=0;i<6;i++){
+   const t=i/5;
+   feather(5+(wrist-5)*t,18.2+(wy-18)*t,6.3+(wrist-4.6)*t,23.6+(wy-22)*t+tuck*2,8.67,1.65,i%2?'#e9dfbc':'#fff8df',-.43);
+  }
+  arch(point(4,18,9.7),point(8,20.2+tuck,10.2),point(wrist,wy-.4,9.7),.36,edge,.14);
+ }
 
-const MONK = { robe: '#d97706', deep: '#b45309', sash: '#facc15', wrap: '#a8a29e' };
-
-function monk(m, strike = false) {
-  for (let i = 0; i < 7; i++) {
-    const a = Math.PI * (0.2 + 0.6 * i / 6), x = 16 + Math.cos(a) * 4.6, y = 22.6 + Math.sin(a) * 4.6;
-    m.limb(16, 21.4, 4, x, y, 2.4, 0.9, i % 2 ? MONK.robe : MONK.deep, 0, 1.2);
+ const tilt=monk?.29:judge?-.19:.09;
+ panel(16,19,tilt,[[-6,-2,2,6],[-3,-6,5.9,8],[2,-6.2,6,8.6],[5,-5,5,7],[7,-3,2.6,4]],base);
+ for(let i=-3;i<=3;i++){
+  const x=16+i*1.52,y=25.7+.92*Math.cos(i*2+1)+(o.kneel?2:0);
+  panel(x,21,-i*.124+tilt,[[-4,-.8,1,7],[-1,-1.65,1.4,9],[2,-1.63,1.65,8.8],[y-21,-1.3,1.4,5.5],[y-20,-.3,1,4]],i%2?cloth:silk,.2);
+  if(!poor)rod([x-1-i*.47,y-.6,6.5],[x+1-i*.47,y,6.1],.21,edge);
+ }
+ for(const d of [-1,1]){
+  part=1;
+  const x=16+d*5.13,y=17.5;
+  let [u,v]=d<0?[9.8,12.6]:[20.6,13.1];
+  if(!monk&&!angel&&d>0)[u,v]=wrist(judge,frame,u,v,0);
+  if(judge&&d<0)[u,v]=[10.69,15.32];
+  if(monk)[u,v]=o.strike?(d<0?[20.9,13.1]:[21.4,18.6]):[16+d*3.56,11.6+d*.62];
+  if(angel)[u,v]=o.kneel?[16+d,12.4]:d<0?[10,13.8]:[21,12.8];
+  const a=Math.atan2(x-u,v-y),l=Math.hypot(u-x,v-y);
+  panel(x,y,a,[[-1.8,-1,1,8],[0,-2.05,2,9.3],[l*.55,-1.64,1.72,9.8],[l*.84,-1.62,1.58,10.1],[l,-1,1,9.8]],d<0?cloth:base);
+  const at=(f,s,h)=>[x+(u-x)*f+s*Math.cos(a),y+(v-y)*f+s*Math.sin(a),h];
+  rod(at(.42,0,10),at(.89,0,10.6),1.54,monk?'#e1cc9c':judge?'#535362':silk,1.23);
+  for(const t of [.5,.74,.82])rod(at(t,-1.2,11.1),at(t,1.2,11.1),.2,monk?base:edge);
+  for(let j=-1;j<=1;j++)rod([u+j*.58,v+.55,11.6],[u+j*.55,v-.67,12.1],.44,judge?'#735447':skin,.35);
+  rod([u-d,v+.52,12],[u-d*.43,v-.3,12.5],.42,skin,.26);
+  for(let j=0;j<3;j++){
+   const w=2.23-j*.14,p=y+2-j*1.44,h=10.7+j*.45;
+   panel(x,p,d*.32,[[-2,-.56,.55,h-.7],[-.6,-w,w,h],[.9,-w,w,h+.16],[1.65,-1,1,h-.4]],monk?cloth:judge?['#423e54','#666478','#9693a1'][j]:j===2?silk:cloth);
+   arch([x-w,p+.36,h+.24],[x,p+2.42,h+1],[x+w,p+.23,h+.2],.21,poor?base:edge);
   }
-  vTorso(m, MONK.robe, MONK.deep);
-  m.limb(16.4, 17, 7.8, 21.6, 17, 7.6, 2.05, SKIN, 0.3);
-  for (const [x, y] of [[20.4, 16.4], [21.4, 17.6]]) m.egg(x, y, 9.7, 0.8, 0.45, 0.25, '#7c4a2a');
-  m.limb(11, 16.4, 9.2, 19.6, 22.2, 7.2, 1, MONK.deep, 0, 0.8);
-  m.limb(11.8, 22.4, 7.2, 20.2, 22.4, 7.2, 1, MONK.sash, 0.4);
-  m.limb(13, 22.8, 7, 12.4, 26.6, 4.6, 0.7, MONK.sash, 0.3, 0.45);
-  const [lx, ly, rx, ry] = strike ? [21, 14.6, 21.3, 6.8] : [21.2, 12.4, 21.6, 19.4];
-  m.limb(10.6, 17.2, 7.8, lx, ly + 1.4, 8.8, 1.6, MONK.robe, 0, 1.2);
-  m.limb(21.4, 17.2, 7.8, rx, ry + 1.4, 8.8, 1.45, SKIN, 0, 1.15);
-  for (const [hx, hy, ex] of [[lx, ly, 10.6], [rx, ry, 21.4]]) {
-    for (let k = 0; k < 3; k++) {
-      const f = 0.45 + k * 0.17, x = ex + (hx - ex) * f, y = 17.2 + (hy + 1.4 - 17.2) * f;
-      m.limb(x - 1.2, y + 0.3, 9.4, x + 1.2, y - 0.3, 9.4, 0.4, MONK.wrap, 0.2);
-    }
+  if(!monk)stud(x,y-1,12.6,.75);
+ }
+ for(const d of [-1,1]){
+  arch([16+d*4.8,16,11.8],[16+d*6,23,13],[16+d*.38,23,11.6],1.1,silk,.7);
+  arch([16+d*5.2,16,12.6],[16+d*5.8,22.6,14],[16,23.2,12.1],.26,edge);
+ }
+ if(monk){
+  egg(15.6,17.8,13.4,4.04,4.27,3.64,'#c1845b',.23);
+  for(let j=0;j<15;j++){
+   const a=j*.35-.82;
+   ball(15.7+Math.cos(a)*4.88,17.7+Math.sin(a)*4.92,13,.62,j%4?'#552c1e':gem);
   }
-  for (let i = 0; i < 13; i++) {
-    const a = Math.PI * (1.1 + 0.8 * i / 12), x = 16 + Math.cos(a) * 4.2, y = 18.4 + Math.sin(a) * 3.2;
-    m.egg(x, y, 9.8, i % 4 === 0 ? 0.85 : 0.65, i % 4 === 0 ? 0.75 : 0.6, 0.5, i % 4 === 0 ? '#c9a227' : '#7c4a2a', 0.8);
+  for(let j=-2;j<=2;j++)arch([16+j*.64,15.4,16],[16+j*.4,18,17.4],[16,20.7,16],.25,'#36222a',.57);
+  egg(16,20.1,16.8,1.55,1.33,1.13,'#302127',.15);
+  rod([14.7,19.45,17.55],[17.35,19.47,17.55],.25,edge);
+  for(const d of [-1,1])arch([16,20.5,16.4],[16+d*2,25,14],[16+d*4,26.7,9],.47,'#b12e19',.14);
+  if(!o.strike)for(const d of [-1,1]){
+   const x=16+d*3.56,y=11.6+d*.62;
+   rod([x-d*.4,y-.3,12],[x-d*.93,y-1,12.2],.43,skin,.26);
+   for(let k=0;k<5;k++)ball(x+(k-2)*.53,y+1.5+.15*Math.cos(k),12,.33,k===2?gem:dark);
   }
-  m.ball(lx, ly, 9.8, 1.4, SKIN);
-  m.ball(rx, ry, 9.8, 1.4, SKIN);
-  const lean = strike ? 1 : 0;
-  m.egg(16 + lean * 0.6, 17.4 - lean, 11, 3.5, 3.8, 3.4, SKIN, 0.6);
-  m.limb(16 + lean * 0.6, 15 - lean, 11.6, 16 + lean * 0.6, 12.4 - lean, 10.2, 1.9, '#3b2414', 0, 1.1);
-  for (const side of [-1, 1]) {
-    m.limb(16 + lean * 0.6 + side * 2.6, 16.4 - lean, 11.4, 16 + lean * 0.6 + side * 1.2, 13.6 - lean, 10.8, 0.7, '#3b2414');
+  return;
+ }
+ if(angel){
+  for(let j=-6;j<=6;j++){
+   const a=j*.62;
+   arch([16+a*.43,15,14.6],[16+a*1.66,18,18.7-Math.abs(a)*.67],[16+a*1.29+.65*Math.sin(j),24+.94*Math.cos(j*3),10.7],.94,j%3?'#ffd486':'#bf763d',.22);
   }
-  for (const [x, y] of [[16, 15.6], [15.2, 16.4], [16.8, 16.4]]) m.ball(x + lean * 0.6, y - lean, 14.2, 0.32, '#3b2414');
+  arch([11.9,17,15],[16,11.5,16],[20.1,17,15],.47,edge);
+  stud(16,14.5,16.2,.91);
+  if(o.armed||o.kneel){
+   const x=o.kneel?16:21;
+   rod([x,14,11],[x,8,11],.56,gold);
+   rod([x-3,10,12],[x+3,10,12],.56,edge);
+   for(const d of [-1,1])rod([x+d*.46,9.8,12],[x,-4,12],.8,d>0?'#94b4d5':'#fffde8',.04);
+  }
+  return;
+ }
+ part=2;
+ if(judge){
+  egg(16,18,13,4.6,4.9,3.55,'#403d4e',.54);
+  for(const d of [-1,1]){
+   arch([16,13.4,14],[16+d*7.7,16.7,16],[16+d*2,22.5,14.2],1.18,'#72748a',.52);
+   arch([16+d*4,17.2,15.4],[16+d*4,20.4,16.3],[16,22.85,14.4],.31,edge);
+   arch([16+d*3.8,16.4,15.5],[16+d*3.64,12.4,15],[16+d*2.87,10.5,14],.84,gold,.03);
+  }
+  arch([16,13,14],[16,18,20],[16,23,14],.48,edge);
+  arch([16,17,17],[12,22,17],[13.7,27,9],1.07,'#af1d32',.16);
+  stud(16,16.1,17,.82);
+ }else{
+  egg(16,18,13,4.51,4.8,3.55,base,.12);
+  for(let j=-4;j<=4;j++){
+   const f=j*.99;
+   arch([16+f,15.2+.11*f*f,14.6],[16+f*1.4,19,18.9-.22*f*f],[15+f*.48,23.7+.5*Math.sin(j),12.6],.89,j%3?silk:poor?cloth:'#bcc0bc',.48);
+  }
+  arch([11.7,18,15],[16,10.2,16],[20.3,18,15],.37,edge);
+  arch([16,14.5,16],[16,18,18.5],[15,23.8,13],.26,gold);
+  stud(15.3,22.4,14.7,.75);
+ }
+ part=1;
+ if(judge){
+  const a=-1.09,C=Math.cos(a),S=Math.sin(a),x=8.12,y=13.98;
+  const local=(u,v,z)=>[x+C*u*.91-S*v,y+S*u*.91+C*v,z];
+  for(const d of [-1,1]){
+   rod(local(d*1.85,.65,10.2),local(d*1.75,2.9,12.42),.45,dark);
+   rod(local(d*1.75,2.9,12.42),local(d*1.24,2.9,12.42),.5,edge);
+  }
+  rod(local(-1.6,2.9,12.5),local(1.6,2.9,12.5),.49,'#412a23');
+  for(let i=-1;i<=1;i++){
+   rod(local(.59*i,3.45,13.1),local(.59*i,2.34,13.38),.39,'#a37653',.34);
+   rod(local(.59*i,2.32,13.4),local(.59*i,2.1,12.7),.34,'#68402c',.28);
+  }
+  rod(local(1.12,3.42,13.2),local(.55,2.78,13.71),.44,'#d5a36b',.31);
+  const rim=[[-2.9,-.2,.2,16.2],[-2.35,-2.2,2.2,15.9],[-1.83,-4.74,4.74,15.3],[-1.15,-5.17,5.17,14.4],[.03,-4.92,4.92,12.9],[.94,-4.15,4.15,10.4],[1.4,-2.5,2.5,8.3],[1.68,-.12,.12,6]];
+  for(const [w,z,col,off] of [[1,-.5,'#4a2b23',.52],[1,0,'#efbd63',0],[.91,.36,'#452235',0],[.82,.61,'#9a203b',0]]){
+   panel(x-off*S,y+off*C,a,rim.map(([v,l,r,h])=>[v*w,l*w*.91,r*w*.91,h+z]),col,.02);
+  }
+  for(const d of [-1,1]){
+   arch(local(0,-2.83,16.45),local(d*2.4,-1.7,16.25),local(d*4.7,-1.83,14.47),.27,edge,.22);
+   rod(local(0,-.94,15.4),local(d*3.35,-.85,14.19),.34,edge,.15);
+   ball(...local(d*4.48,-1.26,14.46),.31,'#ffe4ab');
+  }
+  rod(local(0,-2.68,16.62),local(0,-.9,15.42),.31,edge);
+  rod(local(0,-.9,15.42),local(0,1.55,7.53),.39,edge,.13);
+  stud(...local(0,-1.06,15.39),.7);
+  weapon=true;
+  for(let i=-1;i<=1;i++){
+   rod([20.6+i*1.45,6.3,11.9],[20.6+i*2.25,2.6,12],.53,'#afbdd0',.85);
+   rod([20.6+i*2.25,2.6,12],[20.6+i*1.3,.1,12],.85,'#dbb463',.12);
+  }
+ }else{
+ for(const d of [-1,1]){
+  const x=9.6+d*1.48;
+  panel(x,11,-.12,[[-3,-1.45,1.5,12.7],[-2.6,-1.75,1.74,13],[2.65,-1.7,1.78,13],[3.2,-1.5,1.57,12.7]],base);
+  panel(x,11,-.12,[[-2.66,-1.36,1.35,13.4],[0,-1.37,1.38,13.6],[2.46,-1.37,1.41,13.3]],'#e7c893');
+  for(let i=0;i<5;i++)rod([x-.85,9.24+i*.72,13.88],[x+.73,9.12+i*.72,13.88],.104,i?'#785338':'#a53e24');
+ }
+ rod([9.8,12,14],[10.35,15.9,13.9],.26,'#a52727');
+ }
+ weapon=true;
+ rod([20.6,20,11.3],[20.6,4.1,11.3],.63,base);
+ for(const j of [6,7.2,10,16,19])rod([20.6,j,11.4],[20.6,j+.56,11.4],.79,edge);
+ for(const d of [-1,1]){
+  arch([20.6,6.6,11.4],[20.6+d*4.6,3.7,12.6],[20.6+d*(judge?1.5:.3),.45,11.6],judge?1:.59,judge?'#78798a':edge,.22);
+  if(judge)rod([20.6+d*1.5,4,12],[20.6+d*3.46,2,12],.72,edge,.06);
+ }
+ stud(...wrist(judge,frame,20.6,3.1,12),1.47);
 }
+function angel(m,o){clergy(m,'angel',o)}
+function monk(m,strike=false){clergy(m,'monk',{strike})}
+function inquisitor(m){clergy(m,'judge')}
+function pilgrim(m){clergy(m,'priest')}
 
-const INQ = { robe: '#f8f6f0', fold: '#ddd6c6', gold: '#d9a521', bright: '#f5d77a', steel: '#cbd5e1', iron: '#94a3b8' };
-
-function inquisitor(m) {
-  gown(m, { dress: INQ.robe, fold: INQ.fold, trim: INQ.gold, spread: 7.2 });
-  m.limb(16, 21, 4.6, 16, 25.6, 3.4, 1.2, INQ.robe, 0, 0.9);
-  m.limb(15, 21.4, 5, 15, 25.4, 3.6, 0.3, INQ.gold, 1);
-  m.limb(17, 21.4, 5, 17, 25.4, 3.6, 0.3, INQ.gold, 1);
-  vTorso(m, INQ.steel, INQ.iron);
-  m.limb(12.8, 16.4, 9.4, 16, 21.6, 8.4, 0.4, INQ.gold, 1);
-  m.limb(19.2, 16.4, 9.4, 16, 21.6, 8.4, 0.4, INQ.gold, 1);
-  const [lx, ly, rx, ry] = [12, 14.8, 20.6, 12.2];
-  for (const [sx, hx, hy] of [[10.6, lx, ly], [21.4, rx, ry]]) {
-    m.limb(sx, 17.2, 7.6, hx, hy + 1.4, 8.6, 1.4, INQ.robe, 0, 1.5);
-    m.limb(hx, hy + 2.6, 8.8, hx, hy + 1, 9, 1.3, INQ.iron, 0.9);
-  }
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 2; k++) {
-      m.limb(16 + side * 4.4, 16.2 + k * 1.2, 9 - k * 0.4, 16 + side * 6.9, 17 + k * 1.3, 8.4 - k * 0.4, 0.85 - k * 0.15,
-        k ? INQ.gold : INQ.bright, 1, 0.5);
-    }
-  }
-  m.limb(rx, ry + 2.2, 10, rx, ry - 6.6, 10.6, 0.55, INQ.gold, 1, 0.48);
-  m.limb(rx, ry - 2, 10.3, rx, ry - 3.2, 10.4, 0.7, '#b8860b', 1);
-  const hx = rx, hy = ry - 9.2;
-  for (const [dx, dy, long] of [[0, -1, 3.8], [1, 0, 3.2], [-1, 0, 3.2], [0, 1, 2.6]]) {
-    m.limb(hx + dx * 1.1, hy + dy * 1.1, 11, hx + dx * long, hy + dy * long, 11, 0.55, INQ.gold, 1, 0.2);
-  }
-  for (const [dx, dy] of [[0.7, -0.7], [-0.7, -0.7], [0.7, 0.7], [-0.7, 0.7]]) {
-    m.limb(hx + dx * 1.2, hy + dy * 1.2, 11, hx + dx * 2.3, hy + dy * 2.3, 11, 0.32, INQ.bright, 1, 0.12);
-  }
-  m.ball(hx, hy, 11.4, 1.3, '#fff3c4', 1);
-  m.ball(hx - 0.3, hy - 0.3, 12.4, 0.7, '#fffdf5', 1);
-  m.ball(lx, ly, 9.6, 1.4, INQ.iron, 0.9);
-  m.ball(rx, ry, 9.6, 1.4, INQ.iron, 0.9);
-  m.egg(16, 18, 11, 4.2, 4.8, 3.6, INQ.robe);
-  m.limb(16, 20, 12.2, 16, 23.4, 10.4, 1.4, INQ.fold, 0, 0.6);
-  m.egg(16, 14.6, 11.8, 2.4, 1.5, 1.8, INQ.gold, 1);
-  m.limb(14.8, 14.4, 13.2, 17.2, 14.4, 13.2, 0.26, '#7c5a10');
-  m.limb(16, 13.6, 14.6, 16, 21.6, 14.2, 0.5, INQ.gold, 1, 0.3);
-}
 
 function gown(m, o) {
   const spread = o.spread || 6.4, wide = spread * 0.98, long = spread * 0.72 + 0.4, cy = 20.6;
@@ -2432,6 +2440,10 @@ const SKINS = {
   'priest-angel-w1': (m) => angel(m, { flap: 1 }),
   'priest-angel-w2': (m) => angel(m, { flap: 2 }),
   'priest-angel-w3': (m) => angel(m, { flap: 3 }),
+  'priest-angel-w4': (m) => angel(m, { flap: 4 }),
+  'priest-angel-w5': (m) => angel(m, { flap: 5 }),
+  'priest-angel-w6': (m) => angel(m, { flap: 6 }),
+  'priest-angel-w7': (m) => angel(m, { flap: 7 }),
   'priest-angel-kneel': (m) => angel(m, { kneel: true }),
   'priest-monk': (m) => monk(m),
   'priest-monk-strike': (m) => monk(m, true),
@@ -2487,9 +2499,9 @@ export const MUZZLES = {
 export const RELOAD_FRAMES = RELOAD.frames;
 
 export const FINE_HEROES = /^(forester|sniper|mechanic|priest|sorceress|thunder-(raiju|thor)|frost-(hydro|kraken|cryo)|earth)/;
-export const ANGEL_BODY = 1.15;
+export const ANGEL_BODY = 1.02;
 export const HERO = { scale: 1.3, center: [16, 18] };
-const BODIES = [[/^priest-angel/, ANGEL_BODY], [/^priest-(monk|inquisitor)/, 1.25], [/^priest(-ragged)?$/, 1.22], [/^priest/, 1.08],
+const BODIES = [[/^priest-angel/, ANGEL_BODY], [/^priest-(monk|inquisitor)/, 1.04], [/^priest(-ragged)?$/, 1.04], [/^priest/, 1.08],
   [/^sorceress-shamaness/, 1.2], [/^sorceress/, 1.35], [/^forester/, 1.02],
   [/^mechanic-(mortar|demo)$/, 0.96], [/^mechanic-turret$/, 1.07], [/^mechanic-turret-giant/, 1.1], [/^sniper-scope/, 0.84], [/^sniper-marksman/, 0.92],
   [/^thunder-raiju/, 1.05], [/^thunder-thor/, 1.2], [/^frost-(hydro|cryo)/, 1.35], [/^frost-kraken/, 1.25], [/^earth-serpent/, 1.25], [/^earth/, 1.25]];
@@ -2499,11 +2511,11 @@ export const sizeOf = (id) => {
 };
 
 export function drawHero(id, reload = -1) {
-  const fine = id.startsWith('forester') ? 3 : FINE_HEROES.test(id) ? 2 : 1, size = sizeOf(id), room = /-hit[LR]\d$/.test(id) ? 2 : 1;
+  const fine = /^(forester|priest)/.test(id) ? 3 : FINE_HEROES.test(id) ? 2 : 1, size = sizeOf(id), room = /-hit[LR]\d$/.test(id) ? 2 : 1;
   const side = Math.ceil(28 * size * room) * 2;
   const m = new Model(side * fine, 1.08 * fine * HERO.scale * size, HERO.center[0], HERO.center[1]);
   m.reload = reload;
-  m.fieldDetail = /^(forester|sniper|mechanic)(-|$)/.test(id);
+  m.fieldDetail = /^(forester|sniper|mechanic|priest)(-|$)/.test(id);
   HEROES[id](m);
   const canvas = m.paint();
   canvas.fine *= fine;
