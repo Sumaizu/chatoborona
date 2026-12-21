@@ -3038,9 +3038,32 @@ test('инквизитор, сияние: шар взрывается на 2 к�
   ok(Math.round(HOLY.chain.jumps * strong.knack) > HOLY.chain.jumps, 'с мощью прыжков больше');
 });
 
-test('жрец, общие: благодать, божественная защита, благословение, просветление', () => {
+test('жрец, путеводный свет: шарик света на его клетке, свет на 4 клетки, союзники в нём перезаряжаются на 10% быстрее, не складывается; до 3 раз', () => {
+  const battle = makeBattle(), near4 = battle.place(player(), 'forester', 5, 4), far = battle.place(player(), 'forester', 12, 4);
+  const holy = priest(battle, 2, 4, ['inquisitor', 'beacon']);
+  battle.step(TICK);
+  battle.step(TICK);
+  eq(battle.fireflies.filter((f) => f.kind === 'beacon').map((f) => [f.x, f.y]), [[2, 4]], 'шарик на его клетке');
+  eq(battle.fireflies[0].reach, HOLY.beacon.radius);
+  near(near4.boost.clarity, HOLY.beacon.clarity, 'союзник в свете — быстрее на 10%');
+  eq(far.boost.clarity, 0, 'вне света — нет');
+  ok(near4.boostBy.has(holy), 'помощь засчитана жрецу');
+  near(holy.boost.clarity, HOLY.beacon.clarity, 'и сам жрец в свете');
+  ok(battle.lit(5.5, 4.5) && battle.lit(2.5, 8.4), 'светит на 4 клетки');
+  priest(battle, 4, 4, ['inquisitor', 'beacon']);
+  battle.step(TICK);
+  battle.step(TICK);
+  eq(battle.fireflies.length, 2);
+  near(near4.boost.clarity, HOLY.beacon.clarity, 'два света не складываются');
+  battle.setMods(holy, { runes: ['inquisitor', 'beacon', 'beacon', 'beacon'] });
+  battle.move(holy, 2, 7);
+  runFor(battle, 1);
+  eq(battle.fireflies.filter((f) => f.player === holy.player).length, 2, 'ещё один свет — на новой клетке');
+});
+
+test('жрец, общие: благодать, божественная защита, благословение', () => {
   const battle = makeBattle(), ally = battle.place(player(), 'forester', 5, 4);
-  const holy = priest(battle, 2, 6, ['inquisitor', 'sanctity', 'aegis', 'blessing', 'insight']);
+  const holy = priest(battle, 2, 6, ['inquisitor', 'sanctity', 'aegis', 'blessing']);
   priest(battle, 5, 6, ['monk', 'mantraPower']);
   battle.step(TICK);
   no(battle._daze(ally, 2), 'союзника не оглушить');
@@ -3050,12 +3073,10 @@ test('жрец, общие: благодать, божественная защ�
   near(hit(caster), holy.damage * HOLY.rebuke.mul * holy.knack, 'а тот получает святой свет в ответ');
   ok(caster.holdUntil > battle.time, 'и оглушён');
   near(ally.boost.damage, HOLY.mantra.damage * (1 + HOLY.blessing), 'аура сильнее на 10%');
-  near(ally.boost.clarity, HOLY.insight);
   near(battle._aegis(), HOLY.aegis);
-  priest(battle, 3, 6, ['monk', 'blessing', 'insight', 'aegis']);
+  priest(battle, 3, 6, ['monk', 'blessing', 'aegis']);
   battle.step(TICK);
   near(ally.boost.damage, HOLY.mantra.damage * (1 + 2 * HOLY.blessing), 'два жреца — +20%');
-  near(ally.boost.clarity, HOLY.insight * 1.5, 'просветление — как ауры');
   near(battle._aegis(), HOLY.aegis * 1.5, 'защита — как ауры');
   battle.random = () => 0.1;
   const lives = battle.lives;
@@ -5242,27 +5263,61 @@ test('биомы: в болоте все медленнее и мобов бол
   eq(speed('desert', bat()), speed('grass', bat()), 'в пустыне летучие не быстрее');
 });
 
-test('биомы: на кладбище павший с телом и нежить встают скелетами, бестелесный и уже вставший — нет', () => {
+test('биомы: на кладбище каждый павший один раз встаёт скелетом с половиной здоровья, элитный — элитным скелетом', () => {
   const battle = mapWith({}, 'graveyard'), gun = battle.place(player(), 'mechanic', 18, 0);
+  battle.rules = Object.assign({}, battle.rules, { fogMiss: 0 });
   const zombie = walker(battle, 4, 10), slime = walker(battle, 5, 10, LOOKS.normal.find((l) => l.id === 'slime2'));
   battle._hurt(zombie, 100, gun);
   battle._hurt(slime, 100, gun);
   runFor(battle, 3);
-  const risen = battle.mobs.filter((mob) => mob.risen && mob.look === 'skeleton');
-  eq(risen.length, 1, 'встал один');
-  ok(risen[0].d >= zombie.d - 1e-9 && risen[0].d < zombie.d + 3, 'там же, где пал');
-  battle._hurt(risen[0], 1e6, gun);
+  const risen = () => battle.mobs.filter((mob) => mob.risen && !mob.dead);
+  eq(risen().filter((mob) => mob.look === 'skeleton').length, 2, 'встали оба, и слизень тоже');
+  ok(Math.abs(risen()[0].max - 10 * TERRAIN.grave) < 1e-6, 'половина здоровья павшего: ' + risen()[0].max);
+  for (const mob of risen()) battle._hurt(mob, 1e6, gun);
   runFor(battle, 3);
-  eq(battle.mobs.filter((mob) => mob.look === 'skeleton').length, 0, 'второй раз не встаёт');
-  const ghost = walker(battle, 6, 10, LOOKS.normal.find((l) => l.id === 'ghost'));
-  ok(ghost.undead && ghost.look === 'ghost', 'призрак — нежить без тела');
-  battle._hurt(ghost, 100, gun);
+  eq(risen().length, 0, 'второй раз не встают');
+  const chief = special(battle, 'elite', 'leader', 40);
+  battle._hurt(chief, 1e6, gun);
   runFor(battle, 3);
-  eq(battle.mobs.filter((mob) => mob.risen && mob.look === 'skeleton').length, 1, 'нежить встаёт, даже без тела');
+  const bone = risen().find((mob) => mob.look === 'skelwarrior');
+  ok(bone && bone.type === 'elite', 'элитный встаёт элитным скелетом');
   const plain = mapWith(), mob = walker(plain, 4, 10);
   plain._hurt(mob, 100, plain.place(player(), 'mechanic', 3, 4));
   runFor(plain, 3);
   eq(plain.mobs.length, 0, 'на других картах не встают');
+});
+
+test('биомы: на кладбище задетые изгнанием инквизитора скелетами не встают', () => {
+  const battle = mapWith({}, 'graveyard'), gun = battle.place(player(), 'mechanic', 18, 0);
+  battle.rules = Object.assign({}, battle.rules, { fogMiss: 0 });
+  const holy = priest(battle, 3, 6, ['inquisitor', 'banish']);
+  const touched = walker(battle, 4, 10), plain = walker(battle, 5, 10);
+  battle._hurt(touched, 1, holy);
+  ok(touched.banished, 'свет инквизитора задел');
+  battle._hurt(touched, 100, gun);
+  battle._hurt(plain, 100, gun);
+  runFor(battle, 3);
+  const risen = battle.mobs.filter((mob) => mob.risen && !mob.dead);
+  eq(risen.length, 1, 'встал только незадетый');
+  ok(battle.events.some((e) => e.kind === 'banished' && e.mob === touched), 'изгнанный уходит насовсем');
+});
+
+test('биомы: в тумане кладбища четверть ударов мимо, у светлячка — без промахов', () => {
+  const battle = mapWith({}, 'graveyard'), gun = battle.place(player(), 'mechanic', 18, 0);
+  eq(battle.rules.fogMiss, 0.25);
+  let landed = 0;
+  for (let i = 0; i < 400; i++) {
+    const mob = walker(battle, 4, 1e9);
+    battle._hurt(mob, 1, gun);
+    if (mob.hp < mob.max) landed++;
+    mob.dead = true;
+  }
+  ok(landed > 260 && landed < 340, 'попало ' + landed + ' из 400');
+  ok(battle.events.some((e) => e.kind === 'fogMiss'), 'над мобом «Мимо»');
+  const mob = walker(battle, 4, 1e9);
+  battle.fireflies.push({ cx: mob.x, cy: mob.y, reach: WOOD.firefly });
+  for (let i = 0; i < 50; i++) battle._hurt(mob, 1, gun);
+  eq(mob.max - mob.hp, 50, 'свет светлячка рассеивает туман');
 });
 
 test('биомы: в недрах чаще демоны, на болоте — слизни, на кладбище — нежить, в каньоне — звери', () => {

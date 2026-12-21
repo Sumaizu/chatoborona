@@ -38,6 +38,7 @@ const touching = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 test('карта: главная дорога от края до края, без самопересечений и касаний, длина в пределах', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const { path, biome } = makeMap(seeded(seed)), seen = new Set(), inset = biome === 'grass' || biome === 'sea';
+    if (biome === 'graveyard') continue;
     ok(path.length >= (inset ? 65 : 66) && path.length <= 74, 'длина ' + path.length);
     ok(edge(path[0]) && edge(path[path.length - 1]) !== inset, 'вход у края, сердце у края или на клетку от него');
     path.forEach(([x, y], i) => {
@@ -56,9 +57,26 @@ test('карта: главная дорога от края до края, бе�
   }
 });
 
+test('карта кладбища: пять входов из склепов, дороги непрерывны, на могилах и оградах дороги нет', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const { path, branches, tiles, cemetery } = makeMap(seeded(seed), 'graveyard');
+    ok(cemetery, 'план кладбища');
+    eq(branches.length, 4, 'пять входов');
+    for (const lane of [path].concat(branches.map((fork) => fork.cells))) {
+      eq(tiles[key(lane[0])], 'tunnel', 'вход — склеп');
+      lane.forEach(([x, y], i) => {
+        ok(x >= 0 && y >= 0 && x < SIZE && y < SIZE, 'внутри поля');
+        if (i) eq(Math.abs(x - lane[i - 1][0]) + Math.abs(y - lane[i - 1][1]), 1, 'шаг в соседнюю клетку');
+        if (i) no(['grave', 'rail', 'yew', 'bramble'].includes(tiles[key([x, y])]), 'дорога не идёт по могилам');
+      });
+    }
+  }
+});
+
 test('карта: второй вход — от другого края, вливается в главную дорогу примерно посередине', () => {
   for (let seed = 1; seed <= 40; seed++) {
-    const { path, branch, merge } = makeMap(seeded(seed)), main = new Set(path.map(key));
+    const { path, branch, merge, biome } = makeMap(seeded(seed)), main = new Set(path.map(key));
+    if (biome === 'graveyard') continue;
     ok(branch.length >= 7, 'вторая дорога не короче семи клеток: ' + branch.length);
     ok(edge(branch[0]) && key(branch[0]) !== key(path[0]), 'начало у края, не там же, где первая');
     ok(merge >= path.length * 0.3 && merge <= path.length * 0.65, 'слияние посередине: ' + merge);
@@ -75,6 +93,7 @@ test('карта: мобы выходят из гор — первые клет�
   for (let seed = 1; seed <= 40; seed++) {
     const { path, branches, tiles, biome } = makeMap(seeded(seed)), branch = [].concat(...branches.map((fork) => fork.cells));
     ok(BIOMES.includes(biome));
+    if (biome === 'graveyard') continue;
     for (const start of [path].concat(branches.map((fork) => fork.cells))) {
       const deep = biome === 'grass' ? 1 : 2;
       eq(start.slice(0, deep).map((cell) => tiles[key(cell)]), Array(deep).fill('tunnel'));
@@ -512,6 +531,7 @@ test('карта: одна–три вышки у самой дороги, да�
   const counts = new Set();
   for (let seed = 1; seed <= 30; seed++) {
     const { path, branches, tiles, biome } = makeMap(seeded(seed)), road = new Set(path.concat(...branches.map((fork) => fork.cells)).map(key));
+    if (biome === 'graveyard') continue;
     const watches = [];
     tiles.forEach((tile, at) => {
       if (tile === 'watch') watches.push([at % SIZE, Math.floor(at / SIZE)]);

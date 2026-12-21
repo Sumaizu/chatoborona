@@ -1,3 +1,4 @@
+import {sightFraction} from './graveyard.js';
 import { SIZE, inside, pathCells, reach } from './field.js';
 import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
   SILVER, SLIMES, STAT, TERRAIN, WAVE, eliteCount, familyPool, levelOf, lookOf, resistOf, silverChance, waveHp,
@@ -102,7 +103,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
   mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10 },
   holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
   mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
-  repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, insight: 0.1 };
+  repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, beacon: { radius: 4, clarity: 0.1 } };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
   enchantress: { reach: 4, interval: 1.45, mul: 3.8, wind: 0.3, speed: 9, curve: 1.15 },
   shamaness: { reach: 2, interval: 1.8, mul: 1.6 }, resonance: { reach: 5, mul: 1.5 },
@@ -208,12 +209,12 @@ function routeOf(path) {
   return cells.map(([x, y]) => [x + 0.5, y + 0.5]);
 }
 
-const BODILESS = new Set(TERRAIN.bodiless);
 const GATE_SHIFT = 0.6;
 const BEND = 0.9;
 const JOIN_FADE = 6;
-const SOLID = new Set(['mountain', 'tunnel', 'ruin', 'stones', 'crypt', 'thicket', 'well', 'house']);
-const UNSAFE = new Set(['mountain', 'tunnel', 'lake', 'river', 'ruin', 'crater', 'stones', 'bones', 'crypt',
+const PLOTS = new Set(['rail','grave','yew','bramble']);
+const SOLID = new Set(['rail','yew','mountain', 'tunnel', 'ruin', 'stones', 'crypt', 'thicket', 'well', 'house']);
+const UNSAFE = new Set([...PLOTS,'mountain', 'tunnel', 'lake', 'river', 'ruin', 'crater', 'stones', 'bones', 'crypt',
   'thicket', 'sky', 'well', 'house']);
 const FROZEN = new Set(['lake', 'river']);
 const TALL = new Set(['mountain', 'tunnel']);
@@ -269,7 +270,8 @@ export class Battle {
     this.biome = plan.biome || 'grass';
     this.rules = BIOME_RULES[this.biome];
     this.lines = [this.path].concat(this.branches.map((fork) => fork.cells.concat([this.path[fork.merge]])));
-    this.road = this.path.concat(...this.branches.map((fork) => fork.cells));
+    this.cemetery = plan.cemetery;
+    this.road = this.path.concat(...this.branches.map(fork => fork.link ? fork.cells.slice(0,fork.link.at) : fork.cells));
     this.routes = this.lines.map(routeOf);
     this.route = this.routes[0];
     this.length = this.route.length - 1;
@@ -478,7 +480,7 @@ export class Battle {
 
   free(x, y, over = false) {
     const at = y * SIZE + x;
-    return inside(x, y) && !this.blocked.has(at) && (over === true || !this.rough.has(at)
+    return inside(x, y) && !(this.cemetery && PLOTS.has(this.tiles[at])) && !this.blocked.has(at) && (over === true || !this.rough.has(at)
       || over === 'sea' && this.seaOf[at] >= 0 || over === 'lava' && this.molten(x, y)) && !this.byCell.has(at)
       && (over === true || !this.occupied(x, y));
   }
@@ -531,7 +533,7 @@ export class Battle {
         lists.forEach((list, at) => {
           const x = at % SIZE + 0.5, y = Math.floor(at / SIZE) + 0.5, screen = this.tiles[at] === 'hill' ? this.tall
             : this.solid;
-          lists[at] = list.filter((i) => lineClear(screen, x, y, this.road[i][0] + 0.5, this.road[i][1] + 0.5));
+          lists[at] = list.filter((i) => this.clearRay(screen, x, y, this.road[i][0] + 0.5, this.road[i][1] + 0.5));
         });
       }
       this._scores.set(key, lists);
@@ -602,7 +604,7 @@ export class Battle {
   }
 
   _mound(t, rune = 'terraform', kind = 'hill') {
-    const glow = kind === 'firefly', list = glow ? this.fireflies : this.mounds;
+    const glow = kind === 'firefly' || kind === 'beacon', list = glow ? this.fireflies : this.mounds;
     const made = list.filter((mound) => mound.player === t.player && mound.kind === kind).length;
     if (made >= (t.stacks.get(rune) || 0)) return;
     const taken = (x, y) => list.some((mound) => mound.x === x && mound.y === y)
@@ -630,11 +632,17 @@ export class Battle {
       if (!near.length) return;
       spot = near[Math.floor(this.random() * near.length)];
     }
-    list.push({ player: t.player, kind, x: spot.x, y: spot.y, cx: spot.x + 0.5, cy: spot.y + 0.5, seed: this.random() });
+    list.push({ player: t.player, kind, x: spot.x, y: spot.y, cx: spot.x + 0.5, cy: spot.y + 0.5, seed: this.random(),
+      reach: kind === 'beacon' ? HOLY.beacon.radius : WOOD.firefly });
     this._event({ kind: glow ? 'firefly' : 'mound', look: kind, tower: t, x: spot.x + 0.5, y: spot.y + 0.5 });
     if (glow) return;
     const there = this.towerAt(spot.x, spot.y);
     if (there) this._stats(there);
+  }
+
+  clearRay(screen,x,y,u,v) {
+    if(this.cemetery && screen===this.solid)return sightFraction(this,x,y,u,v)===1;
+    return lineClear(screen,x,y,u,v);
   }
 
   screen(t) {
@@ -649,6 +657,7 @@ export class Battle {
     if (!screen) return true;
     const x = Math.floor(mob.x), y = Math.floor(mob.y);
     if (!inside(x, y)) return false;
+    if(this.cemetery && screen===this.solid)return this.clearRay(screen,t.cx,t.cy,mob.x,mob.y);
     const key = (t.y * SIZE + t.x) * SIZE * SIZE + y * SIZE + x, known = screen === this.tall ? this.highSight
       : this.sight;
     if (!known[key]) known[key] = lineClear(screen, t.cx, t.cy, x + 0.5, y + 0.5) ? 1 : 2;
@@ -1122,7 +1131,7 @@ export class Battle {
       mob.fury = 0;
       mob.exposed = breakers.some((t) => near(mob, t.cx, t.cy, SPELL.unbind));
       mob.revealed = concealed(mob, now) && (seers.some((t) => near(mob, t.cx, t.cy, t.range))
-        || this.fireflies.some((fly) => near(mob, fly.cx, fly.cy, WOOD.firefly)));
+        || this.fireflies.some((fly) => near(mob, fly.cx, fly.cy, fly.reach)));
       if (mob.downUntil && now >= mob.downUntil) {
         mob.flying = true;
         mob.downUntil = 0;
@@ -1375,6 +1384,11 @@ export class Battle {
 
   _locate(mob) {
     const was = mob.placed ? [mob.x, mob.y] : null;
+    const lane = this.branches[mob.r-1], link = lane ? lane.link : null;
+    if (link && mob.d >= link.at+1) {
+      mob.r = link.lane;
+      mob.d += link.to-link.at;
+    }
     if (mob.r && mob.d >= this.joinsAt[mob.r]) {
       mob.d += this.shifts[mob.r];
       mob.r = 0;
@@ -2338,7 +2352,7 @@ export class Battle {
     const graced = (id) => priests.filter((t) => t.runes.has(id)).length;
     const bless = 1 + HOLY.blessing * graced('blessing'), sanctity = graced('sanctity') > 0;
     this.sanctifier = sanctity ? priests.filter((t) => t.runes.has('sanctity')).reduce((a, b) => (b.might > a.might ? b : a)) : null;
-    const insight = fade(priests.filter((t) => t.runes.has('insight')).map(() => HOLY.insight));
+    const beacons = this.fireflies.filter((fly) => fly.kind === 'beacon');
     const springs = this.springs;
     this.blessed = bless;
     this.catalyst = this._sorcery('catalyst', SPELL.catalyst);
@@ -2414,7 +2428,10 @@ export class Battle {
         by.add(bard);
       }
       if (sanctity) t.wardUntil = Math.max(t.wardUntil, now + WARD_AURA);
-      boost.clarity = insight + fade(springs.filter((spring) => close(spring, t, WATER.spring.radius))
+      const guide = beacons.find((fly) => near({ x: t.cx, y: t.cy }, fly.cx, fly.cy, fly.reach));
+      const guideBy = guide ? this.towers.find((o) => o.player === guide.player) : null;
+      if (guideBy) by.add(guideBy);
+      boost.clarity = (guide ? HOLY.beacon.clarity : 0) + fade(springs.filter((spring) => close(spring, t, WATER.spring.radius))
         .map(() => WATER.spring.clarity));
       t.torches = TORCH_USERS.has(t.cls.id) ? pyros.filter((pyro) => close(pyro, t, FIRE.torch.radius + pyro.reach))
         .sort((x, y) => torchPower(y) - torchPower(x)) : [];
@@ -2755,7 +2772,7 @@ export class Battle {
   lit(x, y) {
     const r = this.rules.dark;
     return !r || this.towers.some((t) => (t.cx - x) ** 2 + (t.cy - y) ** 2 <= r * r)
-      || this.fireflies.some((fly) => (fly.cx - x) ** 2 + (fly.cy - y) ** 2 <= WOOD.firefly ** 2);
+      || this.fireflies.some((fly) => (fly.cx - x) ** 2 + (fly.cy - y) ** 2 <= fly.reach ** 2);
   }
 
   _targetable(t, mob, range = t.range, mode = t.cls.base.target) {
@@ -2817,9 +2834,30 @@ export class Battle {
     return this.mobs.filter((mob) => mob !== skip && !mob.dead && !hidden(mob, this.time) && near(mob, x, y, radius));
   }
 
+  _fogMiss(mob) {
+    if (!this.rules.fogMiss || this.fireflies.some((f) => near(mob, f.cx, f.cy, f.reach))
+      || this.random() >= this.rules.fogMiss) return false;
+    if (this.time >= (mob.nextMissLabel || 0)) {
+      mob.nextMissLabel = this.time + 0.55;
+      this._event({ kind: 'fogMiss', mob });
+    }
+    return true;
+  }
+
+  _graveRise(mob) {
+    if (!this.rules.rise || mob.risen || mob.fake || mob.banished) return;
+    const type = big(mob) ? 'elite' : mob.type === 'tough' ? 'tough' : 'normal';
+    const look = lookOf(type === 'normal' ? 'skeleton' : 'skelwarrior');
+    const hp = mob.max * TERRAIN.grave;
+    const kind = type === 'elite' ? { ...look, name: 'Элитный скелет', glow: '#dab6ff', revive: 0 } : null;
+    this.births.push({ spawn: { type, look, kind, hp }, d: mob.d, r: mob.r,
+      at: this.time + REVIVE_TIME, risen: true });
+  }
+
   _hurt(mob, amount, t, element = t.element || null, dot = false, pierce = 0, deep = false) {
     if (mob.dead || amount <= 0 || underground(mob, this.time) && !mob.revealed && !t.deep && !deep) return;
     if (!dot && !t.cls.through && this.covered(mob.x, mob.y)) return;
+    if (this._fogMiss(mob)) return;
     const now = this.time;
     const plague = element === 'poison' && t.runes.has('plague');
     if (element === 'poison' && mob.undead && !plague) return;
@@ -2904,7 +2942,7 @@ export class Battle {
   }
 
   _slay(mob, t) {
-    if (mob.dead) return;
+    if (mob.dead || this._fogMiss(mob)) return;
     t.run.damage += mob.hp;
     this._credit(mob, t, mob.hp);
     mob.helpers.add(t);
@@ -2976,15 +3014,12 @@ export class Battle {
     }
     if (mob.banished) {
       this._event({ kind: 'banished', mob });
+    } else if (this.rules.rise) {
+      this._graveRise(mob);
     } else if (mob.revive > 0 && !(killer && killer.cls.id === 'priest' && mob.undead)) {
       const spawn = { type: mob.type, kind: mob.kind, look: mob.kind ? null : lookOfMob(mob), hp: mob.max };
       this.births.push({ spawn, d: mob.d, r: mob.r, at: this.time + REVIVE_TIME, risen: true,
         raise: mob.power && mob.power.raise || 0 });
-    } else if (this.rules.rise && !mob.risen && !mob.fake && (mob.undead || !BODILESS.has(mob.look))) {
-      const type = mob.type === 'tough' || big(mob) ? 'tough' : 'normal';
-      const hp = this._waveHp(type) * TERRAIN.grave * Math.max(FLOOR, 1 + this.foe.hp);
-      const look = lookOf(type === 'tough' ? 'skelwarrior' : 'skeleton');
-      this.births.push({ spawn: { type, look, hp }, d: mob.d, r: mob.r, at: this.time + REVIVE_TIME, risen: true });
     }
     for (const other of this.mobs) {
       if (other.dead || !other.power || other.power.id !== 'leech' || !near(other, mob.x, mob.y, other.power.range)) {
@@ -3128,13 +3163,14 @@ export class Battle {
     const ward = this.ward;
     if (!ward.blastAt || now < ward.blastAt) return;
     ward.blastAt = 0;
-    const wiped = this.mobs.filter((mob) => !mob.dead && !mob.fatal);
+    const wiped = this.mobs.filter((mob) => !mob.dead && !mob.fatal && !this._fogMiss(mob));
     for (const mob of wiped) {
       mob.dead = true;
       mob.hp = 0;
     }
     this.spawns = [];
-    this.births = [];
+    this.births = this.rules.rise ? this.births.filter(b => b.risen) : [];
+    for (const mob of wiped) this._graveRise(mob);
     this._event({ kind: 'judgement', tower: ward.tower, wiped });
   }
 
@@ -3181,7 +3217,6 @@ export class Battle {
     return best;
   }
 }
-
 
 const flame = (t) => (t.runes.has('blue') ? FIRE.blue : 1);
 
@@ -3685,7 +3720,6 @@ function closestPrey(b, t) {
     || Math.hypot(a.x - t.cx, a.y - t.cy) - Math.hypot(c.x - t.cx, c.y - t.cy));
   return prey[0] || null;
 }
-
 
 function fade(values) {
   return values.sort((a, b) => b - a).reduce((sum, value, i) => sum + value / 2 ** i, 0);
@@ -4838,6 +4872,7 @@ const SKILLS = {
       return true;
     },
     every(b, t, now, alive) {
+      if (t.runes.has('beacon')) b._mound(t, 'beacon', 'beacon');
       if (t.style === 'monk') {
         monkOrbs(b, t, now, alive);
         if (t.runes.has('staffStrike') && alive && now >= (t.nextStaff || 0)) staffStrike(b, t, now);

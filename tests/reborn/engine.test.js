@@ -205,17 +205,17 @@ test('игра: в наборе стример пишет номер карты 
   eq(game.battle.biome, BIOMES[10], 'после набора номер карту не меняет');
 });
 
-test('игра: пока открыты только Луг и море — случайная карта всегда одна из них', () => {
-  eq(OPEN_BIOMES, ['grass', 'sea']);
+test('игра: пока открыты только Луг, Кладбище и Море — случайная карта всегда одна из них', () => {
+  eq(OPEN_BIOMES, ['grass', 'graveyard', 'sea']);
   const seen = new Set();
-  for (let seed = 1; seed <= 8; seed++) {
+  for (let seed = 1; seed <= 16; seed++) {
     const { game } = makeGame({ seed });
     game.open();
     game._placing();
     ok(OPEN_BIOMES.includes(game.battle.biome));
     seen.add(game.battle.biome);
   }
-  eq(seen.size, 2, 'выпадают обе');
+  eq(seen.size, 3, 'выпадают все три');
 });
 
 test('камни навыков: без вебки и при очереди больше 3 человек выбирают сразу двое, у каждого свой отсчёт', () => {

@@ -35,7 +35,7 @@ const SHAPES = {
 const RELICS = { desert: ['bones'], volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
 export const BIOMES = ['grass', 'volcano', 'swamp', 'snow', 'desert', 'graveyard', 'jungle', 'canyon', 'cave', 'ruins',
   'sea', 'sky'];
-export const OPEN_BIOMES = ['grass', 'sea'];
+export const OPEN_BIOMES = ['grass', 'graveyard', 'sea'];
 const LOOKALIKE = new Map([['a', 'а'], ['b', 'в'], ['e', 'е'], ['k', 'к'], ['m', 'м'], ['h', 'н'], ['o', 'о'],
   ['p', 'р'], ['c', 'с'], ['t', 'т'], ['y', 'у']]);
 const LOWER = LETTERS.toLowerCase();
@@ -551,6 +551,7 @@ function twinned(path, branch) {
 
 export function makeMap(random = Math.random, wanted = null) {
   const biome = BIOMES.includes(wanted) ? wanted : BIOMES[Math.floor(random() * BIOMES.length)];
+  if (biome === 'graveyard') return cemeteryPlan(random);
   for (;;) {
     const nodes = walk(random);
     if (!nodes) continue;
@@ -626,4 +627,173 @@ export function reach(path, range) {
     }
   });
   return lists;
+}
+
+function cemeteryPlan(random) {
+  const bit = () => Math.floor(random()*2);
+  const [a,b,c,d,e] = [1,5,9,13,17].map(x => x+bit());
+  const modes=[[1,1],[1,2],[2,1],[2,2],[0,1],[1,0],[2,0],[0,2],[1,3],[2,3]];
+  const [westGate,eastGate]=modes[Math.floor(random()*modes.length)];
+  const lower=eastGate>=2, r=lower?14:15+bit(), y=eastGate===3?5:4+bit();
+  const tiles=Array(SIZE*SIZE).fill('');
+  function walk(x,...points) {
+    let z=0;
+    const cells=[[x,z]];
+    for (const [u,v] of points) while (x!==u || z!==v) {
+      x+=Math.sign(u-x);
+      z+=Math.sign(v-z);
+      cells.push([x,z]);
+    }
+    return cells;
+  }
+  const pick=(lo,hi)=>lo+Math.floor(random()*(hi-lo+1));
+  const turn=pick(0,3);
+  const mid=pick(8,11),join=pick(12,13),upper=pick(7,8);
+  const west=westGate===2?3:pick(1,3),east=lower?16:pick(17,18),innerL=Math.max(5,mid-pick(2,4)),innerR=Math.min(14,mid+pick(2,4));
+  const leftTurn=bit() ? [[b,upper],[west,upper],[west,10],[innerL,10],[innerL,join]] :
+    [[b,upper],[8,upper],[8,10],[west,10],[west,join]];
+  const rightTurn=bit() ? [[r,upper],[east,upper],[east,10],[innerR,10],[innerR,join]] :
+    [[r,upper],[11,upper],[11,10],[east,10],[east,join]];
+  const side=bit(),end=side?pick(westGate===2?4:1,6):pick(13,lower?15:18),far=side?pick(14,lower?16:18):pick(westGate===2?3:1,5);
+  const finish=pick(0,2);
+  const tail=finish===0?[[mid,16],[end,16],[end,18]]:
+    finish===1?[[mid,15],[far,15],[far,18],[end,18]]:
+    [[mid,15],[end,15],[end,18],[mid,18]];
+  const path=walk(b,...leftTurn,[mid,join],...tail);
+  const merge=path.findIndex(([x,z])=>x===mid && z===join);
+  const left=x=>({cells:walk(x,[x,y],[b,y]).slice(0,-1),merge:y});
+  const right=x=>({cells:walk(x,[x,y],[r,y],...rightTurn,[mid,join]).slice(0,-1),merge});
+  function feeder(mode,x,edge,meeting){
+    if(!mode)return walk(x,[x,y],[meeting,y]);
+    if(mode===1)return walk(edge,[edge,y],[meeting,y]).slice(y);
+    const column=edge===0?1:18;
+    return walk(column,[column,19]).slice(y).reverse().concat(walk(column,[column,y],[meeting,y]).slice(y+1));
+  }
+  const westPath=feeder(westGate,a,0,b),eastPath=feeder(eastGate,e,19,r);
+  const other=eastGate===3?walk(19,[19,2],[r,2],[r,y]).slice(2):walk(d,[d,y],[r,y]);
+  const shared=walk(r,...rightTurn,[mid,join]).slice(y+1,-1);
+  const branches=[{cells:westPath.slice(0,-1),merge:y},left(c),
+    {cells:other.concat(shared),merge},{cells:eastPath.concat(shared.map(cell=>cell.slice())),merge}];
+  branches[3].link={lane:3,at:eastPath.length-1,to:other.length-1};
+  for(const lane of [path,...branches.map(f=>f.cells)]){
+    const [[x,z],[u,v]]=lane,dx=u-x,dy=v-z;
+    for(let k=-1;k<=1;k++)
+      tiles[(z+k*dx)*SIZE+x-k*dy]=k?'crypt':'tunnel';
+  }
+  const styles=[0,1,2,3,4];
+  for(let i=4;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [styles[i],styles[j]]=[styles[j],styles[i]];
+  }
+
+  const road=new Set([path,...branches.map(f=>f.cells)].flat().map(([x,y])=>y*SIZE+x));
+  function reserve(x,y,w,h,tile){
+    if(x+w>SIZE||y+h>SIZE)return false;
+    const cells=[];
+    for(let i=x;i<x+w;i++)for(let j=y;j<y+h;j++){
+      const at=j*SIZE+i;
+      if(road.has(at)||tiles[at])return false;
+      cells.push(at);
+    }
+    for(const i of cells)tiles[i]=tile;
+    return true;
+  }
+
+  const plots=[];
+  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++)plots.push([x,y]);
+  for(let i=plots.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [plots[i],plots[j]]=[plots[j],plots[i]];
+  }
+  const fences=[];
+  const patterns=[
+    [[0,0],[1,0],[2,0],[3,0]],
+    [[0,0],[0,1],[0,2],[0,3]],
+    [[0,0],[0,1],[0,2],[1,2],[2,2]],
+    [[0,0],[1,0],[1,1],[2,1],[3,1]],
+    [[0,0],[0,1],[1,1],[2,1],[2,0]]
+  ];
+  for(const style of [4,3,2,0,1]){
+    const cells=patterns[style];
+    const start=(style*79+turn*43)%plots.length;
+    let placed=false;
+    for(const gap of [4,3,2,1]){
+      for(let k=0;k<plots.length&&!placed;k++){
+        const [x,y]=plots[(start+k)%plots.length];
+        for(let r=0;r<(style<2?1:4);r++){
+          const spin=(x+y+style+r)%4;
+          const run=cells.map(([u,v])=>{
+            if(style>=2)for(let j=0;j<spin;j++)[u,v]=[-v,u];
+            return [x+u,y+v];
+          });
+          if(run.some(([u,v])=>u<0||v<0||u>=SIZE||v>=SIZE||road.has(v*SIZE+u)||tiles[v*SIZE+u]))continue;
+          if(run.some(([u,v])=>fences.some(f=>f.cells.some(([a,b])=>Math.hypot(a-u,b-v)<gap))))continue;
+          for(const [u,v] of run)tiles[v*SIZE+u]='rail';
+          fences.push({style,cells:run});
+          placed=true;
+          break;
+        }
+      }
+      if(placed)break;
+    }
+  }
+
+  let graves=0;
+  for(const [x,y] of plots){
+    if(reserve(x,y,1,1,'grave'))graves++;
+    if(graves===18)break;
+  }
+
+  for(let k=0;k<turn;k++){
+    const spin=cell=>{const [x,y]=cell;cell[0]=SIZE-1-y;cell[1]=x;};
+    path.forEach(spin);
+    branches.forEach(f=>f.cells.forEach(spin));
+    const old=tiles.slice();
+    old.forEach((tile,i)=>{tiles[(i%SIZE)*SIZE+SIZE-1-Math.floor(i/SIZE)]=tile;});
+
+    for(const f of fences)f.cells.forEach(spin);
+  }
+  const used=new Set(path.concat(...branches.map(f=>f.cells)).map(([x,y])=>y*SIZE+x));
+  const candidates=[];
+  for(const spacing of [3,2,1]){
+    for(const [x,y] of plots){
+      if(candidates.length===12)break;
+      const at=y*SIZE+x;
+      if(used.has(at)||tiles[at]||x===0||y===0||x===SIZE-1||y===SIZE-1)continue;
+      if(candidates.some(([u,v])=>Math.hypot(u-x,v-y)<4))continue;
+      let clear=true;
+      for(let i=0;i<tiles.length;i++){
+        if(tiles[i]&&Math.hypot(i%SIZE-x,Math.floor(i/SIZE)-y)<spacing){clear=false;break;}
+      }
+      if(clear)candidates.push([x,y]);
+    }
+  }
+  const props=[1,3,4,6,7,8,9,10,11].map(i=>candidates[i]).filter(Boolean);
+  for(const [x,y] of props)tiles[y*SIZE+x]='grave';
+  const vegetation=[];
+  function plant(kind,count,lo,hi){
+    const span=kind==='yew'?2:1;
+    let placed=0;
+    for(const spacing of [2,1,0]){
+      for(const [x,y] of plots){
+        const rim=Math.min(x,y,SIZE-span-x,SIZE-span-y);
+        if(rim<lo||rim>hi)continue;
+        const cells=[];
+        for(let i=0;i<span;i++)for(let j=0;j<span;j++)cells.push((y+j)*SIZE+x+i);
+        if(cells.some(at=>tiles[at]||used.has(at)))continue;
+        if(vegetation.some(([u,v,,,n])=>Math.max(u-x-span,x-u-n,v-y-span,y-v-n)<spacing))continue;
+        cells.forEach(at=>tiles[at]=kind);
+        vegetation.push([x,y,kind,(vegetation.length+turn)%6,span]);
+        if(++placed===count)break;
+      }
+      if(placed===count)break;
+    }
+  }
+  plant('yew',9,0,1);
+  plant('yew',2,2,4);
+  plant('yew',1,5,9);
+  plant('bramble',14,0,9);
+
+  return {biome:'graveyard',tiles,path,branches,branch:branches[0].cells,merge:y,rivers:[],
+    cemetery:{vegetation,props,turn,fences,styles,seed:Math.floor(random()*2147483647)}};
 }

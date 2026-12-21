@@ -1,3 +1,4 @@
+import {paintAir,scenery,sightFraction} from './graveyard.js';
 import { paintMeadowWind } from './meadow.js';
 import { LETTERS, SIZE } from './field.js';
 import { CELL, EDGE, MOUTH, mouthPath, mouthsOf, paintGround, paintPeaks, paintRoadMask, paintRoof, waterOf } from './terrain.js';
@@ -841,7 +842,6 @@ function coin(ctx, x, y, r, spin, alpha) {
   ctx.restore();
 }
 
-
 function twinkle(ctx, x, y, size, alpha) {
   if (alpha <= 0.05) return;
   ctx.save();
@@ -1202,7 +1202,7 @@ export class Scene {
     this._walls(ctx, battle, still);
     this._base(ctx, battle);
     this._onField(ctx, () => this._lanternLight(ctx,battle));
-    this._mobs(ctx, battle, dt, still);
+    if (!battle.cemetery) this._mobs(ctx, battle, dt, still);
     this._onField(ctx, () => this._inks(ctx, battle));
     this._layer(ctx, this.roof);
     this._gates(ctx, battle);
@@ -1211,7 +1211,9 @@ export class Scene {
     this._onField(ctx, () => this._hillocks(ctx, battle));
     this._onField(ctx, () => this._springs(ctx, battle));
     this._arms(ctx, battle);
-    this._towers(ctx, battle, dt, highlight, still);
+    if (battle.cemetery) this._cemeteryScene(ctx,battle,dt,highlight,still);
+    else this._towers(ctx, battle, dt, highlight, still);
+    if(battle.cemetery)this._onField(ctx,()=>paintHaunt(ctx,battle));
     this._arrows(ctx, battle, still ? 0 : dt);
     this._bubbles(ctx, battle);
     this._standards(ctx, battle);
@@ -1247,7 +1249,7 @@ export class Scene {
     g.fillRect(0, 0, BOARD, BOARD);
     g.globalCompositeOperation = 'destination-out';
     const lamps = battle.towers.map((t) => [t.cx, t.cy, r]).concat(battle.fireflies.map((fly) => [fly.cx, fly.cy,
-      WOOD.firefly * CELL]));
+      fly.reach * CELL]));
     for (const [cx, cy, reach] of lamps) {
       const x = at(cx), y = at(cy), light = g.createRadialGradient(x, y, reach * NIGHT.clear, x, y, reach);
       light.addColorStop(0, 'rgba(0, 0, 0, 1)');
@@ -1262,31 +1264,69 @@ export class Scene {
 
   _lanternLight(ctx,battle) {
     if (!battle.fireflies.length) return;
-    const r=WOOD.firefly*CELL;
-    if (!this.lantern) {
-      const image=document.createElement('canvas');
-      image.width=image.height=r*2;
-      const g=image.getContext('2d'), falloff=g.createRadialGradient(r,r,0,r,r,r);
-      falloff.addColorStop(0,'rgba(255,248,125,.62)');
-      falloff.addColorStop(.42,'rgba(245,241,86,.46)');
-      falloff.addColorStop(.72,'rgba(208,248,77,.32)');
-      falloff.addColorStop(.87,'rgba(178,232,73,.16)');
-      falloff.addColorStop(1,'rgba(169,231,74,0)');
-      g.fillStyle=falloff;g.fillRect(0,0,r*2,r*2);
-      this.lantern=image;
-    }
+    if (!this.lanterns) this.lanterns = new Map();
     ctx.save();
     ctx.globalCompositeOperation='screen';
     ctx.imageSmoothingEnabled=true;
     for (const fly of battle.fireflies) {
-      ctx.globalAlpha=.38+.04*Math.sin(this.clock*2.5+fly.seed*100);
-      ctx.drawImage(this.lantern,at(fly.cx)-r,at(fly.cy)-r);
+      const r=fly.reach*CELL, holy=fly.kind==='beacon', key=fly.kind+r;
+      if (!this.lanterns.has(key)) {
+        const image=document.createElement('canvas');
+        image.width=image.height=r*2;
+        const g=image.getContext('2d'), falloff=g.createRadialGradient(r,r,0,r,r,r);
+        const stops=holy ? [[0,'rgba(255,246,200,.6)'],[.42,'rgba(255,226,140,.42)'],[.72,'rgba(250,204,110,.26)'],
+          [.87,'rgba(240,190,90,.12)'],[1,'rgba(240,190,90,0)']]
+          : [[0,'rgba(255,248,125,.62)'],[.42,'rgba(245,241,86,.46)'],[.72,'rgba(208,248,77,.32)'],
+          [.87,'rgba(178,232,73,.16)'],[1,'rgba(169,231,74,0)']];
+        for (const [stop,color] of stops) falloff.addColorStop(stop,color);
+        g.fillStyle=falloff;g.fillRect(0,0,r*2,r*2);
+        this.lanterns.set(key,image);
+      }
+      ctx.globalAlpha=(holy?.3:.38)+.04*Math.sin(this.clock*2.5+fly.seed*100);
+      ctx.drawImage(this.lanterns.get(key),at(fly.cx)-r,at(fly.cy)-r);
+    }
+    ctx.restore();
+  }
+
+  _beacon(ctx, fly) {
+    const s = fly.seed * 100, t = this.clock, pulse = 0.6 + 0.4 * Math.sin(t * 2.2 + s);
+    const x = at(fly.cx) + Math.sin(t * 0.8 + s) * 2, y = at(fly.cy) - 8 + Math.sin(t * 1.6 + s) * 2.5;
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#000000';
+    ctx.beginPath();
+    ctx.ellipse(at(fly.cx), at(fly.cy) + 6, 4, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'screen';
+    glow(ctx, x, y, CELL * 1.2, 'rgba(253, 214, 120, 1)', 0.3 + 0.2 * pulse);
+    glow(ctx, x, y, 12, 'rgba(255, 240, 190, 1)', 0.6 + 0.3 * pulse);
+    ctx.globalCompositeOperation = 'source-over';
+    const body = ctx.createRadialGradient(x - 1.2, y - 1.4, 0.4, x, y, 4.2);
+    body.addColorStop(0, '#ffffff');
+    body.addColorStop(0.45, '#fff3c4');
+    body.addColorStop(1, '#f5c451');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(x, y, 3.6 + 0.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 236, 170, .7)';
+    ctx.lineWidth = 0.6;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 0.9 + i * Math.PI * 2 / 3 + s;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 7, 2.4, a, 0, Math.PI * 1.1);
+      ctx.stroke();
     }
     ctx.restore();
   }
 
   _fireflies(ctx, battle) {
     for (const fly of battle.fireflies) {
+      if (fly.kind === 'beacon') {
+        this._beacon(ctx, fly);
+        continue;
+      }
       const s = fly.seed * 100, t = this.clock;
       const wander = (time, k) => 0.55 * Math.sin(time * (0.9 + 0.3 * k) + s * (k + 1))
         + 0.3 * Math.sin(time * (2.3 + 0.4 * k) + s * 1.7 * (k + 2)) + 0.15 * Math.sin(time * (4.1 + k) + s * 3.1);
@@ -1346,6 +1386,7 @@ export class Scene {
   }
 
   _glints(ctx, battle) {
+    if (battle.cemetery) return paintAir(ctx,battle);
     if (battle.biome === 'grass' && battle.tiles) return paintMeadowWind(ctx, battle, this.clock);
     if (!battle.tiles) return;
     if (battle.biome === 'sea') {
@@ -1489,7 +1530,7 @@ export class Scene {
     }
     ctx.clearRect(0, 0, BOARD, BOARD);
     if (battle) {
-      paintGround(ctx, battle);
+      paintGround(ctx, battle, peaks);
       paintRoof(roof, battle);
       paintPeaks(peaks, battle);
     } else {
@@ -1513,7 +1554,7 @@ export class Scene {
   }
 
   _gates(ctx, battle) {
-    if (battle.biome === 'sea' || battle.biome === 'grass') return;
+    if (battle.biome === 'sea' || battle.biome === 'grass' || battle.cemetery) return;
     for (const mouth of mouthsOf(battle)) if (mouth.spawn) this._portal(ctx, mouth);
   }
 
@@ -1596,14 +1637,16 @@ export class Scene {
 
   _sight(battle, t) {
     const solid = battle.screen(t), range = t.range;
-    const key = t.x + ',' + t.y + ',' + range.toFixed(2) + (solid === battle.tall ? ',high' : '') + (t.style === 'angel'
+    const key = (battle.cemetery?battle.cemetery.seed+','+(solid?'blocked':'open')+',':'') + t.x + ',' + t.y + ',' + range.toFixed(2) + (solid === battle.tall ? ',high' : '') + (t.style === 'angel'
       ? ',near' : '');
     if (this.sights.has(key)) return this.sights.get(key);
     const outline = [], own = t.y * SIZE + t.x;
     for (let i = 0; i < SIGHT_RAYS; i++) {
       const a = i / SIGHT_RAYS * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
       let reach = t.style === 'angel' ? range + 0.5 : range;
-      if (solid) {
+      if(battle.cemetery && solid && solid===battle.solid){
+        reach*=sightFraction(battle,t.cx,t.cy,t.cx+dx*reach,t.cy+dy*reach);
+      } else if (solid) {
         for (let d = 0.05; d <= reach; d += 0.05) {
           const x = t.cx + dx * d, y = t.cy + dy * d, cell = Math.floor(y) * SIZE + Math.floor(x);
           if (x >= 0 && y >= 0 && x < SIZE && y < SIZE && cell !== own && solid[cell]) {
@@ -3105,7 +3148,6 @@ export class Scene {
     }
   }
 
-
   _aura(ctx, t, look, radius, n) {
     const fleck = (g, x, y, shape, color, tip) => {
       if (look !== AURAS.grace) return pixels(g,x,y,shape,color,tip);
@@ -4351,24 +4393,46 @@ export class Scene {
     }
   }
 
-  _mobs(ctx, battle, dt, still) {
-    const alive = new Set(), now = battle.time;
+  _cemeteryScene(ctx,battle,dt,highlight,still) {
+    const items=scenery(battle).slice(),alive=new Set();
+    for(const mob of battle.mobs){
+      if(mob.dead)continue;
+      const p=this.shown.get(mob.id)||mob;
+      items.push({y:mob.flying?Infinity:p.y*CELL+6,mob});
+    }
+    for(const tower of battle.towers){
+      const glide=tower.pull&&battle.time<tower.pull.end?pullAt(tower,battle.time):null;
+      items.push({y:(glide?glide.y:tower.cy)*CELL+7,tower});
+    }
+    items.sort((a,b)=>a.y-b.y);
+    for(const entry of items){
+      if(entry.mob)this._mobs(ctx,battle,dt,still,entry.mob,alive);
+      else if(entry.tower)this._towers(ctx,battle,dt,highlight,still,entry.tower);
+      else {
+        entry.render(ctx,battle.time);
+      }
+    }
+    this._cleanMobViews(alive);
+  }
+
+  _mobs(ctx, battle, dt, still, single=null, alive=new Set()) {
+    const now = battle.time;
     const follow = still ? 1 : 1 - Math.exp(-dt * SMOOTH);
     const [hx, hy] = battle.path[battle.path.length - 1];
-    for (const mob of battle.mobs) {
+    for (const mob of single?[single]:battle.mobs) {
       if (mob.dead) continue;
       alive.add(mob.id);
       let spot = this.shown.get(mob.id);
       if (!spot) {
         spot = { x: mob.x, y: mob.y, dx: 0, dy: -1, walk: mob.id * 1.7, trail: 0, angle: 0, image: null, lift: 0 };
-        if (!still && (battle.biome === 'sea' || battle.biome === 'grass')) {
+        if (!still && (battle.biome === 'sea' || battle.biome === 'grass' || battle.cemetery)) {
           const lane = mob.r || 0, start = battle.starts[lane], route = battle.routes[lane];
           const i = Math.floor(start);
           if (i >= 1 && route[i + 1] && mob.d <= start + 0.38) {
             const [x, y] = route[i], [u, v] = route[i + 1];
             spot.dx = u - x;
             spot.dy = v - y;
-            const offset = battle.biome === 'grass' ? -.16 : .46;
+            const offset = (battle.biome === 'grass' || battle.cemetery) ? -.16 : .46;
             spot.x = x - offset * spot.dx;
             spot.y = y - offset * spot.dy;
             spot.exit = { x: spot.x, y: spot.y, time: now };
@@ -4425,7 +4489,7 @@ export class Scene {
           this._sparks(mob.wall.x, mob.wall.y, ['#9a8f80', '#c4b8a6', '#6b6258'], 2, 1.4, 0.3);
         }
       }
-      const emerging = battle.biome === 'grass' && spot.exit;
+      const emerging = (battle.biome === 'grass' || battle.cemetery) && spot.exit;
       const progress = emerging ? Math.min(1,(now-spot.exit.time)/.38) : 1;
       if (emerging) {
         ctx.save();
@@ -4538,6 +4602,10 @@ export class Scene {
       spot.size = size;
       if (emerging) ctx.restore();
     }
+    if(!single)this._cleanMobViews(alive);
+  }
+
+  _cleanMobViews(alive){
     for (const id of Array.from(this.shown.keys())) if (!alive.has(id)) this.shown.delete(id);
     for (const id of Array.from(this.trails.keys())) if (!alive.has(id)) this.trails.delete(id);
   }
@@ -4759,9 +4827,9 @@ export class Scene {
     return pose;
   }
 
-  _towers(ctx, battle, dt, highlight, still) {
+  _towers(ctx, battle, dt, highlight, still, single=null) {
     const now = battle.time;
-    for (const t of battle.towers) {
+    for (const t of single?[single]:battle.towers) {
       const pose = this._pose(t), lit = highlight && highlight.has(t.player.login);
       const raised = battle.mounds.some(m => m.kind === 'stump' && m.x === t.x && m.y === t.y);
       let spot = { x: t.cx, y: t.cy, lift: raised ? 5.5 : 0 }, look = t.look;
@@ -5621,6 +5689,9 @@ export class Scene {
     } else if (event.kind === 'steel') {
       const [bx, by] = this.battle.path[this.battle.path.length - 1];
       this._blast(bx + 0.5, by + 0.5, 1, 'steel');
+    } else if (event.kind === 'fogMiss') {
+      const spot = this.shown.get(event.mob.id) || event.mob;
+      add({ kind: 'text', life: .56, x: spot.x, y: spot.y - .42, text: 'Мимо', color: '#d0edff' });
     } else if (event.kind === 'immune') {
       const spot = this.shown.get(event.mob.id) || event.mob;
       add({ kind: 'ring', life: 0.35, x: spot.x, y: spot.y, r: 0.55, color: 'rgba(226, 232, 240, .8)', width: 1.5 });
@@ -6188,3 +6259,5 @@ export class Scene {
     this.effects = next;
   }
 }
+
+import {paintHaunt} from './spirits.js';

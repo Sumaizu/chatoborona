@@ -1,3 +1,4 @@
+import {paintCemetery} from './graveyard.js';
 import { SIZE, inside } from './field.js';
 import { WATCH_TOP, drawRelic, drawRuin, drawWatch } from './props.js';
 import { meadowRelief, paintMeadowGround } from './meadow.js';
@@ -1373,7 +1374,8 @@ export function paintRoadMask(g, battle) {
   g.globalCompositeOperation = 'source-over';
 }
 
-export function paintGround(ctx, battle) {
+export function paintGround(ctx, battle, architecture=ctx) {
+  if (battle.cemetery) return paintCemetery(ctx,battle,architecture);
   const look = lookOf(battle.biome);
   if (battle.tiles && battle.biome === 'sea') {
     paintSeaGround(ctx, battle);
@@ -1447,6 +1449,7 @@ function paintWatches(ctx, battle) {
 }
 
 export function paintPeaks(ctx, battle) {
+  if (battle.cemetery) return ;
   if (!battle.tiles) return;
   ctx.drawImage(reliefOf(battle, ctx).high, EDGE, EDGE, SIDE, SIDE);
   if (battle.biome !== 'sea') for (const mouth of mouthsOf(battle)) {
@@ -1560,6 +1563,7 @@ function arch(ctx, mouth, style) {
 }
 
 export function paintRoof(ctx, battle) {
+  if (battle.cemetery) return ;
   if (!battle.tiles) return;
   const image = reliefOf(battle, ctx).high, style = lookOf(battle.biome).rock, sea = battle.biome === 'sea';
   ctx.save();

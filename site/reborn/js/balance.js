@@ -23,7 +23,7 @@ export const MOBS = {
   boss: { name: 'Босс', hp: 6, speed: 0.6, xp: 20, coins: 10, leak: 6, boss: true },
 };
 
-export const TERRAIN = { cut: 0.5, more: 0.25, hill: 0.8, watch: 2.5, grave: 0.2, favor: 3, slow: 0.8, light: 3,
+export const TERRAIN = { cut: 0.5, more: 0.25, hill: 0.8, watch: 2.5, grave: 0.5, favor: 3, slow: 0.8, light: 3,
   bodiless: ['ember', 'frostling', 'stormling', 'sludge', 'slime1', 'slime2', 'slime3', 'ghost', 'mirage', 'golem',
     'mimic', 'shade', 'slimeking', 'hopper', 'spark', 'slimemother', 'wingslime', 'magmaslime', 'frostslime',
     'stormslime', 'slimegiant', 'elemlord', 'banshee'] };
@@ -41,7 +41,8 @@ export const BIOME_RULES = {
     + ' слабее; на льду озёр можно стоять', weak: ['fire'], ice: true, snow: 3 },
   desert: { name: 'Пустыня', text: 'ни озёр, ни рек, дождь и снег не идут; летучих мобов на ' + more + ' больше',
     more: 'air', calm: true },
-  graveyard: { name: 'Кладбище', text: 'чаще идёт нежить; павшие мобы с телом и нежить встают скелетами', rise: true,
+  graveyard: { name: 'Кладбище', text: 'павшие один раз встают скелетами с 50% исходного здоровья, элита и боссы — элитными; '
+    + 'в тумане 25% ударов мимо, свет светлячка и путеводный свет жреца его рассеивают', rise: true, fogMiss: 0.25,
     dry: true, swim: true, favor: 'undead' },
   jungle: { name: 'Джунгли', text: 'густая листва закрывает обзор; летучих мобов на ' + share(1 - TERRAIN.more)
     + ' меньше; у лесников, зверей и питомцев мощь +20%', less: 'air',
