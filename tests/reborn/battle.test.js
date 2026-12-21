@@ -226,7 +226,7 @@ test('мощь: баффы саппортов растут от мощи мяг�
   ok(flag.lift < flag.might / MIGHT.base);
 });
 
-test('закалка: каждые 10 волн контроль и уязвимость действуют на мобов слабее, но не до нуля', () => {
+test('закалка: с волнами контроль и уязвимость действуют на мобов слабее, но не до нуля', () => {
   const effect = (wave) => {
     const battle = makeBattle(), t = battle.place(player(), 'mechanic', 2, 4);
     battle.wave = wave;
@@ -240,7 +240,7 @@ test('закалка: каждые 10 волн контроль и уязвим�
     battle._push(mob, 1, t);
     return { hold: mob.holdUntil - battle.time, slow: mob.slow, extra: hp - mob.hp - 100, push: mob.pushed };
   };
-  const fresh = effect(9), hard = effect(50), harder = effect(300);
+  const fresh = effect(0), hard = effect(50), harder = effect(300);
   near(fresh.hold, 2);
   near(fresh.slow, 0.5);
   near(fresh.extra, 50);
@@ -248,6 +248,13 @@ test('закалка: каждые 10 волн контроль и уязвим�
   for (const key of ['hold', 'slow', 'extra', 'push']) ok(hard[key] < fresh[key] && harder[key] < hard[key], key);
   ok(harder.hold > 0 && harder.slow > 0, 'контроль всё равно действует');
   near(hard.hold / fresh.hold, 1 - resistOf(50));
+});
+
+test('закалка мобов растёт с каждой волной ровно, на круглых волнах — как прежде', () => {
+  near(resistOf(10), 1 - 0.93);
+  near(resistOf(50), 1 - Math.pow(0.93, 5));
+  for (let wave = 1; wave < 100; wave++) ok(resistOf(wave + 1) > resistOf(wave), 'волна ' + wave + ' → ' + (wave + 1));
+  ok(resistOf(15) > resistOf(10) && resistOf(15) < resistOf(20), 'между десятками — посередине');
 });
 
 test('бой: моба не отбросить дальше предела, оглушение не чаще, чем позволяет передышка', () => {
@@ -2963,7 +2970,7 @@ test('инквизитор, упокоение: нежить и демонов �
   near(hit(imp), 10 * HOLY.repose);
 });
 
-test('инквизитор, цепи веры: с шансом 15% шар сковывает цель на 1,5 с, нежить и демонов — вдвое дольше', () => {
+test('инквизитор, цепи веры: с шансом 30% шар сковывает цель на 1,5 с, нежить и демонов — вдвое дольше', () => {
   const battle = makeBattle(), t = priest(battle, 2, 4, ['inquisitor', 'chains']);
   const rat = walker(battle, 5, 1e9), zombie = creature(battle, 'zombie', 6, 1e9);
   still(rat, zombie);
@@ -2979,6 +2986,14 @@ test('инквизитор, цепи веры: с шансом 15% шар ско
   battle.random = () => 0.99;
   holyHit(battle, t, free);
   no(free.holdUntil > battle.time, 'без удачи — не сковывает');
+  const fresh = makeBattle(), q = priest(fresh, 2, 4, ['inquisitor', 'chains', 'radiance']);
+  const aim = walker(fresh, 6, 1e9), side = walker(fresh, 7, 1e9);
+  still(aim, side);
+  fresh.random = () => HOLY.chains.chance / 2;
+  fresh._target = () => aim;
+  fresh._fire(q);
+  runFor(fresh, HOLY.inquisitor.flight + 0.05);
+  ok(side.holdUntil > fresh.time, 'со «Сиянием» сковывает и задетого взрывом');
   eq(choiceOf('priest', ['inquisitor']).map((option) => option.skill.id).indexOf('sanctity'), 4, 'у всех стилей общие — с 5-го');
 });
 
@@ -3079,7 +3094,7 @@ test('Диабло у сердца разбивает его одним удар
   ok(devil.dead);
 });
 
-test('серебряные элитные: обычный моб с шансом становится серебряным — крепче, со свойством, дороже; объявляется раз', () => {
+test('серебряные элитные: в каждой волне от 1 до 4 — крепче, со свойством, дороже; объявляется раз', () => {
   eq(silverChance(1), 0, 'в первых волнах их нет');
   ok(silverChance(30) > silverChance(5) && silverChance(500) === SILVER.max, 'чем дальше, тем чаще, но не больше предела');
   let silvers = 0, plain = 0;
@@ -3093,6 +3108,14 @@ test('серебряные элитные: обычный моб с шансом
     }
   }
   ok(silvers > 0 && plain > silvers * 3, 'серебряных меньшинство: ' + silvers + ' из ' + (silvers + plain));
+  for (let seed = 1; seed <= 12; seed++) {
+    for (const wave of [4, 13, 40, 98]) {
+      const battle = makeBattle({ random: seeded(seed) });
+      battle.startWave(wave, 10);
+      const count = battle.spawns.filter((spawn) => spawn.silver).length;
+      ok(count >= SILVER.least && count <= SILVER.most, 'в каждой волне от 1 до 4: волна ' + wave + ' — ' + count);
+    }
+  }
   const battle = makeBattle(), t = battle.place(player(), 'mechanic', 3, 4);
   t.busy = 1e9;
   const affix = (id) => AFFIXES.find((a) => a.id === id);

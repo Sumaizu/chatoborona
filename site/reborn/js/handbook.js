@@ -215,7 +215,7 @@ function mobs() {
       + FAMILIES.map((family) => family.name).join(', ') + '.'),
     table(['Вид', 'Здоровье', 'Скорость', 'Жизней сердца', ''], Object.entries(MOBS).map(([id, kind]) => [
       b(KINDS[id]), '×' + num(kind.hp), '×' + num(kind.speed), String(kind.leak), KIND_TEXT[id]])),
-    p('Каждые 10 волн мобы закаляются: оглушения, замедления и другой контроль действуют на них слабее. Если '
+    p('С каждой волной мобы понемногу закаляются: оглушения, замедления и другой контроль действуют на них слабее. Если '
       + 'волна затянулась, мобы свирепеют: всё крепче к контролю и сильнее грызут стены.'),
     h('h3', '', 'Особые мобы'),
     h('div', 'cards', looks.map((look) => card(picture(mobUrl(look.id)), look.name,
@@ -224,7 +224,8 @@ function mobs() {
     p('Элитные идут в волнах с 3-й, чем дальше, тем чаще. У каждого своя особенность.'),
     h('div', 'cards', byWave(ELITES).map((elite) => card(picture(mobUrl(elite.id)), elite.name, h('p', 'when',
       fromWave(elite.from)), p(...mobPower(elite.power), '.')))),
-    p(b('Серебряные'), ' — элитные с ' + SILVER.from + '-й волны (до ' + pct(SILVER.max) + ' элитных): в '
+    p(b('Серебряные'), ' — элитные с ' + SILVER.from + '-й волны, в каждой волне от ' + SILVER.least + ' до '
+      + SILVER.most + ' (около ' + pct(SILVER.max) + ' обычных мобов): в '
       + num(SILVER.hp) + ' раза крепче, дают больше опыта и монет и несут одно свойство:'),
     list(AFFIXES.map((item) => [b(item.name), ' — ' + affix(item) + '.'])),
     p(b(MIMIC.name), ' — изредка с ' + MIMIC.from + '-й волны: ', ...mobPower(MIMIC.power), '.'),

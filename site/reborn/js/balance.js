@@ -7,7 +7,7 @@ export const SLEEP_IDLE = 600;
 export const TOWER = { damage: 7 };
 export const RESIST = { every: 10, keep: 0.93 };
 
-export const resistOf = (wave) => 1 - Math.pow(RESIST.keep, Math.floor(Math.max(0, wave) / RESIST.every));
+export const resistOf = (wave) => 1 - Math.pow(RESIST.keep, Math.max(0, wave) / RESIST.every);
 
 export const STAT = { grades: { low: 6, mid: 12, high: 18 }, mastery: 12, damage: 0.02, skill: 0.02, critBase: 1.5,
   critPower: 0.015, critChance: 0.005, critMax: 0.5, speed: 0.02, reach: 0.02, element: 0.02, masteryMax: 0.6,
@@ -122,7 +122,7 @@ export const POWERS = {
     + 'боится той, что сейчас', every: 6, cycle: ['fire', 'ice', 'storm', 'poison'] },
 };
 
-export const SILVER = { from: 4, chance: 0.04, step: 0.002, max: 0.1, hp: 2.5, xp: 3, coins: 2, burst: 1.5,
+export const SILVER = { from: 4, chance: 0.04, step: 0.002, max: 0.1, least: 1, most: 4, hp: 2.5, xp: 3, coins: 2, burst: 1.5,
   daze: 1.5, split: 0.3 };
 
 export const AFFIXES = [

@@ -102,7 +102,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
   mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10 },
   holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
   mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
-  repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.15, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, insight: 0.1 };
+  repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, insight: 0.1 };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
   enchantress: { reach: 4, interval: 1.45, mul: 3.8, wind: 0.3, speed: 9, curve: 1.15 },
   shamaness: { reach: 2, interval: 1.8, mul: 1.6 }, resonance: { reach: 5, mul: 1.5 },
@@ -851,6 +851,19 @@ export class Battle {
     }
   }
 
+  _silvers(wave) {
+    const pool = this.spawns.filter((spawn) => !spawn.kind && spawn.look);
+    if (!pool.length || silverChance(wave) <= 0) return;
+    const count = Math.min(pool.length, Math.max(SILVER.least, Math.min(SILVER.most,
+      Math.round(silverChance(wave) * pool.length))));
+    for (let i = 0; i < count; i++) {
+      const spawn = pool.splice(Math.floor(this.random() * pool.length), 1)[0];
+      const affixes = AFFIXES.filter((affix) => !(affix.power && spawn.look.power) && !(affix.element && spawn.look.element));
+      spawn.silver = affixes[Math.floor(this.random() * affixes.length)];
+      spawn.hp *= SILVER.hp * (spawn.silver.hp || 1);
+    }
+  }
+
   _waveHp(type, players = this.players || 1, wave = Math.max(1, this.wave)) {
     return waveHp(wave, type, players, this.tempo);
   }
@@ -916,11 +929,6 @@ export class Battle {
       else {
         spawn.look = pick(familyPool(family, LOOKS[s.type], wave));
         spawn.hp *= spawn.look.hp || 1;
-        if (this.random() < silverChance(wave)) {
-          spawn.silver = pick(AFFIXES.filter((affix) => !(affix.power && spawn.look.power)
-            && !(affix.element && spawn.look.element)));
-          spawn.hp *= SILVER.hp * (spawn.silver.hp || 1);
-        }
       }
       return spawn;
     });
@@ -941,6 +949,7 @@ export class Battle {
         this.spawns.splice(this.spawns.indexOf(gone), 1);
       }
     }
+    if (!finale) this._silvers(wave);
     this.spawns.sort((a, b) => a.at - b.at);
     this._eyes();
     if (this.branches.length) {
@@ -4120,7 +4129,10 @@ function holyBall(b, t, mob, crit, from, jumps, struck) {
     if (t.runes.has('radiance')) {
       const s = HOLY.burst;
       b._event({ kind: 'holyRing', tower: t, x, y, radius: s.radius });
-      for (const other of b._around(x, y, s.radius, mob)) b._hurt(other, hit * s.share, t);
+      for (const other of b._around(x, y, s.radius, mob)) {
+        b._hurt(other, hit * s.share, t);
+        if (t.runes.has('chains')) bind(b, t, other);
+      }
     }
     if (jumps <= 0) return;
     const pool = b.mobs.filter((other) => !other.dead && !struck.has(other) && !hidden(other, b.time)

@@ -4058,26 +4058,29 @@ export class Scene {
   _chains(ctx, e, share) {
     if (!e.mob || e.mob.dead) return;
     const spot = this.shown.get(e.mob.id) || e.mob, x = at(spot.x), y = at(spot.y) - (spot.lift || 0);
-    const grow = Math.min(1, e.t / 0.15), fade = share > 0.85 ? (1 - share) / 0.15 : 1, r = 9 * grow;
+    const grow = Math.min(1, e.t / 0.15), fade = share > 0.85 ? (1 - share) / 0.15 : 1, r = 13 * grow;
     ctx.save();
     ctx.globalAlpha = fade;
     for (const tilt of [-0.5, 0.5]) {
       const links = 9;
       for (let i = 0; i < links; i++) {
-        const a = i * Math.PI * 2 / links + e.seed + tilt, lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r * 0.45 + tilt * 6;
+        const a = i * Math.PI * 2 / links + e.seed + tilt, lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r * 0.45 + tilt * 9;
         ctx.save();
         ctx.translate(lx, ly);
         ctx.rotate(a + Math.PI / 2);
-        ctx.strokeStyle = i % 2 ? '#fde68a' : '#f59e0b';
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.ellipse(0, 0, 2.6, 1.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 3.8, 2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = i % 2 ? '#fff3b0' : '#fbbf24';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.restore();
       }
     }
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, x, y, 14, 'rgba(253, 230, 138, 1)', 0.25 * fade);
+    glow(ctx, x, y, 20, 'rgba(253, 230, 138, 1)', 0.4 * fade);
     ctx.restore();
   }
 
