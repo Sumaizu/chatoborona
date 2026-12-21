@@ -1448,7 +1448,8 @@ export class Battle {
     if (shot) tower.damage *= shot.mul;
     if (cls.id === 'pyro') tower.damage *= FIRE.styleMul[tower.style] || 1;
     if (tower.style === 'shamaness' && tower.runes.has('resonance')) tower.damage *= SPELL.resonance.mul;
-    tower.interval = (shot && shot.interval || base.interval) / Math.max(FLOOR, 1 + (mods.rate || 0));
+    tower.rate = Math.max(FLOOR, 1 + (mods.rate || 0));
+    tower.interval = (shot && shot.interval || base.interval) / tower.rate;
     if (tower.style === 'dragon') tower.interval = PULSE / Math.max(FLOOR, 1 + (mods.rate || 0));
     if (tower.style === 'angel' && tower.runes.has('smite')) tower.interval = HOLY.smite.every;
     if (tower.style === 'mortar' && tower.runes.has('heavy')) tower.interval *= MECH.heavy.rate;
@@ -2138,7 +2139,7 @@ export class Battle {
     drone.y += gap <= step ? dy : dy / gap * step;
     const target = drone.target;
     if (!target || now < drone.next || !near(target, drone.x, drone.y, s.reach)) return;
-    drone.next = now + shot.every / lead;
+    drone.next = now + shot.every / (lead * (pet ? t.rate * this._haste(t, now) : 1));
     t.striking = false;
     const from = () => ({ x: drone.x, y: drone.y, high: true });
     if (drone.kind === 'bird' || drone.kind === 'hawk') {
@@ -2314,9 +2315,13 @@ export class Battle {
   }
 
   _intervalOf(t, now) {
-    return t.interval * (t.webUntil > now ? t.web : 1) / ((1 + t.boost.rate) * (t.frenzyUntil > now ? STORM.frenzy.haste : 1)
+    return t.interval * (t.webUntil > now ? t.web : 1) / this._haste(t, now);
+  }
+
+  _haste(t, now) {
+    return (1 + t.boost.rate) * (t.frenzyUntil > now ? STORM.frenzy.haste : 1)
       * (t.overUntil > now ? MECH.overload.haste : 1) * (t.style === 'raiju' ? this._wolfRate(t) : 1)
-      * (1 + godHaste(t)));
+      * (1 + godHaste(t));
   }
 
   _wolfRate(t) {

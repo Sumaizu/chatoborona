@@ -1127,6 +1127,22 @@ test('лесник-друид: сам не стреляет, птица лети
   eq(hit(close), 0, 'ближнего друид не трогает');
 });
 
+test('друид: ускорения атаки, что действуют на него (аура ловкости, свойства оружия), ускоряют и его птиц', () => {
+  const pecks = (setup) => {
+    const battle = makeBattle(), t = forester(battle, 1, 4, ['druid']);
+    setup(battle, t);
+    still(walker(battle, 3, 1e12));
+    runFor(battle, 30);
+    return battle.events.filter((e) => e.kind === 'peck' && e.tower === t).length;
+  };
+  const plain = pecks(() => {});
+  const graced = pecks((battle) => forester(battle, 2, 4, ['grace']));
+  const quick = pecks((battle, t) => battle.setMods(t, { runes: ['druid'], rate: 0.5 }));
+  ok(plain > 10, 'птица клюёт: ' + plain);
+  ok(graced >= plain * (1 + WOOD.grace.haste) - 2, 'в ауре ловкости чаще: ' + plain + ' → ' + graced);
+  ok(quick >= plain * 1.5 - 2, 'скорость атаки оружия — тоже: ' + plain + ' → ' + quick);
+});
+
 test('друид: потеряла цель — птица берёт ближайшего к себе, а не того, кто впереди через всю карту', () => {
   const battle = makeBattle(), t = forester(battle, 8, 4, ['druid']);
   const first = walker(battle, 9, 1e9), lead = walker(battle, 18, 1e9), close = walker(battle, 7, 1e9);
