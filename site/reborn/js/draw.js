@@ -1,3 +1,4 @@
+import {desertLife,sandstorm} from './desert.js';
 import {paintAir,scenery,sightFraction} from './graveyard.js';
 import { paintMeadowWind } from './meadow.js';
 import { LETTERS, SIZE } from './field.js';
@@ -605,7 +606,7 @@ const EMBLEMS = {
 const glows = new Map();
 
 const at = (v) => EDGE + v * CELL;
-const AMBIENT = { grass: 'butterflies', swamp: 'fireflies', snow: 'snow', desert: 'dust', volcano: 'embers',
+const AMBIENT = { grass: 'butterflies', swamp: 'fireflies', snow: 'snow', volcano: 'embers',
   graveyard: 'wisps', jungle: 'fireflies', canyon: 'dust', ruins: 'butterflies', sky: 'butterflies' };
 const GLINTS = { grass: { color: '#cfeaff' }, swamp: { color: '#9fbf5a', bubble: true }, snow: { color: '#ffffff' },
   desert: { color: '#d6fff6' }, volcano: { color: '#ffe08a', bubble: true }, graveyard: { color: '#8b5cf6' },
@@ -1283,7 +1284,7 @@ export class Scene {
     this._onField(ctx, () => this._fireflies(ctx, battle));
     this._onField(ctx, () => {
       this._effects(ctx, step);
-      this._ambient(ctx, battle);
+      if(battle.sand)sandstorm(ctx,battle,this.clock);else this._ambient(ctx, battle);
       this._weather(ctx, battle);
     });
     if (names) this._names(ctx, battle, names, highlight, choosing);
@@ -1441,6 +1442,7 @@ export class Scene {
   }
 
   _glints(ctx, battle) {
+    if (battle.sand) return desertLife(ctx,battle,this.clock);
     if (battle.cemetery) return paintAir(ctx,battle);
     if (battle.biome === 'grass' && battle.tiles) return paintMeadowWind(ctx, battle, this.clock);
     if (!battle.tiles) return;
@@ -1609,7 +1611,7 @@ export class Scene {
   }
 
   _gates(ctx, battle) {
-    if (battle.biome === 'sea' || battle.biome === 'grass' || battle.cemetery) return;
+    if (battle.biome === 'sea' || battle.biome === 'grass' || battle.sand || battle.cemetery) return;
     for (const mouth of mouthsOf(battle)) if (mouth.spawn) this._portal(ctx, mouth);
   }
 
@@ -1698,7 +1700,7 @@ export class Scene {
     const outline = [], own = t.y * SIZE + t.x;
     for (let i = 0; i < SIGHT_RAYS; i++) {
       const a = i / SIGHT_RAYS * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
-      let reach = t.style === 'angel' ? range + 0.5 : range;
+      let reach = t.style === 'angel' ? range + 0.5/(t.sandstorm?1.5:1) : range;
       if(battle.cemetery && solid && solid===battle.solid){
         reach*=sightFraction(battle,t.cx,t.cy,t.cx+dx*reach,t.cy+dy*reach);
       } else if (solid) {
@@ -4559,14 +4561,14 @@ export class Scene {
       let spot = this.shown.get(mob.id);
       if (!spot) {
         spot = { x: mob.x, y: mob.y, dx: 0, dy: -1, walk: mob.id * 1.7, trail: 0, angle: 0, image: null, lift: 0 };
-        if (!still && (battle.biome === 'sea' || battle.biome === 'grass' || battle.cemetery)) {
+        if (!still && (battle.biome === 'sea' || battle.biome === 'grass' || battle.sand || battle.cemetery)) {
           const lane = mob.r || 0, start = battle.starts[lane], route = battle.routes[lane];
           const i = Math.floor(start);
           if (i >= 1 && route[i + 1] && mob.d <= start + 0.38) {
             const [x, y] = route[i], [u, v] = route[i + 1];
             spot.dx = u - x;
             spot.dy = v - y;
-            const offset = (battle.biome === 'grass' || battle.cemetery) ? -.16 : .46;
+            const offset = (battle.biome === 'grass' || battle.sand || battle.cemetery) ? -.16 : .46;
             spot.x = x - offset * spot.dx;
             spot.y = y - offset * spot.dy;
             spot.exit = { x: spot.x, y: spot.y, time: now };
@@ -4623,7 +4625,7 @@ export class Scene {
           this._sparks(mob.wall.x, mob.wall.y, ['#9a8f80', '#c4b8a6', '#6b6258'], 2, 1.4, 0.3);
         }
       }
-      const emerging = (battle.biome === 'grass' || battle.cemetery) && spot.exit;
+      const emerging = (battle.biome === 'grass' || battle.sand || battle.cemetery) && spot.exit;
       const progress = emerging ? Math.min(1,(now-spot.exit.time)/.38) : 1;
       if (emerging) {
         ctx.save();

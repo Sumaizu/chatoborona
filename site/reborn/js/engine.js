@@ -835,7 +835,8 @@ export class Game {
       return;
     }
     if (outcome.kind === 'stone') {
-      slot.took = choiceOf(member.cls, member.skills).some((option) => option.state === 'open');
+      slot.took = (this.battle && this.battle.rules.sandstorm && member.cls === 'frost' ? this.optionsOf(member)
+        : choiceOf(member.cls, member.skills)).some((option) => option.state === 'open');
       if (!slot.took) return;
       Object.assign(slot, { real: true, left: HOLD_SHOW });
       const choice = { id: ++this._choiceNo, login: member.login, cls: member.cls, left: PICK_TIME, span: PICK_TIME };
@@ -929,7 +930,10 @@ export class Game {
     }
     const held = new Set();
     for (const other of this.members.values()) if (other !== member) for (const id of other.skills) held.add(id);
-    return choiceOf(choice.cls, member.skills).map((option) => (option.state === 'open' && option.skill.shared
+    const pool = choiceOf(choice.cls, member.skills);
+    const options = this.battle && this.battle.rules.sandstorm && choice.cls === 'frost'
+      ? pool.filter(({ skill }) => skill.id !== 'rain' && skill.id !== 'snow') : pool;
+    return options.map((option) => (option.state === 'open' && option.skill.shared
       && held.has(option.skill.id) ? Object.assign({}, option, { state: 'taken', other: true }) : option));
   }
 

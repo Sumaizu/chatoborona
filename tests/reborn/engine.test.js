@@ -226,17 +226,32 @@ test('игра: в наборе стример пишет номер карты 
   eq(game.battle.biome, BIOMES[10], 'после набора номер карту не меняет');
 });
 
-test('игра: пока открыты только Луг, Кладбище и Море — случайная карта всегда одна из них', () => {
-  eq(OPEN_BIOMES, ['grass', 'graveyard', 'sea']);
+test('игра: пока открыты только Луг, Пустыня, Кладбище и Море — случайная карта всегда одна из них', () => {
+  eq(OPEN_BIOMES, ['grass', 'graveyard', 'sea', 'desert']);
   const seen = new Set();
-  for (let seed = 1; seed <= 16; seed++) {
+  for (let seed = 1; seed <= 24; seed++) {
     const { game } = makeGame({ seed });
     game.open();
     game._placing();
     ok(OPEN_BIOMES.includes(game.battle.biome));
     seen.add(game.battle.biome);
   }
-  eq(seen.size, 3, 'выпадают все три');
+  eq(seen.size, 4, 'выпадают все четыре');
+});
+
+test('игра: в пустыне магу воды не предлагают Дождь и Снег, на лугу — предлагают', () => {
+  const offered = (biome, style) => {
+    const { game } = makeGame();
+    game.open();
+    say(game, 'Аня', 'вода');
+    game._placing(biome);
+    const member = game.members.get('аня');
+    member.cls = 'frost';
+    member.skills = [style];
+    return game.optionsOf(member).map((option) => option.skill.id).filter((id) => id === 'rain' || id === 'snow');
+  };
+  eq([offered('grass', 'hydro'), offered('grass', 'cryo')], [['rain'], ['snow']]);
+  eq([offered('desert', 'hydro'), offered('desert', 'cryo')], [[], []]);
 });
 
 test('камни навыков: без вебки и при очереди больше 3 человек выбирают сразу двое, у каждого свой отсчёт', () => {

@@ -270,6 +270,7 @@ export class Battle {
     this.biome = plan.biome || 'grass';
     this.rules = BIOME_RULES[this.biome];
     this.lines = [this.path].concat(this.branches.map((fork) => fork.cells.concat([this.path[fork.merge]])));
+    this.sand = plan.sand;
     this.cemetery = plan.cemetery;
     this.road = this.path.concat(...this.branches.map(fork => fork.link ? fork.cells.slice(0,fork.link.at) : fork.cells));
     this.routes = this.lines.map(routeOf);
@@ -1438,6 +1439,10 @@ export class Battle {
     tower.haste = haste;
     tower.s = cls.skills.map((item) => scaled(item, { power: skill.power, luck: skill.luck, haste }));
     tower.runes = new Set(mods.runes || []);
+    tower.sandstorm=!!this.rules.sandstorm;
+    if(tower.sandstorm && tower.cls.id==='frost'){
+      tower.runes.delete('rain');tower.runes.delete('snow');
+    }
     tower.stacks = new Map();
     for (const id of mods.runes || []) tower.stacks.set(id, (tower.stacks.get(id) || 0) + 1);
     tower.look = mods.look || cls.id;
@@ -1492,7 +1497,7 @@ export class Battle {
       tower.nextBubble = this.time + WATER.bubble.every;
     }
     if (tower.style === 'cryo' && tower.icicles === undefined) Object.assign(tower, { icicles: WATER.cryo.stock, refillAt: 0 });
-    tower.range = fixedRange(tower) ? tower.ownRange : tower.ownRange * (1 + tower.boost.range);
+    tower.range = attackRadius(tower,tower.boost.range);
     this._steelOf(tower);
     this._plant(tower);
     this._flags();
@@ -2439,7 +2444,7 @@ export class Battle {
       const rings = circles.filter((c) => Math.max(Math.abs(c.x - t.x), Math.abs(c.y - t.y)) <= 1);
       for (const c of rings) by.add(c);
       by.delete(t);
-      const reach = fixedRange(t) ? t.ownRange : t.ownRange * (1 + boost.range) + rings.length * SPELL.circle;
+      const reach = attackRadius(t,boost.range,rings.length * SPELL.circle);
       if (reach !== t.range) t.range = reach;
     }
   }
@@ -3745,7 +3750,7 @@ function globe(b, t, now) {
 }
 
 function tempest(b, t, now) {
-  const prey = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y));
+  const prey = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y) && (!t.sandstorm||near(mob,t.cx,t.cy,SIZE/2)));
   if (!prey.length) return;
   const s = STORM.tempest, target = prey[Math.floor(b.random() * prey.length)], x = target.x, y = target.y;
   t.nextTempest = now + s.every;
@@ -3773,8 +3778,13 @@ function fade(values) {
 
 const torchPower = (pyro) => (pyro.runes.has('blue') ? FIRE.blue : 1);
 
+function attackRadius(t,bonus,extra=0){
+  const full=fixedRange(t)?t.ownRange:t.ownRange*(1+bonus)+extra;
+  if(!t.sandstorm)return full;
+  return ['scope','mortar','ignite'].includes(t.style)?SIZE/2:Math.max(1.5,full/1.5);
+}
 const fixedRange = (t) => t.style === 'angel' || t.style === 'raiju' || t.style === 'kraken';
-const reaches = (t, mob, range) => near(mob, t.cx, t.cy, t.style === 'angel' ? range + 0.5 : range);
+const reaches = (t, mob, range) => near(mob, t.cx, t.cy, t.style === 'angel' ? range + 0.5/(t.sandstorm?1.5:1) : range);
 
 function rollCrit(b, t) {
   t.striking = b.random() < t.critChance + windOf(b, t);
@@ -3964,7 +3974,7 @@ function smite(b, t, target) {
 }
 
 function holyGround(b, t, now) {
-  const pool = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y));
+  const pool = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y) && (!t.sandstorm||near(mob,t.cx,t.cy,SIZE/2)));
   if (!pool.length) return;
   const s = HOLY.holyGround, mob = pool[Math.floor(b.random() * pool.length)];
   t.nextHoly = now + s.every / t.knack;
@@ -4005,7 +4015,7 @@ function sing(b, t, now, alive) {
   }
   if (t.song !== 'dirge' || !(t.songUntil > now) || now < t.dirgeAt) return;
   t.dirgeAt = now + PULSE;
-  for (const mob of b.mobs.slice()) if (!mob.dead) b._hurt(mob, t.damage * SONG.dirge, t, null, true);
+  for (const mob of b.mobs.slice()) if (!mob.dead && (!t.sandstorm||near(mob,t.cx,t.cy,SIZE/2))) b._hurt(mob, t.damage * SONG.dirge, t, null, true);
 }
 
 function chord(b, t, target, crit, hit) {
@@ -4358,7 +4368,7 @@ function cluster(b, t, target, damage) {
 }
 
 function aimed(b, t, now) {
-  const target = b._leader();
+  const target = b._leader(m=>!t.sandstorm||near(m,t.cx,t.cy,SIZE/2));
   if (!target) return;
   rocket(b, t, target);
   t.cooldown = b._intervalOf(t, now);
@@ -4367,6 +4377,7 @@ function aimed(b, t, now) {
 function leading(b, t, deep = false) {
   let best = null;
   for (const mob of b.mobs) {
+    if(t.sandstorm && !near(mob,t.cx,t.cy,t.range))continue;
     if (mob.dead || b.covered(mob.x, mob.y) || !deep && hidden(mob, b.time)) continue;
     if (!best || b.ahead(mob) > b.ahead(best)) best = mob;
   }
@@ -4823,6 +4834,7 @@ const SKILLS = {
       if (t.style === 'ignite' && alive && now >= (t.nextIgnite || 0)) {
         t.nextIgnite = now + PULSE;
         for (const mob of b.mobs.slice()) {
+          if(t.sandstorm&&!near(mob,t.cx,t.cy,t.range))continue;
           if (mob.dead || hidden(mob, now) || immune(mob, 'fire') || b.covered(mob.x, mob.y)
             || b.random() >= FIRE.ignite * (1 + FIRE.black.chance * stacksOf(mob, t))) continue;
           kindle(b, t, mob);

@@ -782,8 +782,8 @@ test('страницы: в наборе две страницы — карты �
   await until(() => w.document.querySelectorAll('#map-list li').length === 12, 'двенадцать карт');
   ok(!element(w, 'lobby-maps').hidden && text(w, 'lobby-maps').includes('номер карты'), 'сначала — карты');
   ok(text(w, 'map-list').includes('11') && text(w, 'map-list').includes('Море'), 'под номерами');
-  eq(w.document.querySelectorAll('#map-list li.shut').length, 9, 'закрытые — красным');
-  for (const open of [0, 5, 10]) no(w.document.querySelectorAll('#map-list li')[open].classList.contains('shut'), 'Луг, Кладбище и Море открыты');
+  eq(w.document.querySelectorAll('#map-list li.shut').length, 8, 'закрытые — красным');
+  for (const open of [0, 4, 5, 10]) no(w.document.querySelectorAll('#map-list li')[open].classList.contains('shut'), 'Луг, Пустыня, Кладбище и Море открыты');
   join(game, 'Аня');
   game.left = game.s.lobby - PAGES[0].time - 1;
   await until(() => !element(w, 'lobby-classes').hidden && element(w, 'lobby-maps').hidden, 'классы');

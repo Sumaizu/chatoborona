@@ -5263,7 +5263,7 @@ test('биомы: в огненных недрах лёд и вода вдвое
   eq(mob.slow, 0.5 * TERRAIN.cut, 'и замедляет слабее');
 });
 
-test('биомы: в болоте все медленнее и мобов больше, в пустыне больше летучих, в джунглях — меньше', () => {
+test('биомы: в болоте все медленнее и мобов больше, в пустыне столько же, в джунглях летучих меньше', () => {
   const count = (biome, wave, check) => {
     const battle = mapWith({}, biome);
     battle.nextFamily = FAMILY_BY_ID.get('beasts');
@@ -5272,7 +5272,7 @@ test('биомы: в болоте все медленнее и мобов бол
   };
   ok(count('swamp', 12, (fly) => !fly) > count('grass', 12, (fly) => !fly), 'ходячих больше');
   ok(count('swamp', 16, (fly) => fly) > count('grass', 16, (fly) => fly), 'и летучих больше');
-  ok(count('desert', 16, (fly) => fly) > count('grass', 16, (fly) => fly), 'летучих больше');
+  eq(count('desert', 16, () => true), count('grass', 16, () => true), 'в пустыне мобов столько же');
   ok(count('jungle', 16, (fly) => fly) < count('grass', 16, (fly) => fly), 'в джунглях летучих меньше');
   eq(count('jungle', 16, (fly) => !fly), count('grass', 16, (fly) => !fly), 'ходячих столько же');
   const speed = (biome, look) => walker(mapWith({}, biome), 4, 100, look).speed;
@@ -5369,6 +5369,35 @@ test('биомы: в арктике всегда снег в 3 слоя, кри�
   water(dry, 5, 2, ['hydro', 'rain']);
   runFor(dry, 1);
   eq([dry.snow, dry.rain, dry.weather], [0, null, 0], 'погоды нет');
+});
+
+test('пустыня: буря снижает дальность атак в 1,5 раза, у атак на всю карту — 10 клеток', () => {
+  const reach = (biome, cls, runes) => {
+    const battle = mapWith({}, biome), t = battle.place(player(), cls, 3, 3, { runes });
+    runFor(battle, 0.1);
+    return t.range;
+  };
+  for (const [cls, runes] of [['sniper', []], ['sniper', ['assault']], ['mechanic', ['turret']], ['frost', ['hydro']],
+    ['frost', ['kraken']], ['priest', ['angel']]]) {
+    near(reach('desert', cls, runes), Math.max(1.5, reach('grass', cls, runes) / 1.5), cls + ' ' + runes);
+  }
+  for (const [cls, runes] of [['sniper', ['scope']], ['mechanic', ['mortar']], ['pyro', ['ignite']]]) {
+    eq(reach('desert', cls, runes), 10, runes[0]);
+  }
+});
+
+test('пустыня: ракетчик и возгорание не достают дальше 10 клеток, на лугу — достают', () => {
+  for (const [cls, runes] of [['mechanic', ['mortar']], ['pyro', ['ignite']]]) {
+    const hurt = (biome, at) => {
+      const battle = mapWith({}, biome);
+      battle.place(player(), cls, 1, 4, { runes });
+      const mob = walker(battle, at, 1e9);
+      mob.speed = 0;
+      runFor(battle, 40);
+      return mob.hp < mob.max;
+    };
+    eq([hurt('grass', 15), hurt('desert', 15), hurt('desert', 8)], [true, false, true], cls);
+  }
 });
 
 test('огненный дождь мага огня — не дождь: погоды нет, лава не стынет', () => {

@@ -37,7 +37,7 @@ const touching = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 
 test('карта: главная дорога от края до края, без самопересечений и касаний, длина в пределах', () => {
   for (let seed = 1; seed <= 40; seed++) {
-    const { path, biome } = makeMap(seeded(seed)), seen = new Set(), inset = biome === 'grass' || biome === 'sea';
+    const { path, biome } = makeMap(seeded(seed)), seen = new Set(), inset = ['grass', 'sea', 'desert'].includes(biome);
     if (biome === 'graveyard') continue;
     ok(path.length >= (inset ? 65 : 66) && path.length <= 74, 'длина ' + path.length);
     ok(edge(path[0]) && edge(path[path.length - 1]) !== inset, 'вход у края, сердце у края или на клетку от него');
@@ -95,7 +95,7 @@ test('карта: мобы выходят из гор — первые клет�
     ok(BIOMES.includes(biome));
     if (biome === 'graveyard') continue;
     for (const start of [path].concat(branches.map((fork) => fork.cells))) {
-      const deep = biome === 'grass' ? 1 : 2;
+      const deep = biome === 'grass' || biome === 'desert' ? 1 : 2;
       eq(start.slice(0, deep).map((cell) => tiles[key(cell)]), Array(deep).fill('tunnel'));
       ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tiles[key([start[deep - 1][0] + dx, start[deep - 1][1] + dy])]
         === 'mountain'), 'у входа гора');
@@ -107,7 +107,7 @@ test('карта: мобы выходят из гор — первые клет�
       if (tile === 'tunnel') ok(road.has(at), 'тоннель — только на дороге');
     });
     if (biome === 'sea') continue;
-    ok(hills.length >= 1 && hills.length <= 60, 'холмы — группами: ' + hills.length);
+    ok(hills.length >= 1 && hills.length <= (biome === 'desert' ? 110 : 60), 'холмы — группами: ' + hills.length);
     ok(hills.some((at) => path.concat(branch).some(([x, y]) => Math.abs(x - at % SIZE) <= 1
       && Math.abs(y - Math.floor(at / SIZE)) <= 1)), 'холм у дороги');
     ok(tiles.includes('mountain'));
@@ -115,7 +115,7 @@ test('карта: мобы выходят из гор — первые клет�
 });
 
 test('карта: руины, кратеры и древности — изредка, не на дороге; расщелин нет; мост — только через реку', () => {
-  const seen = new Map(), relics = { desert: ['bones'], volcano: ['bones'], graveyard: ['crypt'],
+  const seen = new Map(), relics = { volcano: ['bones'], graveyard: ['crypt'],
     ruins: ['well', 'house', 'stones'] };
   for (let seed = 1; seed <= 120; seed++) {
     const { path, branches, tiles, biome } = makeMap(seeded(seed)), road = new Set(path.concat(...branches.map((fork) => fork.cells)).map(key));
@@ -150,7 +150,7 @@ test('карта: одна и та же при одном зерне, биомы
   for (const biome of BIOMES) eq(makeMap(seeded(3), biome).biome, biome, 'карта нужного края');
 });
 
-test('карты краёв: лава и болота — четверть карты, в пустыне воды нет, в джунглях листва, в руинах развалины', () => {
+test('карты краёв: лава и болота — четверть карты, в пустыне один оазис, в джунглях листва, в руинах развалины', () => {
   const share = (biome, kinds) => {
     let all = 0;
     for (let seed = 1; seed <= 6; seed++) all += makeMap(seeded(seed), biome).tiles.filter((t) => kinds.includes(t)).length;
@@ -161,12 +161,30 @@ test('карты краёв: лава и болота — четверть ка�
     ok(wet >= 0.22 && wet <= 0.32, biome + ': ' + wet);
   }
   ok(share('grass', ['lake', 'river']) < 0.15, 'на лугу воды меньше');
-  eq(share('desert', ['lake', 'river']), 0, 'в пустыне ни озёр, ни рек');
+  eq(share('desert', ['river']), 0, 'в пустыне рек нет');
   ok(share('desert', ['hill']) > share('grass', ['hill']), 'в пустыне барханов больше');
   ok(share('jungle', ['thicket']) > 0.05, 'в джунглях листва');
   ok(share('ruins', ['ruin', 'well', 'house']) > share('grass', ['ruin', 'well', 'house']) * 3, 'в руинах развалины');
   ok(share('canyon', ['mountain']) > share('grass', ['mountain']) * 2, 'в каньоне скалы');
   ok(share('snow', ['lake']) < share('grass', ['lake']) + 0.02 && share('snow', ['river']) === 0, 'в арктике редкие озёра');
+});
+
+test('карта пустыни: два входа, оазис из 5–10 клеток, 4–6 барханов у дороги', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const { path, branches, tiles, rivers, sand } = makeMap(seeded(seed), 'desert');
+    const road = path.concat(...branches.map((fork) => fork.cells));
+    const cells = (kind) => tiles.map((tile, at) => (tile === kind ? at : -1)).filter((at) => at >= 0);
+    const order = (list) => list.slice().sort((a, b) => a - b);
+    const nearRoad = (at) => road.some((cell) => touching(cell, [at % SIZE, Math.floor(at / SIZE)]));
+    eq([branches.length, rivers.length, cells('tunnel').length], [1, 0, 2], 'два входа, рек нет');
+    ok(Math.hypot(path[0][0] - branches[0].cells[0][0], path[0][1] - branches[0].cells[0][1]) >= 5, 'входы не рядом');
+    eq(order(sand.water), cells('lake'), 'оазис там же, где вода');
+    ok(sand.water.length >= 5 && sand.water.length <= 10, 'клеток воды: ' + sand.water.length);
+    eq(order([].concat(...sand.dunes)), cells('hill'), 'барханы — холмы');
+    ok(sand.dunes.length >= 4 && sand.dunes.length <= 6, 'барханов: ' + sand.dunes.length);
+    for (const dune of sand.dunes) ok(dune.length >= 8 && dune.some(nearRoad), 'большой и у дороги');
+    ok(tiles.every((tile) => ['', 'tunnel', 'mountain', 'lake', 'hill'].includes(tile)), 'больше ничего');
+  }
 });
 
 test('карта моря: всё — вода; подмостки на 0–3 клетки от дороги; воды — куски не меньше 5 клеток; пещер нет', () => {
@@ -537,8 +555,8 @@ test('карта: одна–три вышки у самой дороги, да�
       if (tile === 'watch') watches.push([at % SIZE, Math.floor(at / SIZE)]);
     });
     if (biome === 'sea') continue;
-    if (biome === 'grass') {
-      eq(watches.length, 0, 'на Лугу вышек нет');
+    if (biome === 'grass' || biome === 'desert') {
+      eq(watches.length, 0, 'на Лугу и в Пустыне вышек нет');
       continue;
     }
     ok(watches.length >= 1 && watches.length <= 3, 'вышек: ' + watches.length);

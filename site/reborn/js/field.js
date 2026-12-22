@@ -21,7 +21,7 @@ const SHAPES = {
   volcano: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   swamp: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   snow: { lakes: [0, 2, 3, 6], rivers: 0 },
-  desert: { lakes: NONE, rivers: 0, hills: [6, 10, 3, 6] },
+  desert: { exits: 2, inset: true },
   graveyard: { lakes: [0, 2, 3, 6], ruins: [[1, 3], 2, 4], relics: [2, 4] },
   jungle: { thickets: [6, 9, 4, 9], lakes: [0, 3, 3, 6], rivers: [0, 2] },
   canyon: { mountains: [5, 8, 5, 10], ridges: [2, 3], foothills: [1, 4, 8], lakes: NONE, rivers: 0,
@@ -32,10 +32,10 @@ const SHAPES = {
   sky: { islands: [9, 13, 4, 10], mountains: NONE, lakes: NONE, rivers: 0, ridges: 0, foothills: [0, 0, 0],
     ruins: [0, 0, 0], craters: [0, 0, 0], relics: 0, hills: [1, 3, 2, 4], spots: 60 },
 };
-const RELICS = { desert: ['bones'], volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
+const RELICS = { volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
 export const BIOMES = ['grass', 'volcano', 'swamp', 'snow', 'desert', 'graveyard', 'jungle', 'canyon', 'cave', 'ruins',
   'sea', 'sky'];
-export const OPEN_BIOMES = ['grass', 'graveyard', 'sea'];
+export const OPEN_BIOMES = ['grass', 'graveyard', 'sea', 'desert'];
 const LOOKALIKE = new Map([['a', 'а'], ['b', 'в'], ['e', 'е'], ['k', 'к'], ['m', 'м'], ['h', 'н'], ['o', 'о'],
   ['p', 'р'], ['c', 'с'], ['t', 'т'], ['y', 'у']]);
 const LOWER = LETTERS.toLowerCase();
@@ -583,7 +583,9 @@ export function makeMap(random = Math.random, wanted = null) {
     if (SHAPES[biome].exits && ([path.slice(1, -1)].concat(forks.map((fork) => fork.cells.slice(1)))
       .some((cells) => cells.some(border)) || ![path].concat(forks.map((fork) => fork.cells)).every(straight))) continue;
     if (SHAPES[biome].twin && !twinned(path, branch)) continue;
-    const { tiles, rivers } = terrain(path, forks, random, biome);
+    const details=biome==='desert'?desertTerrain([path,branch],random):terrain(path,forks,random,biome);
+    if(!details)continue;
+    const {tiles,rivers,sand}=details;
     if (SHAPES[biome].exits && [path].concat(forks.map((fork) => fork.cells))
       .some((cells) => cells.slice(1, 3).some(([x, y]) => tiles[y * SIZE + x]))) continue;
     const spots = new Set();
@@ -601,7 +603,12 @@ export function makeMap(random = Math.random, wanted = null) {
       turned[y * SIZE + x] = tiles[at];
     });
     const branches = forks.map((fork) => ({ cells: turn(fork.cells), merge: fork.merge }));
-    return { path: turn(path), branch: branches[0].cells, merge, branches, tiles: turned, biome, rivers: rivers.map(turn) };
+    if(sand){
+      const rotate=i=>flat[i][1]*SIZE+flat[i][0];
+      sand.dunes=sand.dunes.map(group=>group.map(rotate));
+      sand.water=sand.water.map(rotate);
+    }
+    return { ...(sand?{sand}:{}), path: turn(path), branch: branches[0].cells, merge, branches, tiles: turned, biome, rivers: rivers.map(turn) };
   }
 }
 
@@ -796,4 +803,57 @@ function cemeteryPlan(random) {
 
   return {biome:'graveyard',tiles,path,branches,branch:branches[0].cells,merge:y,rivers:[],
     cemetery:{vegetation,props,turn,fences,styles,seed:Math.floor(random()*2147483647)}};
+}
+
+function desertTerrain(routes,random){
+ const [a,b]=routes.map(r=>r[0]);
+ if(Math.hypot(a[0]-b[0],a[1]-b[1])<5)return null;
+ const tiles=Array(SIZE*SIZE).fill(''),road=new Set(routes.flat().map(([x,y])=>y*SIZE+x));
+ const forbidden=new Set(road);
+ for(const [[x,y],[u,v]] of routes){
+  tiles[y*SIZE+x]='tunnel';
+  for(const d of [-1,1]){
+   const a=x+d*(v-y),b=y+d*(u-x);
+   if(!inside(a,b)||road.has(b*SIZE+a))return null;
+   tiles[b*SIZE+a]='mountain';forbidden.add(b*SIZE+a);
+  }
+ }
+ const cells=tiles.map((_,i)=>i),open=i=>!forbidden.has(i);
+ const candidates=shuffled(cells.filter(i=>open(i)&&i%SIZE>=2&&i%SIZE<SIZE-2&&i>=2*SIZE&&i<(SIZE-2)*SIZE),random);
+ const pool=candidates.find(i=>{
+  let free=0;around(i,j=>{if(open(j))free++});return free===8;
+ });
+ if(pool==null)return null;
+ const water=[pool],shore=new Set(),limit=5+Math.floor(random()*6);
+ const dist=(i,j)=>Math.hypot(i%SIZE-j%SIZE,Math.floor(i/SIZE)-Math.floor(j/SIZE));
+ while(water.length<limit){
+  const next=cells.filter(i=>open(i)&&!water.includes(i)&&dist(i,pool)<2.8&&water.some(j=>dist(i,j)===1));
+  if(!next.length)break;
+  const priority=i=>dist(pool,i)+random()*1.45;
+  water.push(next.map(i=>[i,priority(i)]).sort((a,b)=>a[1]-b[1])[0][0]);
+ }
+ for(const i of water){
+  tiles[i]='lake';forbidden.add(i);
+  around(i,j=>{if(!road.has(j))shore.add(j)});
+ }
+ for(const i of shore)forbidden.add(i);
+ const dunes=[];
+ for(const i of shuffled(cells.filter(open),random)){
+  if(!open(i))continue;
+  const x=i%SIZE,y=Math.floor(i/SIZE),a=random()*.96-.48,rx=2.1+random()*1.38,ry=1.24+random()*.8;
+  const group=cells.filter(j=>{
+   if(!open(j))return false;
+   const dx=j%SIZE-x,dy=Math.floor(j/SIZE)-y;
+   const u=(dx*Math.cos(a)+dy*Math.sin(a))/rx,v=(dy*Math.cos(a)-dx*Math.sin(a))/ry;
+   return u*u+(v-.56*u*u)**2<1.1;
+  });
+  const connected=new Set([i]);
+  for(const j of connected)for(const n of group)if(dist(n,j)===1)connected.add(n);
+  if(connected.size<8||![...connected].some(j=>[...road].some(k=>dist(j,k)===1)))continue;
+  for(const j of connected){tiles[j]='hill';forbidden.add(j);around(j,k=>forbidden.add(k))}
+  dunes.push([...connected]);
+  if(dunes.length>=6)break;
+ }
+ if(dunes.length<4)return null;
+ return {tiles,rivers:[],sand:{dunes,water,seed:Math.floor(random()*2147483646)}};
 }
