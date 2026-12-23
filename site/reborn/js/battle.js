@@ -1,7 +1,7 @@
 import {sightFraction} from './graveyard.js';
 import { SIZE, inside, pathCells, reach } from './field.js';
 import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
-  SILVER, SLIMES, STAT, TERRAIN, WAVE, eliteCount, familyPool, levelOf, lookOf, resistOf, silverChance, waveHp,
+  SILVER, SLIMES, STAT, TERRAIN, WAVE, crowdFactor, eliteCount, familyPool, levelOf, lookOf, resistOf, silverChance, waveHp,
   waveSpawns } from './balance.js';
 import { CLASS_BY_ID, PERKS, RUNE_CAPS, baseOf, mastery, mightOf, scaled } from './classes.js';
 import { FARM } from './gacha.js';
@@ -100,7 +100,7 @@ export const WOOD = { bow: { reload: 0.8 }, grace: { radius: 2.5, haste: 0.15 },
 export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach: 5, interval: 1.1, mul: 0.6, orbs: 5, speed: 9 },
   inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT },
   smite: { every: 5, mul: 11, below: 0.3, boss: 0.1, cap: 0.6 },
-  mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10 },
+  mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10, most: 5 },
   holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
   mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
   repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, beacon: { radius: 4, clarity: 0.1 } };
@@ -137,7 +137,7 @@ export const WATER = { drop: 9,
   iceGod: { stock: 5, refill: 1, count: 3, spread: 0.7 },
   bubble: { every: 30, per: 0.5, max: 200, speed: 2.25, chase: 1.5, touch: 0.5, radius: 3, orbit: 0.8, spin: 1.3,
     stages: [0, 20, 50, 100, 150] },
-  vortex: { chance: 0.08, gap: 4, radius: 3, time: 1 }, spring: { radius: 3, heal: 0.01, undead: 3, clarity: 0.1 },
+  vortex: { chance: 0.08, gap: 4, radius: 3, time: 1 }, spring: { radius: 3, heal: 0.01, most: 1, undead: 3, clarity: 0.1 },
   home: 0.25, tide: 0.1, rain: { chance: 0.01, radius: 0.6, time: 3, slow: 0.3, rods: 2 },
   snow: { slow: [0.1, 0.15, 0.2, 0.25, 0.4], from: 3, freeze: 0.01, hold: 4, max: 5 } };
 export const ARM_SPOTS = [[0.5, 0.5], [0.22, 0.22], [0.78, 0.22], [0.22, 0.78], [0.78, 0.78]];
@@ -152,7 +152,7 @@ export const EARN = { scope: { big: 5 }, marksman: { big: 1.6 }, hunter: { big: 
   assault: { coins: 1.2 }, fireball: { coins: 0.8 }, druid: { coins: 0.8 } };
 const NO_PROFILE = {};
 export const earnOf = (t) => EARN[t.style] || EARN[t.cls.id] || NO_PROFILE;
-const LEFT_ITEMS = ['vents', 'cauldrons', 'banners', 'rods', 'traps', 'walls', 'patches', 'clouds', 'puddles'];
+const LEFT_ITEMS = ['vents', 'cauldrons', 'springs', 'banners', 'rods', 'traps', 'walls', 'patches', 'clouds', 'puddles'];
 const DEMONS = new Set(['imp', 'hellhound', 'demon', 'devilkin', 'gatekeeper', 'archdemon', 'diablo']);
 export const MANTRAS = ['mantraSpeed', 'mantraPower', 'mantraRange'];
 export const FLIERS = new Set(['angel', 'dragon']);
@@ -486,6 +486,23 @@ export class Battle {
       && (over === true || !this.occupied(x, y));
   }
 
+  _ashore(before) {
+    const sunk = (item) => this.rough.has(item.y * SIZE + item.x) && !before.has(item.y * SIZE + item.x);
+    const move = (item, open) => {
+      const spot = this._freeNear(item, open);
+      if (!spot) return;
+      const [x, y] = spot;
+      Object.assign(item, { cx: item.cx + x - item.x, cy: item.cy + y - item.y, x, y });
+    };
+    for (const item of this.cauldrons.concat(this.vents, this.springs).filter(sunk)) move(item);
+    const mounds = this.mounds.filter(sunk);
+    for (const mound of mounds) {
+      move(mound, (x, y) => !this.blocked.has(y * SIZE + x) && !this.rough.has(y * SIZE + x) && this.tiles[y * SIZE + x] !== 'watch'
+        && !this.mounds.some((other) => other.x === x && other.y === y));
+    }
+    if (mounds.length) for (const t of this.towers) this._stats(t);
+  }
+
   occupied(x, y) {
     return this.vents.some((vent) => vent.x === x && vent.y === y)
       || this.springs.some((spring) => spring.x === x && spring.y === y)
@@ -576,11 +593,12 @@ export class Battle {
     return Math.abs(bend(want, t.angle)) <= s.slack;
   }
 
-  place(player, classId, x, y, mods = NO_MODS) {
+  place(player, classId, x, y, mods = NO_MODS, old = null) {
     if (!this.free(x, y, flier(mods.runes))) return null;
     const tower = this._tower(player, classId, x, y, mods);
     this.byCell.set(y * SIZE + x, tower);
     this.towers.push(tower);
+    if (old) this.adopt(old, tower);
     this._level(tower);
     if (this.stood.has(player) && tower.style === 'angel') tower.planted = true;
     return tower;
@@ -681,6 +699,20 @@ export class Battle {
     if (!this.free(x, y, flier(tower.runes))) return false;
     this._relocate(tower, x, y);
     tower.busy = this.time + MOVE_PAUSE;
+    return true;
+  }
+
+  swap(a, b) {
+    const spots = [[a, b.x, b.y], [b, a.x, a.y]];
+    for (const t of [a, b]) this.byCell.delete(t.y * SIZE + t.x);
+    const fits = spots.every(([t, x, y]) => this.free(x, y, flier(t.runes)));
+    for (const t of [a, b]) this.byCell.set(t.y * SIZE + t.x, t);
+    if (!fits) return false;
+    for (const [t, x, y] of spots) {
+      this._relocate(t, x, y);
+      t.busy = this.time + MOVE_PAUSE;
+    }
+    for (const t of [a, b]) this.byCell.set(t.y * SIZE + t.x, t);
     return true;
   }
 
@@ -841,7 +873,7 @@ export class Battle {
   leave(tower) {
     this.towers.splice(this.towers.indexOf(tower), 1);
     this.byCell.delete(tower.y * SIZE + tower.x);
-    for (const list of ['zones', 'phoenixes', 'drones', 'minis', 'globes', 'arrows', 'springs']) {
+    for (const list of ['zones', 'phoenixes', 'drones', 'minis', 'globes', 'arrows']) {
       this[list] = this[list].filter((item) => item.tower !== tower);
     }
     if (LEFT_ITEMS.some((list) => this[list].some((item) => item.tower === tower))) this.left.push(tower);
@@ -902,6 +934,7 @@ export class Battle {
     this.players = players;
     this.steel = 0;
     this.shields = [];
+    for (const wall of this.walls) wall.mended = 0;
     const earners = Math.max(1, this.earned.size);
     this.coinLimit = this.earnedAll ? FARM.cap * FARM.grow * this.earnedAll / earners : Infinity;
     this.earned = new Map();
@@ -988,6 +1021,20 @@ export class Battle {
 
   get cleared() {
     return !this.spawns.length && !this.mobs.length && !this.births.length;
+  }
+
+  reinforce() {
+    const players = this.towers.length;
+    if (players <= this.players) return;
+    const growth = crowdFactor(players) / crowdFactor(this.players);
+    this.players = players;
+    for (const spawn of this.spawns) spawn.hp *= growth;
+    for (const birth of this.births) if (birth.spawn.hp) birth.spawn.hp *= growth;
+    for (const mob of this.mobs) {
+      mob.hp *= growth;
+      mob.max *= growth;
+      mob.ward *= growth;
+    }
   }
 
   endWave() {
@@ -1639,8 +1686,10 @@ export class Battle {
     if (this.tiles && (cooled !== this.cooled || frozen !== this.frozen)) {
       this.cooled = cooled;
       this.frozen = frozen;
+      const before = this.rough;
       this._terrain();
       for (const t of this.towers.slice()) this._ground(t);
+      this._ashore(before);
     }
     if (this.rain) {
       const r = WATER.rain, by = this.rain.find((t) => t.react === 'water') || this.rain[0];
@@ -1742,10 +1791,15 @@ export class Battle {
 
   _springs() {
     const s = WATER.spring;
+    for (const wall of this.walls) {
+      if (wall.ice || wall.hp >= wall.max) continue;
+      const heal = fade(this.springs.filter((spring) => near(wall, spring.cx, spring.cy, s.radius)).map(() => s.heal));
+      const share = Math.min(heal, s.most - (wall.mended || 0), 1 - wall.hp / wall.max);
+      if (share <= 0) continue;
+      wall.mended = (wall.mended || 0) + share;
+      wall.hp += wall.max * share;
+    }
     for (const spring of this.springs) {
-      for (const wall of this.walls) {
-        if (!wall.ice && near(wall, spring.cx, spring.cy, s.radius)) wall.hp = Math.min(wall.max, wall.hp + wall.max * s.heal);
-      }
       for (const mob of this._around(spring.cx, spring.cy, s.radius)) {
         if (mob.undead) this._hurt(mob, spring.tower.damage * s.undead, spring.tower, 'water', true);
       }
@@ -1992,7 +2046,7 @@ export class Battle {
       if (power && power.id === 'rage') speed *= 1 + power.boost * (1 - mob.hp / mob.max);
       const back = this.sirenUntil > now && !mob.info.boss;
       if (back && this.sirenBy) mob.support.add(this.sirenBy);
-      let next = mob.d + speed * (1 - slow) * dt * (back ? -SONG.back : 1);
+      let next = mob.d + (back ? -SONG.back * mob.speed : speed) * (1 - slow) * dt;
       if (back && !this._retreats(mob, next)) next = mob.d;
       if (grounded(mob, now) && this.walls.length) {
         let wall = null, at = Infinity;
@@ -3190,7 +3244,12 @@ export class Battle {
       .map(() => HOLY.aegis));
   }
 
+  get lastStands() {
+    return Math.max(0, HOLY.second.most - this.stood.size);
+  }
+
   _lastStand(diablo) {
+    if (!this.lastStands) return false;
     const angel = this.towers.find((t) => t.style === 'angel' && t.runes.has('lastStand') && !t.planted
       && !this.stood.has(t.player));
     if (!angel) return false;

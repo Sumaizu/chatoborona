@@ -12,6 +12,7 @@ export const RUSH = { queue: 12, spin: 0.8, show: 1.2 };
 export const QUEUE_CAP = 10;
 export const ASCEND_AT = 30;
 export const TIER_STEPS = 5;
+export const GROWN_LUCK = 2;
 
 export const OUTCOMES = [
   { id: 'handful', name: 'Горстка монет', color: '#ffffff', chance: 0.865, coins: [1, 50] },
@@ -93,9 +94,11 @@ export function boonMods(weapon) {
   return mods;
 }
 
-export function spin(random, cls, { particle = false, stone = 0, first = false } = {}) {
+export function spin(random, cls, { particle = false, stone = 0, first = false, grown = false } = {}) {
+  const extra = grown && !particle ? OUTCOMES.find((outcome) => outcome.id === 'particle').chance * (GROWN_LUCK - 1) : 0;
+  const shift = { handful: -stone - extra, particle: extra };
   const pool = OUTCOMES.filter((outcome) => outcome.chance > 0 && !(particle && outcome.id === 'particle'))
-    .map((outcome) => (outcome.id === 'handful' ? Object.assign({}, outcome, { chance: outcome.chance - stone }) : outcome));
+    .map((outcome) => (shift[outcome.id] ? Object.assign({}, outcome, { chance: outcome.chance + shift[outcome.id] }) : outcome));
   if (stone) pool.push(Object.assign({}, OUTCOMES.find((outcome) => outcome.id === 'stone'), { chance: stone }));
   const roll = pick(pool, random);
   if (roll.id === 'stone') return first ? { kind: 'stone', first: true } : { kind: 'stone' };

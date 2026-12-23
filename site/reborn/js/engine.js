@@ -18,9 +18,11 @@ export const COMMANDS = new Map([
   ['!чатоборона-замедлить', 'slower'],
 ]);
 export const SPEED_WORDS = new Map([['ускорить', 'faster'], ['замедлить', 'slower']]);
-export const SPEED_MAX = 3;
+export const SPEED_MAX = 5;
 export const SUMMIT_EVERY = FINALE.every;
 export const SUMMIT_TIME = 60;
+export const NAP_WAVES = 3;
+const TREASURED = new Set(['legendary', DIVINE.id]);
 export const SQUAD = { least: 5, share: 0.5 };
 export const ACTIONS = new Map([
   ['гача', 'spin'],
@@ -324,7 +326,7 @@ export class Game {
       xp: saved ? saved.xp : 0, kills: saved ? saved.kills : 0, assists: saved ? saved.assists : 0,
       paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
-      quiet: 0, activeAt: this.clock(), asleep: false, seat: null, held: null, left: null,
+      quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, seat: null, held: null, left: null,
     };
     member.weapon = makeWeapon(this.random, member.cls);
     this.members.set(login, member);
@@ -355,7 +357,7 @@ export class Game {
     const mine = member && digit ? stones.find((item) => item.login === member.login) : null;
     const theirs = other && /^\d{1,2}$/.test(words[1] || '') ? stones.find((item) => item.login === other.login) : null;
     const choice = mine || theirs || null, picked = mine ? digit : theirs ? Number(words[1]) : 0;
-    if (member && (action && action !== 'nap' || cell || control || asked || picked || move && owner)) {
+    if (member && (action && action !== 'nap' || cell || control || asked && asked !== 'nap' || picked || move && owner)) {
       this._wake(member, cell && this.movable ? cell : null);
     }
     let done = null;
@@ -372,6 +374,8 @@ export class Game {
       done = this._card(other);
     } else if (action === 'card') {
       done = member ? this._card(member) : null;
+    } else if (asked === 'nap') {
+      done = this.nap(other);
     } else if (asked === 'skills') {
       done = this.showSkills(other);
     } else if (action === 'skills') {
@@ -402,7 +406,7 @@ export class Game {
   }
 
   goTo(member, x, y) {
-    if (!member || !this.movable) return false;
+    if (!member || !this.movable || member.asleep) return false;
     if (member.tower && anchored(member)) {
       this._note('fixed', member);
       return false;
@@ -413,7 +417,7 @@ export class Game {
   }
 
   improve(member, times = 1) {
-    if (!member || !this.battle) return null;
+    if (!member || !this.battle || member.asleep) return null;
     if (member.coins < UPGRADE_PRICE) {
       this._note('poor', member, NOTE_TIME, { price: UPGRADE_PRICE });
       return 'poor';
@@ -438,11 +442,17 @@ export class Game {
   _shift(from, to) {
     const tower = this.battle ? this.battle.towerAt(from.x, from.y) : null;
     if (!tower) return null;
+    const other = this.battle.towerAt(to.x, to.y);
+    if (other && other !== tower && this.movable) {
+      const stuck = [tower, other].find((t) => anchored(t.player));
+      if (stuck) this._note('fixed', stuck.player);
+      return !stuck && this.battle.swap(tower, other) ? 'swap' : null;
+    }
     return this.goTo(tower.player, to.x, to.y) ? 'move' : null;
   }
 
   reroll(member) {
-    if (!member || member.skills.length || !['lobby', 'placing', 'wave', 'break'].includes(this.state)) return null;
+    if (!member || member.asleep || member.skills.length || !['lobby', 'placing', 'wave', 'break'].includes(this.state)) return null;
     if (this.choices.some((choice) => choice.login === member.login && choice.kind !== 'skills')) return null;
     if (this.slots.some((slot) => slot && slot.login === member.login && slot.phase === 'spin' && slot.outcome.kind === 'stone')) return null;
     if (member.coins < REROLL_PRICE) {
@@ -477,7 +487,7 @@ export class Game {
   }
 
   order(member, count = 1) {
-    if (!member || !this.battle) return null;
+    if (!member || !this.battle || member.asleep) return null;
     const waiting = this.queue.reduce((sum, entry) => sum + (entry.login === member.login ? entry.count : 0), 0);
     if (waiting >= QUEUE_CAP) {
       this._note('queue', member, NOTE_TIME, { waiting });
@@ -625,7 +635,8 @@ export class Game {
     if (cell && !this.battle.free(cell.x, cell.y, flier(member.skills))) return null;
     const spot = cell || this.battle.randomCell(NEAR_PATH);
     if (!spot) return null;
-    member.tower = this.battle.place(member, member.cls, spot.x, spot.y, this.modsOf(member));
+    member.tower = this.battle.place(member, member.cls, spot.x, spot.y, this.modsOf(member), member.left);
+    if (member.tower) member.left = null;
     return member.tower;
   }
 
@@ -676,7 +687,8 @@ export class Game {
       this.battle.reward(member.tower, reward.xp);
     }
     for (const member of this.members.values()) {
-      if (!member.tower || member.login === HELPER) continue;
+      if (member.asleep) member.rest = Math.max(0, member.rest - 1);
+      if (!member.tower) continue;
       member.quiet += 1;
       if (member.quiet >= SLEEP_AFTER && this.clock() - (member.activeAt || 0) >= SLEEP_IDLE) this._sleep(member);
     }
@@ -809,7 +821,7 @@ export class Game {
       if (!member) continue;
       const left = this.pending >= RUSH.queue ? RUSH.spin : SPIN_TIME, stone = this._stoneDue(member);
       this.slots[i] = { id: ++this._spinNo, login: member.login, outcome: spin(this.random, member.cls,
-        { particle: member.particle, stone, first: stone > 0 && !member.skills.length }), phase: 'spin', left, span: left };
+        { particle: member.particle, grown: levelOf(member.xp) >= LEVEL_MAX, stone, first: stone > 0 && !member.skills.length }), phase: 'spin', left, span: left };
       this._emit('spin', { login: member.login });
     }
   }
@@ -835,8 +847,7 @@ export class Game {
       return;
     }
     if (outcome.kind === 'stone') {
-      slot.took = (this.battle && this.battle.rules.sandstorm && member.cls === 'frost' ? this.optionsOf(member)
-        : choiceOf(member.cls, member.skills)).some((option) => option.state === 'open');
+      slot.took = this._poolOf(member, member.cls).some((option) => option.state === 'open');
       if (!slot.took) return;
       Object.assign(slot, { real: true, left: HOLD_SHOW });
       const choice = { id: ++this._choiceNo, login: member.login, cls: member.cls, left: PICK_TIME, span: PICK_TIME };
@@ -918,6 +929,13 @@ export class Game {
     return this.optionsOf(choice).map((option, i) => (option.state === 'open' ? i : -1)).filter((i) => i >= 0);
   }
 
+  _poolOf(member, cls) {
+    const battle = this.battle, shut = new Set();
+    if (battle && battle.rules.sandstorm && cls === 'frost') ['rain', 'snow'].forEach((id) => shut.add(id));
+    if (battle && !battle.lastStands && !member.skills.includes('lastStand')) shut.add('lastStand');
+    return choiceOf(cls, member.skills).filter(({ skill }) => !shut.has(skill.id));
+  }
+
   optionsOf(choice) {
     const member = this.members.get(choice.login);
     if (!member || member.cls !== choice.cls) return [];
@@ -930,10 +948,7 @@ export class Game {
     }
     const held = new Set();
     for (const other of this.members.values()) if (other !== member) for (const id of other.skills) held.add(id);
-    const pool = choiceOf(choice.cls, member.skills);
-    const options = this.battle && this.battle.rules.sandstorm && choice.cls === 'frost'
-      ? pool.filter(({ skill }) => skill.id !== 'rain' && skill.id !== 'snow') : pool;
-    return options.map((option) => (option.state === 'open' && option.skill.shared
+    return this._poolOf(member, choice.cls).map((option) => (option.state === 'open' && option.skill.shared
       && held.has(option.skill.id) ? Object.assign({}, option, { state: 'taken', other: true }) : option));
   }
 
@@ -986,39 +1001,40 @@ export class Game {
   }
 
   nap(member) {
-    if (!member || !member.tower || !this.battle || member.login === HELPER) return null;
-    this._sleep(member);
+    if (!member || !member.tower || !this.battle) return null;
+    this._sleep(member, NAP_WAVES);
     return 'sleep';
   }
 
-  _sleep(member) {
+  _sleep(member, rest = 0) {
     const tower = member.tower, coins = member.coins;
     member.seat = { x: tower.x, y: tower.y };
     member.held = tower.run;
     member.asleep = true;
+    member.rest = rest;
     member.tower = null;
     member.left = tower;
     this.battle.leave(tower);
     const awake = Array.from(this.members.values()).filter((m) => m.tower);
-    if (awake.length && coins > 0) {
+    const shared = awake.length > 0 && coins > 0 && !(member.weapon && TREASURED.has(member.weapon.rarity));
+    if (shared) {
       for (const m of awake) m.coins += coins / awake.length;
       member.coins = 0;
     }
-    this._emit('sleep', { login: member.login, coins: awake.length ? coins : 0 });
+    this._emit('sleep', { login: member.login, coins: shared ? coins : 0, waves: rest });
   }
 
   _wake(member, cell = null) {
     member.quiet = 0;
     member.activeAt = this.clock();
-    if (!member.asleep || !this.battle) return;
+    if (!member.asleep || !this.battle || member.rest > 0) return;
     member.asleep = false;
     const free = (spot) => (spot && this.battle.free(spot.x, spot.y, flier(member.skills)) ? spot : null);
     this._place(member, anchored(member) ? free(member.seat) || this._besideSeat(member, free) : free(cell)
       || free(member.seat));
-    if (member.tower && member.left) this.battle.adopt(member.left, member.tower);
-    member.left = null;
     if (member.tower && member.held) Object.assign(member.tower.run, member.held);
     member.held = null;
+    if (this.state === 'wave') this.battle.reinforce();
     this._emit('awake', { login: member.login });
   }
 

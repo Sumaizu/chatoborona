@@ -385,14 +385,22 @@ body {
 .leader-strip ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .leader-strip ol li { height: auto; min-height: 76px; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px; }
 .leader-strip ol li + li { box-shadow: -1px 0 0 var(--line); }
-.leader-strip .lb-top { max-width: 100%; display: flex; align-items: center; gap: 4px; margin-left: -0.63px; }
-.leader-strip .lb-medal { flex: none; width: 17px; height: 26.4px; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
-.leader-strip .lb-wave { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+.leader-strip .lb-wave { font-size: 14px; line-height: 26px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
   color: var(--muted); white-space: nowrap; }
-.leader-strip .lb-wave b { font-size: 16px; letter-spacing: 0; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.leader-strip .lb-wave b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 .leader-strip .lb-name { display: block; width: 100%; margin: auto 0; padding: 0 3px; overflow: hidden;
   font-size: 15px; line-height: 18px; font-weight: 700; text-align: center; white-space: nowrap; }
 .leader-strip .lb-name.wrap { font-size: 13px; line-height: 16px; white-space: normal; overflow-wrap: anywhere; }
+.leader-strip ol li.legend { position: relative; margin-bottom: -14px; padding-bottom: 14px; text-shadow: 0 1px 2px #000, 0 0 5px #000, 0 0 9px #000; }
+.leader-strip li.legend > * { position: relative; }
+.leader-strip li.legend .lb-wave { color: var(--ink); }
+.leader-strip li.legend::before { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(64px 15px at 50% 13px, rgba(20, 8, 40, .42), rgba(20, 8, 40, .3) 55%, rgba(20, 8, 40, 0)),
+    radial-gradient(56px 13px at 50% 52px, rgba(20, 8, 40, .78), rgba(20, 8, 40, .5) 55%, rgba(20, 8, 40, 0)),
+    url("../images/angels-199.webp") center / cover;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 86%, transparent), linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 86%, transparent), linear-gradient(to right, transparent, #000 16%, #000 84%, transparent);
+  mask-composite: intersect; }
 .leader-strip li.own .lb-name, .leader-strip li.own .lb-wave b { color: var(--accent); }
 .boards ol li { height: 26px; font-size: 15.5px; }
 
@@ -453,6 +461,15 @@ body {
   text-overflow: ellipsis;
 }
 .result .now { color: var(--muted); }
+
+.news { position: absolute; inset: 0; grid-area: 1 / 1 / 3 / 2; z-index: 2; display: flex; flex-direction: column; background: #201b30; }
+.news:not([hidden]) ~ .zone .notes { visibility: hidden; }
+.news h3 { color: var(--accent); }
+.news-window { flex: 1; min-height: 0; overflow: hidden; }
+.news h4 { margin: 0 0 4px; font-size: 14px; line-height: 18px; color: var(--ink); }
+.news ul { margin: 0 0 12px; padding: 0; list-style: none; }
+.news li { position: relative; margin-bottom: 4px; padding-left: 12px; font-size: 13px; line-height: 16.5px; color: #d9d3ea; }
+.news li::before { content: ""; position: absolute; left: 1px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 
 .effects { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #effects { position: relative; flex: 1; min-height: 0; overflow: hidden; }

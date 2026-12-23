@@ -1,9 +1,9 @@
 import { test, eq, ok, no } from './harness.js';
 import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixtures.js';
 import { HELPER, SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
-  QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
+  QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, NAP_WAVES, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
-import { FAMILY_BY_ID, LEVEL_MAX, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
+import { FAMILY_BY_ID, LEVEL_MAX, crowdFactor, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
   from '../../site/reborn/js/balance.js';
 import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, TIER_STEPS, ascend,
   makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
@@ -198,10 +198,12 @@ test('сон: механик с гигантской турелью просып
   game._refresh(member);
   const seat = { x: member.tower.x, y: member.tower.y }, spot = game.battle.bestCell(2.5);
   eq(say(game, 'Гена', 'сон'), 'sleep');
+  member.rest = 0;
   say(game, 'Гена', cellName(spot.x, spot.y));
   ok(!member.asleep && member.tower, 'проснулся');
   eq([member.tower.x, member.tower.y], [seat.x, seat.y], 'на прежней клетке, а не там, куда звал');
   eq(say(game, 'Гена', 'сон'), 'sleep');
+  member.rest = 0;
   ok(game.battle.move(lev.tower, seat.x, seat.y), 'клетку занял другой');
   say(game, 'Гена', cellName(spot.x, spot.y));
   ok(member.tower, 'проснулся');
@@ -815,7 +817,7 @@ test('улучшить с числом или «все» — нужное чис
   eq([note.detail.times, note.detail.amount], [2, 20], 'в плашке — сколько раз и сколько мощи');
 });
 
-test('ускорить и замедлить: только стример и модераторы, от ×1 до ×3, игра идёт быстрее', () => {
+test('ускорить и замедлить: только стример и модераторы, от ×1 до ×5, игра идёт быстрее', () => {
   const { game } = makeGame();
   game.open();
   say(game, 'Зритель', 'привет');
@@ -823,15 +825,16 @@ test('ускорить и замедлить: только стример и м�
   eq(game.speed, 1);
   eq(say(game, 'Мод', 'ускорить', MOD), 'faster');
   eq(say(game, 'Мод', '!чатоборона-ускорить', MOD), 'faster');
-  eq(game.speed, SPEED_MAX);
-  eq(say(game, 'Мод', 'ускорить', MOD), null, 'быстрее ×3 не бывает');
+  eq(SPEED_MAX, 5);
+  while (game.speed < SPEED_MAX) say(game, 'Мод', 'ускорить', MOD);
+  eq(say(game, 'Мод', 'ускорить', MOD), null, 'быстрее ×5 не бывает');
   const left = game.left;
   game.step(1);
-  ok(Math.abs(left - game.left - SPEED_MAX) < 0.06, 'за секунду прошло три');
+  ok(Math.abs(left - game.left - SPEED_MAX) < 0.06, 'за секунду прошло пять');
   eq(say(game, 'Мод', '!замедлить', MOD), 'slower');
-  eq(game.speed, 2);
+  eq(game.speed, 4);
   game.restart();
-  eq(game.speed, 2, 'скорость остаётся и в новой игре');
+  eq(game.speed, 4, 'скорость остаётся и в новой игре');
 });
 
 test('каждая сотая волна — победа: минута на экране, сама заканчивается, «!чатоборона-дальше» — ещё сто волн', () => {
@@ -1320,7 +1323,7 @@ test('навыки: «навыки» показывает навыки игро�
   eq(say(game, 'Рина', '2'), 'skill');
 });
 
-test('команда «сон»: сразу уходит с карты, как при долгой тишине; просыпается так же — любой командой', () => {
+test('команда «сон»: сразу уходит с карты; вернуться можно только через три волны', () => {
   const { game } = makeGame();
   game.open();
   for (const name of ['Соня', 'Лев']) say(game, name, 'привет');
@@ -1338,8 +1341,19 @@ test('команда «сон»: сразу уходит с карты, как �
   ok(sonya.asleep, 'и не просыпается от «сна»');
   say(game, 'Соня', 'всем пока');
   ok(sonya.asleep, 'просто сообщение не будит');
+  eq(NAP_WAVES, 3);
+  for (let wave = 0; wave < NAP_WAVES; wave++) {
+    sonya.coins = 1000;
+    for (const text of ['проф', 'к7', 'гача', 'улучшить', 'реролл']) say(game, 'Соня', text);
+    ok(sonya.asleep && !sonya.tower, 'волн прошло ' + wave + ' — спит');
+    eq(sonya.coins, 1000, 'и монет не тратит');
+    if (game.state !== 'wave') toWave(game);
+    game.battle.spawns = [];
+    game.battle.mobs = [];
+    ok(until(game, () => game.state === 'break', 60));
+  }
   say(game, 'Соня', 'проф');
-  ok(!sonya.asleep && sonya.tower, 'команда будит');
+  ok(!sonya.asleep && sonya.tower, 'на четвёртой команда будит');
   eq([sonya.tower.x, sonya.tower.y], [seat.x, seat.y], 'на прежней клетке');
 });
 
@@ -1387,7 +1401,7 @@ test('сон: ' + SLEEP_AFTER + ' волн и не меньше ' + SLEEP_IDLE /
   ok(game.events.some((e) => e.kind === 'awake' && e.login === 'соня'));
 });
 
-test('сон: Серука не засыпает', () => {
+test('сон: Серука засыпает, как все, — и от тишины, и по команде', () => {
   const { game, clock } = makeGame({ settings: { channel: 'sumaizu' } });
   game.open();
   say(game, 'Seruka', 'привет', { login: HELPER, mod: true });
@@ -1399,7 +1413,78 @@ test('сон: Серука не засыпает', () => {
   clock.t += SLEEP_IDLE;
   ok(until(game, () => game.state === 'break', 900), 'волна пройдена');
   ok(sonya.asleep, 'Соня уснула');
-  ok(!seruka.asleep && seruka.tower, 'Серука на карте');
+  ok(seruka.asleep && !seruka.tower, 'и Серука');
+  say(game, 'Seruka', 'профиль', { login: HELPER });
+  ok(seruka.tower, 'команда будит');
+  eq(say(game, 'Seruka', 'сон', { login: HELPER }), 'sleep', 'сама');
+  seruka.rest = 0;
+  say(game, 'Seruka', 'профиль', { login: HELPER });
+  eq(say(game, 'Sumaizu', '@seruka сон', { login: 'sumaizu' }), 'sleep', 'стример');
+  ok(seruka.asleep);
+});
+
+test('сон: стример усыпляет игрока командой «@ник сон», зритель — нет', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  for (const name of ['Гоша', 'Лев', 'Streamer']) say(game, name, 'привет');
+  toWave(game);
+  const gosha = game.members.get('гоша');
+  eq(say(game, 'Лев', '@гоша сон'), null);
+  ok(gosha.tower);
+  eq(say(game, 'Streamer', '@Гоша сон'), 'sleep');
+  ok(gosha.asleep && !gosha.tower && game.members.get('streamer').tower);
+});
+
+test('сон: с легендарным и божественным оружием монеты остаются у спящего', () => {
+  for (const [rarity, kept] of [['epic', 0], ['legendary', 90], ['divine', 90]]) {
+    const { game } = makeGame();
+    game.open();
+    for (const name of ['Соня', 'Лев']) say(game, name, 'привет');
+    toWave(game);
+    const sonya = game.members.get('соня'), lev = game.members.get('лев');
+    sonya.coins = 90;
+    lev.coins = 0;
+    sonya.weapon.rarity = rarity;
+    say(game, 'Соня', 'сон');
+    eq([sonya.coins, lev.coins], [kept, 90 - kept], rarity);
+  }
+});
+
+test('сон: уснул при подготовке — волна выходит уже без него', () => {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Соня', 'Лев', 'Ира']) say(game, name, 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  say(game, 'Соня', 'сон');
+  toWave(game);
+  eq(game.battle.players, 2);
+});
+
+test('сон: проснулся посреди волны — мобы на карте и ещё не вышедшие крепчают под новое число игроков', () => {
+  const { game } = makeGame();
+  game.open();
+  const names = Array.from({ length: 8 }, (_, i) => 'Игрок' + i);
+  for (const name of names) say(game, name, 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  game._sleep(game.members.get('игрок0'));
+  toWave(game);
+  const battle = game.battle;
+  ok(until(game, () => battle.mobs.length > 0, 20));
+  const mob = battle.mobs[0], spawn = battle.spawns[battle.spawns.length - 1];
+  mob.hp = mob.max / 2;
+  const was = [mob.max, spawn.hp], growth = crowdFactor(8) / crowdFactor(7);
+  const same = (actual, expected) => ok(Math.abs(actual / expected - 1) < 1e-9, actual + ' вместо ' + expected);
+  eq(battle.players, 7);
+  say(game, 'Игрок0', 'профиль');
+  eq(battle.players, 8);
+  ok(growth > 1);
+  same(mob.max, was[0] * growth);
+  same(mob.hp, mob.max / 2);
+  same(spawn.hp, was[1] * growth);
+  game._sleep(game.members.get('игрок0'));
+  game._sleep(game.members.get('игрок1'));
+  say(game, 'Игрок0', 'профиль');
+  same(mob.max, was[0] * growth);
 });
 
 test('сон: монеты делятся поровну между всеми, кто на карте; уровень, оружие и навыки остаются', () => {
@@ -1498,6 +1583,31 @@ test('стример переставляет защитников «А1 Б2»; 
   const late = cellName(tower.x, tower.y) + ' ' + cellName(next.x, next.y);
   eq(game.feed('Streamer', late, { login: 'streamer' }), 'move', 'и во время волны — сразу');
   eq([tower.x, tower.y], [next.x, next.y]);
+});
+
+test('стример меняет двух игроков местами: «а1 б2», когда заняты обе клетки', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  for (const name of ['Гоша', 'Лев']) say(game, name, 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  const a = game.members.get('гоша').tower, b = game.members.get('лев').tower, was = [a.x, a.y, b.x, b.y];
+  const order = cellName(a.x, a.y) + ' ' + cellName(b.x, b.y);
+  eq(say(game, 'Гоша', order), null, 'зрителю нельзя');
+  eq(say(game, 'Streamer', order), 'swap');
+  eq([b.x, b.y, a.x, a.y], was);
+});
+
+test('второй шанс: пять раз потратили — новым ангелам его не предлагают', () => {
+  const { game } = makeGame();
+  game.open();
+  say(game, 'Аня', 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  const ann = game.members.get('аня');
+  Object.assign(ann, { cls: 'priest', skills: ['angel'] });
+  const offered = () => game.optionsOf(ann).some((option) => option.skill.id === 'lastStand');
+  ok(offered());
+  for (let i = 0; i < 5; i++) game.battle.stood.add({});
+  no(offered());
 });
 
 test('стример открывает чужую карточку и навыки: «@ник профиль», «@ник проф», «@ник навыки»; зрителям так нельзя', () => {

@@ -1003,6 +1003,23 @@ function votiveWings(c,x,y,r,a){
 }
 
 
+export const CROWD = 20;
+const CROWD_EVERY = 1;
+const ATTACKS = new Set(['shot', 'chains', 'staffStrike', 'strike', 'chord', 'drum', 'conjure', 'holyOrb', 'holyRing', 'monkOrb',
+  'launch', 'shell', 'rocket', 'shard', 'mortar', 'arrow', 'slap', 'splash', 'pop', 'tentacle', 'icicle', 'iceBurst', 'chain',
+  'jolt', 'globe', 'claw', 'hammer', 'skybolt', 'surge', 'links', 'boom', 'flame', 'thunderbolt', 'thunderclap', 'thunderquake',
+  'hail', 'blob', 'peck', 'grenade', 'emp', 'ignite', 'ink', 'thorns', 'vortex', 'quake', 'bubble']);
+
+export function leadersOf(towers) {
+  if (towers.length <= CROWD) return null;
+  const best = new Map();
+  for (const t of towers) {
+    const top = best.get(t.cls.id);
+    if (!top || t.run.damage > top.run.damage) best.set(t.cls.id, t);
+  }
+  return new Set(best.values());
+}
+
 function glow(ctx, x, y, r, color, strength) {
   const image = softCircle(glows, color, 64, (g, half) => {
     const fill = g.createRadialGradient(half, half, 0, half, half, half);
@@ -1160,6 +1177,9 @@ function pileOf(image, angle) {
 
 export class Scene {
   constructor(canvas) {
+    this.leaders = null;
+    this.leadersAt = 0;
+    this.muting = false;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.k = 0;
@@ -1223,6 +1243,7 @@ export class Scene {
       this.shown.clear();
       this.poses.clear();
       this.effects = [];
+      this.leadersAt = 0;
       this.decals = [];
       this.corpses = [];
       this.built = new WeakMap();
@@ -1237,7 +1258,11 @@ export class Scene {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
     ctx.imageSmoothingEnabled = false;
     const fresh = still ? [] : battle.events.splice(0);
-    for (const event of fresh) this._effect(event);
+    if (this.clock >= this.leadersAt || still) {
+      this.leaders = leadersOf(battle.towers);
+      this.leadersAt = this.clock + CROWD_EVERY;
+    }
+    for (const event of fresh) this._show(event);
     const step = still ? 0 : dt;
     this._onField(ctx, () => {
       this._patches(ctx, battle);
@@ -5339,7 +5364,8 @@ export class Scene {
 
   _fire(t, x, y, mob, spawn, hold = 0, windup = 0) {
     const pose = this._pose(t);
-    pose.queue.push({ x, y, mob, mx: mob ? mob.x : x, my: mob ? mob.y : y, spawn, hold, windup, at: this.clock });
+    pose.queue.push({ x, y, mob, mx: mob ? mob.x : x, my: mob ? mob.y : y, spawn, hold, windup, at: this.clock,
+      muted: this.muting });
     this._release(t, pose);
   }
 
@@ -5354,7 +5380,9 @@ export class Scene {
       pose.kick = KICK;
       pose.flash = FLASH;
       pose.lock = { x: spot.x, y: spot.y, mob: next.mob, until: this.clock + Math.max(SHOT_HOLD, next.hold) };
+      const count = this.effects.length;
       next.spawn(next.x + spot.x - next.mx, next.y + spot.y - next.my, late);
+      if (next.muted) this.effects.length = count;
     }
   }
 
@@ -5399,6 +5427,19 @@ export class Scene {
     if (this.corpses.length >= CORPSE.max) this.corpses.shift();
     const pile = pileOf(spot.image, spot.angle);
     this.corpses.push({ t: 0, x: spot.x, y: spot.y, pile, lift: spot.lift / pile.scale });
+  }
+
+  _show(event) {
+    const muted = this.leaders && event.tower && ATTACKS.has(event.kind) && !this.leaders.has(event.tower);
+    if (!muted) {
+      this._effect(event);
+      return;
+    }
+    const count = this.effects.length;
+    this.muting = true;
+    this._effect(event);
+    this.muting = false;
+    this.effects.length = count;
   }
 
   _effect(event) {

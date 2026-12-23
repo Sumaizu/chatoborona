@@ -2489,6 +2489,23 @@ test('менестрель, песнь сирен: 3 секунды все вр�
   ok(mob.d > back, 'песня кончилась — снова вперёд');
 });
 
+test('менестрель, песнь сирен: в ярости и на рывке мобы идут назад с обычной скоростью', () => {
+  const back = (mad) => {
+    const battle = makeBattle(), mob = walker(battle, 12, 1e9);
+    battle.sirenUntil = 1e9;
+    if (mad) {
+      Object.assign(mob, { fury: 0.3, rushUntil: 1e9, rush: 1, wild: true });
+      battle.wild = true;
+      battle.wildAt = battle.time - RAGE.every * 3;
+    }
+    const from = mob.d;
+    runFor(battle, 1);
+    return from - mob.d;
+  };
+  ok(back(false) > 0);
+  near(back(true), back(false));
+});
+
 test('менестрель, песнь сирен: все менестрели поют её разом, каждый следующий +1 с, не больше +2 с', () => {
   const battle = makeBattle(), choir = [2, 4, 6, 8].map((x) => sorc(battle, x, 2, ['minstrel', 'siren']));
   walker(battle, 10, 1e9);
@@ -4879,6 +4896,99 @@ test('сон: котёл, жерло и знамя спящего остаютс
   battle.step(TICK);
   eq(battle.cauldrons.length, 1, 'второго котла нет');
   ok(battle.cauldrons[0].tower === back, 'котёл снова её');
+});
+
+test('сон: проснувшийся получает свои знамёна, родник, котёл и жерло, а новых не появляется', () => {
+  const battle = makeBattle(), runes = ['shamaness', 'totemSlow', 'totemSlow', 'totemPurge', 'totemPower'];
+  const own = [['sorceress', runes, 'banners', 4], ['frost', ['hydro', 'spring'], 'springs', 1],
+    ['forester', ['witch', 'cauldron'], 'cauldrons', 1], ['pyro', ['fireball', 'vent'], 'vents', 1]];
+  own.forEach(([cls, skills, list, count], i) => {
+    let t = battle.place(player(), cls, 2 + i * 4, 3, { runes: skills });
+    battle.step(TICK);
+    eq(battle[list].length, count, cls);
+    const items = battle[list].slice();
+    for (let nap = 0; nap < 3; nap++) {
+      battle.leave(t);
+      runFor(battle, 0.5);
+      eq(battle[list].length, count, cls + ': спит — вещи на месте');
+      const spot = battle.randomCell(2);
+      t = battle.place(player(), cls, spot.x, spot.y, { runes: skills }, t);
+      runFor(battle, 0.5);
+      eq(battle[list].length, count, cls + ': проснулся — столько же');
+      ok(battle[list].every((item, n) => item === items[n] && item.tower === t), cls + ': те же самые и снова его');
+    }
+  });
+});
+
+test('котёл, жерло, родник и пень ставятся и на лёд; растаял — переезжают на ближайшую сушу', () => {
+  const lake = [];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 14; x++) lake.push([x, y]);
+  const battle = mapWith({ lake }), snow = battle.place(player(), 'frost', 18, 1, { runes: ['cryo', 'snow'] });
+  runFor(battle, 1);
+  battle.place(player(), 'forester', 5, 2, { runes: ['witch', 'cauldron', 'stump'] });
+  battle.place(player(), 'pyro', 9, 2, { runes: ['fireball', 'vent'] });
+  battle.place(player(), 'frost', 2, 2, { runes: ['hydro', 'spring'] });
+  runFor(battle, 1);
+  const items = battle.cauldrons.concat(battle.vents, battle.springs, battle.mounds);
+  const wet = () => items.filter((item) => battle.tiles[item.y * SIZE + item.x] === 'lake').length;
+  eq([items.length, wet()], [4, 4], 'стоят на льду');
+  battle.leave(snow);
+  runFor(battle, 1);
+  no(battle.frozen);
+  eq([battle.cauldrons.length, battle.vents.length, battle.springs.length, battle.mounds.length], [1, 1, 1, 1], 'никто не пропал');
+  eq(wet(), 0, 'в воде никого');
+  ok(items.every((item) => Math.floor(item.cx) === item.x && Math.floor(item.cy) === item.y));
+  eq(new Set(items.slice(0, 3).map((item) => item.x + ':' + item.y)).size, 3, 'на разных клетках');
+});
+
+test('стримерская перестановка: двое меняются клетками; если кому-то там стоять нельзя — оба остаются', () => {
+  const battle = mapWith({ lake: [[3, 2]] }), a = battle.place(player(), 'sniper', 2, 2), b = battle.place(player(), 'mechanic', 6, 3);
+  ok(battle.swap(a, b));
+  eq([a.x, a.y, b.x, b.y], [6, 3, 2, 2]);
+  ok(battle.towerAt(6, 3) === a && battle.towerAt(2, 2) === b);
+  eq([a.cx, b.cx], [6.5, 2.5]);
+  const angel = battle.place(player(), 'priest', 3, 2, { runes: ['angel'] });
+  no(battle.swap(a, angel), 'стрелку над озером не встать');
+  ok(battle.towerAt(6, 3) === a && battle.towerAt(3, 2) === angel, 'все на своих местах');
+});
+
+test('родники: у одной стены складываются с убыванием, а за волну чинят не больше её полной прочности', () => {
+  const healed = (count) => {
+    const battle = makeBattle();
+    earth(battle, 10, 4, ['keeper']);
+    battle.startWave(1, 1);
+    battle.spawns = [];
+    battle.endWave();
+    const wall = battle.walls[0];
+    battle.springs = Array.from({ length: count }, () => ({ tower: battle.towers[0], cx: wall.x, cy: wall.y }));
+    wall.hp = wall.max / 2;
+    battle._springs();
+    const once = wall.hp / wall.max - 0.5;
+    let total = once;
+    for (let i = 0; i < 1000; i++) {
+      wall.hp = wall.max / 2;
+      battle._springs();
+      total += wall.hp / wall.max - 0.5;
+    }
+    return [once, total];
+  };
+  near(healed(1)[0], 0.01);
+  near(healed(2)[0], 0.015);
+  near(healed(4)[0], 0.01875);
+  near(healed(1)[1], 1, 'за волну — 100%');
+  near(healed(4)[1], 1, 'и вчетвером — 100%');
+});
+
+test('второй шанс: на весь отряд не больше пяти раз за игру, новые ангелы не помогут', () => {
+  const battle = makeBattle();
+  for (let i = 0; i < 7; i++) priest(battle, 1 + i * 2, 4, ['angel', 'lastStand']);
+  let saved = 0;
+  for (let i = 0; i < 7; i++) {
+    battle.lives = 0;
+    if (battle._lastStand(null)) saved += 1;
+    battle.ward = null;
+  }
+  eq([saved, battle.lastStands], [5, 0]);
 });
 
 test('полёт: ангел и дракон встают над горами, озёрами, реками и кратерами, но не на дорогу; остальные — нет', () => {

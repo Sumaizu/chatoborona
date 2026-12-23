@@ -11,6 +11,7 @@ import { BIOMES, OPEN_BIOMES, cellName } from './field.js';
 import { SFX_GAPS, play } from './sound.js';
 import { WATER } from './battle.js';
 import { PAGES, pageAt } from './guide.js';
+import { freshPatches } from './news.js';
 import { RULES_TITLE, renderRules } from './rules.js';
 
 const STAGE_WIDTH = 1280, STAGE_HEIGHT = 720;
@@ -158,25 +159,9 @@ function shortNumber(value) {
 const streamerName = (row) => typeof row.name === 'string' && row.name.toLowerCase() === row.channel ? row.name
   : row.channel.charAt(0).toUpperCase() + row.channel.slice(1);
 
-const MEDALS = [
-  ['#fff4b8', '#f2c230', '#9a6a08', '#e0414f', '#a8222f'],
-  ['#ffffff', '#c8cfdb', '#6f7889', '#4a86e0', '#25509c'],
-  ['#ffd9b3', '#d8843f', '#7d4216', '#34ad72', '#1c6b45'],
-  ['#c4bfdc', '#7d7799', '#3f3a58', '#5d5878', '#3b3652'],
-];
+const LEGEND = { channel: 'noika__', wave: 199 };
 
-function medal(place) {
-  const [light, mid, dark, left, right] = MEDALS[Math.min(place, MEDALS.length) - 1];
-  const id = 'lb-medal-' + place, ink = place > 3 ? '#f4f1ff' : dark;
-  return '<svg class="lb-medal" viewBox="2.5 -1 27 42" aria-hidden="true"><defs><radialGradient id="' + id
-    + '" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="' + light + '"/><stop offset=".55" stop-color="' + mid
-    + '"/><stop offset="1" stop-color="' + dark + '"/></radialGradient></defs>'
-    + '<path d="M6 0h8l5 16h-8z" fill="' + left + '"/><path d="M26 0h-8l-5 16h8z" fill="' + right + '"/>'
-    + '<circle cx="16" cy="26.5" r="12.5" fill="' + dark + '"/><circle cx="16" cy="26.5" r="11" fill="url(#' + id + ')"/>'
-    + '<circle cx="16" cy="26.5" r="8.3" fill="none" stroke="' + dark + '" stroke-opacity=".45"/>'
-    + '<ellipse cx="11.5" cy="21" rx="3.6" ry="2.2" fill="#fff" opacity=".45" transform="rotate(-30 11.5 21)"/>'
-    + '<text x="16" y="31" text-anchor="middle" font-size="12.5" font-weight="900" fill="' + ink + '">' + place + '</text></svg>';
-}
+const PATCH_DAY = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
 function fitName(name) {
   let size = 15;
@@ -447,6 +432,7 @@ export class View {
       if (event.kind === 'sleep' || event.kind === 'awake') {
         const member = game.members.get(event.login), name = member ? member.name : event.login;
         this.scene.say(event.kind === 'awake' ? name + ' проснулся и снова в строю' : name + ' уснул'
+          + (event.waves ? ' на ' + event.waves + ' волны' : '')
           + (event.coins ? ' — его монеты поделены между отрядом' : ''), '#c4c0dc');
       }
       if (event.kind === 'divine') this._cue('divine');
@@ -727,6 +713,7 @@ export class View {
     if (game.state === 'over' || game.state === 'summit') this._paintOver(game);
     if (state === 'paused' && !rules) this._paintPause(game);
     this._paintSlots(game);
+    this._paintNews(game, panels);
     this._paintEffects(game);
     this._paintPlayers(game);
     this._paintCards(game, still);
@@ -904,14 +891,13 @@ export class View {
     list.textContent = '';
     box.hidden = !rows || !rows.length;
     if (box.hidden) return;
-    rows.forEach((row, i) => {
+    rows.forEach((row) => {
       const item = el('li', row.channel === channel ? 'own' : '');
+      item.classList.toggle('legend', row.channel === LEGEND.channel && row.wave === LEGEND.wave);
       item.title = row.channel + ': волна ' + row.wave + ', игроков ' + row.players;
-      const top = el('span', 'lb-top'), best = el('span', 'lb-wave');
-      top.innerHTML = medal(i + 1);
+      const best = el('span', 'lb-wave');
       best.append('Волна ', el('b', '', String(row.wave)));
-      top.append(best);
-      item.append(top, el('span', 'lb-name', streamerName(row)));
+      item.append(best, el('span', 'lb-name', streamerName(row)));
       list.append(item);
     });
     const fit = (tries) => {
@@ -1039,6 +1025,25 @@ export class View {
     });
   }
 
+  _paintNews(game, panels) {
+    const patches = game.state === 'lobby' && !panels[0] ? freshPatches(Date.now()) : [], box = $('news-window');
+    $('news').hidden = !patches.length;
+    if (!patches.length) return;
+    this._once('news', patches.map((patch) => patch.at).join(), () => {
+      const track = el('div', 'track');
+      for (const patch of patches) {
+        const list = el('ul');
+        for (const line of patch.lines) list.append(el('li', '', line));
+        track.append(el('h4', '', 'Патч ' + PATCH_DAY.format(new Date(patch.at))), list);
+      }
+      box.textContent = '';
+      box.append(track);
+      this._newsRoll = this._newRoll();
+    });
+    const track = box.firstChild, y = this._roll(this._newsRoll, track.offsetHeight - box.clientHeight);
+    track.style.transform = 'translateY(' + -y + 'px)';
+  }
+
   _paintEffects(game) {
     const run = game.run || { now: [], next: [], effects: [] };
     const lasting = stackEffects(run.effects.map((e) => Object.assign({ kind: e.kind }, effectOf(e.kind, e.id))));
@@ -1115,7 +1120,7 @@ export class View {
     const chunk = (k) => members.slice((k % pages) * fit, (k % pages) * fit + fit);
     const visible = pages > 1 ? [chunk(page), chunk(page + 1)] : [chunk(0)];
     const key = JSON.stringify([fit, pages, page, visible.map((group) => group.map((m) => [m.login, m.cls,
-      levelOf(m.xp), Math.floor(m.coins), m.weapon ? m.weapon.rarity : '', m.paragon, m.asleep]))]);
+      levelOf(m.xp), Math.floor(m.coins), m.weapon ? m.weapon.rarity : '', m.paragon, m.asleep, m.rest]))]);
     $('players-count').textContent = members.length ? String(members.length) : '';
     this._once('players', key, () => {
       list.textContent = '';
@@ -1129,9 +1134,9 @@ export class View {
         for (const m of group) {
           if (m.asleep) {
             const row = el('li', 'asleep');
-            row.title = 'спит: любая команда — и снова в строю';
+            row.title = m.rest ? 'спит, осталось волн: ' + m.rest : 'спит: любая команда — и снова в строю';
             row.append(image(heroUrl(skinOf(m.cls, m.skills)), 'face'), el('span', 'name', m.name),
-              el('span', 'zzz', 'Zzz'));
+              el('span', 'zzz', m.rest ? 'Zzz ' + m.rest : 'Zzz'));
             box.append(row);
             continue;
           }

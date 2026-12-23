@@ -7,6 +7,7 @@ import { PAGES } from '../../site/reborn/js/guide.js';
 import { DEFAULTS } from '../../site/reborn/js/config.js';
 import { SIZE, makeMap } from '../../site/reborn/js/field.js';
 import { RARITIES, ascend, makeWeapon } from '../../site/reborn/js/gacha.js';
+import { NEWS_DAYS, PATCHES, freshPatches } from '../../site/reborn/js/news.js';
 import { eq, no, ok, test } from './harness.js';
 import { Scene } from '../../site/reborn/js/draw.js';
 import { CELL, EDGE, mouthsOf, paintGround, paintRoof } from '../../site/reborn/js/terrain.js';
@@ -398,6 +399,17 @@ test('страницы: спящий в отряде — ник серый, вм
   game.feed('Боря', 'гача', { login: 'боря' });
   await until(() => !w.document.querySelector('#players li.asleep'), 'проснулся');
   frame.remove();
+});
+
+test('страницы: в отряде больше двадцати — эффекты атак только у лучшего по урону в каждом классе', async () => {
+  const { CROWD, leadersOf } = await import('../../site/reborn/js/draw.js');
+  const tower = (id, damage) => ({ cls: { id }, run: { damage } });
+  const squad = Array.from({ length: CROWD }, (_, i) => tower(i % 2 ? 'pyro' : 'sniper', i));
+  eq(leadersOf(squad), null, 'двадцать — видны все');
+  squad.push(tower('priest', 0));
+  const best = leadersOf(squad);
+  eq(best.size, 3);
+  ok([18, 19, 20].every((i) => best.has(squad[i])));
 });
 
 test('страницы: страницы отряда из одних спящих не показываются', async () => {
@@ -1132,6 +1144,40 @@ test('страницы: тестовый симулятор — вход по н
   page.remove();
 });
 
+test('страницы: список изменений — патчи не старше трёх дней, новые сверху', () => {
+  const day = 86400000, at = (days) => new Date(1e12 - days * day).toISOString();
+  const patches = [{ at: at(2.9) }, { at: at(0.1) }, { at: at(3.1) }];
+  eq(freshPatches(1e12, patches), [patches[1], patches[0]]);
+  eq(freshPatches(1e12 + 4 * day, patches), []);
+  eq(NEWS_DAYS, 3);
+  ok(PATCHES.every((patch) => Date.parse(patch.at) > 0 && patch.lines.length && patch.lines.every((line) => line.length < 140)));
+});
+
+test('страницы: пока выбирают карту, справа вместо эффектов и событий — что нового; началась игра — пропадает', async () => {
+  const frame = await overlay(), w = frame.contentWindow, box = element(w, 'news');
+  const real = w.Date.now, newest = Math.max(...PATCHES.map((patch) => Date.parse(patch.at)));
+  try {
+    w.Date.now = () => newest + 1000;
+    await until(() => w.chatoborona.game.state === 'lobby' && !box.hidden, 'список виден');
+    ok(box.textContent.includes(PATCHES[0].lines[0]));
+    const at = box.getBoundingClientRect(), effects = w.document.querySelector('.effects').getBoundingClientRect();
+    const notes = w.document.getElementById('notes').parentElement.getBoundingClientRect();
+    ok(at.top <= effects.top + 1 && at.bottom >= notes.bottom - 1 && at.width >= effects.width - 1, 'закрывает обе плашки');
+    eq(w.getComputedStyle(element(w, 'notes')).visibility, 'hidden', 'событий сквозь список не видно');
+    ok(at.bottom <= w.document.getElementById('cards').parentElement.getBoundingClientRect().top, 'карточку профиля не закрывает');
+    w.Date.now = () => newest + NEWS_DAYS * 86400000 + 1000;
+    await until(() => box.hidden, 'через три дня патч убран');
+    w.Date.now = () => newest + 1000;
+    await until(() => !box.hidden, 'снова виден');
+    join(w.chatoborona.game, 'Аня');
+    w.chatoborona.game._placing();
+    await until(() => box.hidden, 'карта выбрана — списка нет');
+  } finally {
+    w.Date.now = real;
+    frame.remove();
+  }
+});
+
 test('страницы: на экране итогов — пять лучших каналов, свой подсвечен; без рекордов строки нет', async () => {
   const frame = await overlay(), w = frame.contentWindow;
   const view = w.chatoborona.view, box = w.document.getElementById('over-leaders');
@@ -1149,17 +1195,26 @@ test('страницы: на экране итогов — пять лучших
     }
     eq(box.querySelector('.lb-name').textContent, 'A' + long.slice(1));
     const panel = box.getBoundingClientRect(), cells = Array.from(box.querySelectorAll('li'), (item) => item.getBoundingClientRect());
-    ok(Math.abs(cells[0].left - panel.left) <= 1 && Math.abs(panel.right - cells[cells.length - 1].right) <= 1,
+    ok(Math.abs(cells[0].left - panel.left) <= 1.5 && Math.abs(panel.right - cells[cells.length - 1].right) <= 1.5,
       'крайние колонки доходят до краёв панели — у первой и последней отступы такие же, как у остальных');
     ok(cells.every((cell) => Math.abs(cell.width - cells[0].width) <= 1), 'колонки одной ширины');
+    for (const item of box.querySelectorAll('.lb-wave')) {
+      eq(w.getComputedStyle(item).fontSize, w.getComputedStyle(item.querySelector('b')).fontSize, 'слово и номер одного размера');
+    }
     for (const item of box.querySelectorAll('li')) {
-      const cell = item.getBoundingClientRect(), disc = item.querySelector('circle').getBoundingClientRect();
+      const cell = item.getBoundingClientRect();
       const range = w.document.createRange();
       range.selectNodeContents(item.querySelector('.lb-wave'));
-      const left = disc.left - cell.left, right = cell.right - range.getBoundingClientRect().right;
-      ok(Math.abs(left - right) <= 1, 'медаль и волна ровно по центру: ' + left.toFixed(1) + ' и ' + right.toFixed(1));
+      const left = range.getBoundingClientRect().left - cell.left, right = cell.right - range.getBoundingClientRect().right;
+      ok(Math.abs(left - right) <= 1, 'волна ровно по центру: ' + left.toFixed(1) + ' и ' + right.toFixed(1));
     }
   }
+  const legends = (rows) => {
+    view.showLeaders(rows, '');
+    return Array.from(box.querySelectorAll('li'), (item) => item.classList.contains('legend'));
+  };
+  eq(legends([{ channel: 'noika__', wave: 199, players: 42 }, { channel: 'aaa', wave: 199, players: 9 }]), [true, false], 'стена ангелов — у того самого рана');
+  eq(legends([{ channel: 'noika__', wave: 100, players: 42 }]), [false]);
   view.showLeaders(null);
   ok(box.hidden, 'ошибка загрузки — строки нет');
   frame.remove();

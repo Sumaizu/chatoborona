@@ -492,6 +492,15 @@ test('гача: частица бога — 0,5%, у кого она есть, �
   eq(seen, 2000);
 });
 
+test('гача: на сотом уровне частица бога выпадает вдвое чаще — за счёт горстки', () => {
+  const count = (options) => {
+    let seen = 0;
+    for (let i = 0; i < 20000; i++) if (spin(() => (i + 0.5) / 20000, 'sniper', options).kind === 'particle') seen += 1;
+    return seen;
+  };
+  eq([count({}), count({ grown: true }), count({ grown: true, particle: true })], [100, 200, 0]);
+});
+
 test('гача: камень класса 30%, первый после стиля 20%, следующие 10% — вместо части горстки, только тому, кому положен', () => {
   eq([STONE_CHANCE.first, STONE_CHANCE.second, STONE_CHANCE.next], [1, 0.2, 0.1]);
   eq(OUTCOMES.find((outcome) => outcome.id === 'stone').color, '#ff2e4d', 'цвет — божественный');
