@@ -1160,6 +1160,8 @@ test('страницы: пока выбирают карту, справа вм�
     w.Date.now = () => newest + 1000;
     await until(() => w.chatoborona.game.state === 'lobby' && !box.hidden, 'список виден');
     ok(box.textContent.includes(PATCHES[0].lines[0]));
+    const days = Array.from(box.querySelectorAll('h4'), (title) => title.textContent);
+    eq(new Set(days).size, days.length, 'за день — один заголовок');
     const at = box.getBoundingClientRect(), effects = w.document.querySelector('.effects').getBoundingClientRect();
     const notes = w.document.getElementById('notes').parentElement.getBoundingClientRect();
     ok(at.top <= effects.top + 1 && at.bottom >= notes.bottom - 1 && at.width >= effects.width - 1, 'закрывает обе плашки');

@@ -615,7 +615,64 @@ test('выбор Х: следующий камень сразу даёт нав�
   stone(ann);
   eq(ann.skills.length, 1, 'такого нет — не взят');
   eq(game.choices.filter((c) => c.login === 'аня').length, 1, 'обычный выбор');
-  eq(ann.wish, 0, 'предвыбор израсходован');
+  eq(ann.wishes, [], 'предвыбор израсходован');
+});
+
+function chooser() {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Аня', 'Лев']) say(game, name, 'привет');
+  toWave(game);
+  const ann = game.members.get('аня'), open = (n) => game.optionsOf({ login: 'аня', cls: ann.cls })[n - 1].skill.id;
+  ann.cls = 'sniper';
+  game._refresh(ann);
+  const stone = (m) => game._apply({ login: m.login, outcome: { kind: 'stone' }, phase: 'spin' });
+  return { game, ann, open, stone, waiting: () => game.choices.filter((c) => c.login === 'аня').length };
+}
+
+test('выбор 1 3 4: камни по порядку дают навыки под этими цифрами', () => {
+  for (const text of ['выбор 1 3 4', 'выбор 1, 3, 4', 'выбор 1,3,4']) {
+    const { game, ann, open, stone, waiting } = chooser();
+    eq(say(game, 'Аня', text), 'prefer');
+    eq(ann.wishes, [1, 3, 4], text);
+    for (const number of [1, 3, 4]) {
+      const option = game.optionsOf({ login: 'аня', cls: ann.cls })[number - 1], had = ann.skills.length, id = open(number);
+      stone(ann);
+      if (option.state === 'open') eq([ann.skills[had], waiting()], [id, 0]);
+      else game.choices = [];
+    }
+    eq(ann.wishes, []);
+  }
+});
+
+test('выбор: «выбор 0» и «выбор отмена» отменяют; новый список заменяет прежний; без цифр — ничего', () => {
+  const { game, ann, stone, waiting } = chooser();
+  for (const text of ['выбор 0', 'выбор отмена', 'Выбор Отмена']) {
+    say(game, 'Аня', 'выбор 1 2');
+    eq(say(game, 'Аня', text), 'prefer');
+    eq(ann.wishes, [], text);
+  }
+  say(game, 'Аня', 'выбор 1 2');
+  say(game, 'Аня', 'выбор 3');
+  eq(ann.wishes, [3]);
+  eq(say(game, 'Аня', 'выбор'), null);
+  eq(say(game, 'Аня', 'выбор сложный'), null);
+  eq(ann.wishes, [3]);
+  say(game, 'Аня', 'выбор 0');
+  stone(ann);
+  eq([ann.skills, waiting()], [[], 1], 'обычный выбор');
+});
+
+test('выбор: камень уже ждёт в очереди — «выбор 2 1» берёт сразу, остальное — следующим камням', () => {
+  const { game, ann, open, stone, waiting } = chooser(), lev = game.members.get('лев');
+  stone(lev);
+  stone(ann);
+  eq(game.choices.map((c) => c.login), ['лев', 'аня']);
+  const wanted = open(2);
+  eq(say(game, 'Аня', 'выбор 2 1'), 'skill');
+  eq([ann.skills, waiting(), ann.wishes], [[wanted], 0, [1]]);
+  eq(game.choices.map((c) => c.login), ['лев'], 'чужой выбор на месте');
+  runFor(game, 1);
 });
 
 test('события: противоположные благословение и проклятие гасят друг друга', () => {

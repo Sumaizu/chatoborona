@@ -23,6 +23,8 @@ export const SUMMIT_EVERY = FINALE.every;
 export const SUMMIT_TIME = 60;
 export const NAP_WAVES = 3;
 const TREASURED = new Set(['legendary', DIVINE.id]);
+const WISHES_MAX = 20;
+const CANCEL = new Set(['0', 'отмена', 'отменить']);
 export const SQUAD = { least: 5, share: 0.5 };
 export const ACTIONS = new Map([
   ['гача', 'spin'],
@@ -326,7 +328,7 @@ export class Game {
       xp: saved ? saved.xp : 0, kills: saved ? saved.kills : 0, assists: saved ? saved.assists : 0,
       paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
-      quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, seat: null, held: null, left: null,
+      quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, wishes: [], seat: null, held: null, left: null,
     };
     member.weapon = makeWeapon(this.random, member.cls);
     this.members.set(login, member);
@@ -381,7 +383,7 @@ export class Game {
     } else if (action === 'skills') {
       done = member ? this.showSkills(member) : null;
     } else if (action === 'prefer') {
-      done = member ? this.prefer(member, Number(amount) || 0) : null;
+      done = member ? this.prefer(member, words.slice(1)) : null;
     } else if (action === 'nap') {
       done = this.nap(member);
     } else if (action === 'reroll') {
@@ -853,9 +855,7 @@ export class Game {
       const choice = { id: ++this._choiceNo, login: member.login, cls: member.cls, left: PICK_TIME, span: PICK_TIME };
       this.choices.push(choice);
       this._emit('stone', { login: member.login });
-      const wish = member.wish || 0;
-      member.wish = 0;
-      if (wish) this._choose(choice, wish - 1);
+      this._grant(member, choice);
       return;
     }
     if (outcome.coins) {
@@ -975,9 +975,24 @@ export class Game {
     this._showChoices();
   }
 
-  prefer(member, number) {
-    member.wish = number;
-    return 'prefer';
+  prefer(member, words) {
+    const parts = words.join(' ').split(/[\s,;]+/).filter(Boolean);
+    if (CANCEL.has(parts[0])) {
+      member.wishes = [];
+      return 'prefer';
+    }
+    const end = parts.findIndex((part) => !/^\d{1,2}$/.test(part));
+    const numbers = (end < 0 ? parts : parts.slice(0, end)).map(Number).filter((number) => number > 0);
+    if (!numbers.length) return null;
+    member.wishes = numbers.slice(0, WISHES_MAX);
+    const choice = this.choices.find((item) => item.login === member.login && item.kind !== 'skills'
+      && (item.kind !== 'reroll' || this.picking.includes(item)));
+    return choice && this._grant(member, choice) || 'prefer';
+  }
+
+  _grant(member, choice) {
+    const wish = member.wishes.shift();
+    return wish ? this._choose(choice, wish - 1) : null;
   }
 
   _choose(choice, index, auto = false) {

@@ -1031,10 +1031,13 @@ export class View {
     if (!patches.length) return;
     this._once('news', patches.map((patch) => patch.at).join(), () => {
       const track = el('div', 'track');
+      let day = '';
       for (const patch of patches) {
-        const list = el('ul');
+        const list = el('ul'), date = PATCH_DAY.format(new Date(patch.at));
         for (const line of patch.lines) list.append(el('li', '', line));
-        track.append(el('h4', '', 'Патч ' + PATCH_DAY.format(new Date(patch.at))), list);
+        if (date !== day) track.append(el('h4', '', 'Патч ' + date));
+        track.append(list);
+        day = date;
       }
       box.textContent = '';
       box.append(track);

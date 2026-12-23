@@ -467,7 +467,8 @@ body {
 .news h3 { color: var(--accent); }
 .news-window { flex: 1; min-height: 0; overflow: hidden; }
 .news h4 { margin: 0 0 4px; font-size: 14px; line-height: 18px; color: var(--ink); }
-.news ul { margin: 0 0 12px; padding: 0; list-style: none; }
+.news ul + h4 { margin-top: 12px; }
+.news ul { margin: 0; padding: 0; list-style: none; }
 .news li { position: relative; margin-bottom: 4px; padding-left: 12px; font-size: 13px; line-height: 16.5px; color: #d9d3ea; }
 .news li::before { content: ""; position: absolute; left: 1px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 
