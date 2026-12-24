@@ -363,7 +363,7 @@ export class Game {
       this._wake(member, cell && this.movable ? cell : null);
     }
     let done = null;
-    if (this.state === 'lobby' && owner && digit >= 1 && digit <= BIOMES.length && OPEN_BIOMES.includes(BIOMES[digit - 1])) {
+    if (this.state === 'lobby' && !picked && (owner || mod) && digit >= 1 && digit <= BIOMES.length && OPEN_BIOMES.includes(BIOMES[digit - 1])) {
       this._placing(BIOMES[digit - 1]);
       done = 'map';
     } else if (picked) {

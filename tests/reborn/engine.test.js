@@ -228,6 +228,19 @@ test('игра: в наборе стример пишет номер карты 
   eq(game.battle.biome, BIOMES[10], 'после набора номер карту не меняет');
 });
 
+test('игра: карту номером выбирает и модератор; если у него открыт выбор класса — цифра идёт туда', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  say(game, 'Мод', 'привет', MOD);
+  game.members.get('мод').coins = REROLL_PRICE;
+  say(game, 'Мод', 'реролл', MOD);
+  runFor(game, 0.2);
+  eq(say(game, 'Мод', '1', MOD), 'reroll');
+  eq(game.state, 'lobby');
+  eq(say(game, 'Мод', '11', MOD), 'map');
+  eq([game.state, game.battle.biome], ['placing', BIOMES[10]]);
+});
+
 test('игра: пока открыты только Луг, Пустыня, Кладбище и Море — случайная карта всегда одна из них', () => {
   eq(OPEN_BIOMES, ['grass', 'graveyard', 'sea', 'desert']);
   const seen = new Set();

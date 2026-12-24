@@ -1296,6 +1296,7 @@ export class Scene {
     if(battle.cemetery)this._onField(ctx,()=>paintHaunt(ctx,battle));
     this._arrows(ctx, battle, still ? 0 : dt);
     this._bubbles(ctx, battle);
+    this._muses(ctx, battle);
     this._standards(ctx, battle);
     this._rods(ctx, battle);
     this._hammers(ctx, battle);
@@ -3776,7 +3777,6 @@ export class Scene {
           0.8 * Math.sin(k * Math.PI));
       }
       if (song) this._notes(ctx, x, y, song, t.x);
-      if (t.muse && this.battle.towers.includes(t.muse)) this._muse(ctx, x, y, t.muse);
     } else if (t.style === 'enchantress') {
       const [hx, hy] = this.clock < act.cast ? this._handAt(t, 14, 10.9) : [x, y];
       glow(ctx, hx, hy, 8, HEAT.azure[0], 0.6);
@@ -3806,21 +3806,71 @@ export class Scene {
     ctx.globalCompositeOperation = 'lighter';
   }
 
-  _muse(ctx, x, y, ally) {
-    const pose = this._pose(ally), tx = at(pose.x), ty = at(pose.y) - (pose.lift || 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.font = '700 8px "Segoe UI Symbol", "Segoe UI", sans-serif';
+  _muses(ctx, battle) {
+    const lit = new Set();
+    ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (let i = 0; i < 2; i++) {
-      const k = (this.clock * 0.6 + i / 2) % 1, lift = Math.sin(k * Math.PI) * 8;
-      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.9;
-      ctx.fillStyle = SPELLS.notes.anthem;
-      ctx.fillText('♪', x + (tx - x) * k, y + (ty - y) * k - lift);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (const t of battle.towers) {
+      if (!t.muse || !battle.towers.includes(t.muse)) continue;
+      const tip = this._muzzle(t), pose = this._pose(t.muse), tx = at(pose.x), ty = at(pose.y) - (pose.lift || 0);
+      this._melody(ctx, at(tip.x), at(tip.y), tx, ty);
+      if (!lit.has(t.muse)) this._inspired(ctx, tx, ty, t.muse.x * 0.37 + t.muse.y * 0.61);
+      lit.add(t.muse);
     }
+    ctx.restore();
+  }
+
+  _note(ctx, sign, x, y, size, alpha) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.font = '700 ' + size + 'px "Segoe UI Symbol", "Segoe UI", sans-serif';
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = 'rgba(66, 32, 6, .9)';
+    ctx.strokeText(sign, x, y);
+    ctx.fillStyle = SPELLS.notes.anthem;
+    ctx.fillText(sign, x, y);
     ctx.globalAlpha = 1;
+  }
+
+  _melody(ctx, x, y, tx, ty) {
+    const len = Math.hypot(tx - x, ty - y) || 1, nx = -(ty - y) / len, ny = (tx - x) / len;
+    const point = (k, line) => {
+      const side = (Math.sin(k * 7 - this.clock * 5) * 2.4 + line * 2.2) * Math.sin(k * Math.PI), lift = Math.sin(k * Math.PI) * 7;
+      return [x + (tx - x) * k + nx * side, y + (ty - y) * k + ny * side - lift];
+    };
     ctx.globalCompositeOperation = 'lighter';
-    glow(ctx, tx, ty, 14, 'rgba(253, 230, 138, 1)', 0.12 + 0.05 * Math.sin(this.clock * 3));
+    for (let line = -1; line <= 1; line++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 14; i++) ctx.lineTo(...point(i / 14, line));
+      ctx.strokeStyle = 'rgba(253, 200, 80, .22)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 240, 180, .75)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+      const k = (this.clock * 0.7 + i / 3) % 1, [px, py] = point(k, 0);
+      this._note(ctx, i % 2 ? '♫' : '♪', px, py, 10, Math.sin(k * Math.PI) * 1.6);
+    }
+  }
+
+  _inspired(ctx, x, y, seed) {
+    const beat = 0.5 + 0.5 * Math.sin(this.clock * 4 + seed);
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, x, y, 25 + 3 * beat, 'rgba(255, 190, 60, 1)', 0.34 + 0.14 * beat);
+    glow(ctx, x, y - 2, 12, 'rgba(255, 240, 180, 1)', 0.22 + 0.1 * beat);
+    for (let i = 0; i < 12; i++) {
+      const k = (this.clock * 0.9 + noise(i, 11)) % 1, spread = (noise(i, 23) - 0.5) * 30 * (1 - 0.35 * k);
+      const sway = Math.sin(this.clock * 3 + i * 1.9) * 1.6;
+      glow(ctx, x + spread + sway, y + 12 - k * 30, 3.6 * (1 - 0.6 * k), 'rgba(255, 214, 110, 1)', 0.9 * Math.sin(k * Math.PI));
+    }
+    for (let i = 0; i < 3; i++) {
+      const k = (this.clock * 0.5 + i / 3 + seed) % 1, side = [-12, 11, -2][i] + Math.sin(this.clock * 2.4 + i * 2) * 2.5;
+      this._note(ctx, i === 1 ? '♫' : '♪', x + side, y + 5 - k * 25, 12, Math.sin(k * Math.PI) * 1.7);
+    }
   }
 
   _handAt(t, mx, my) {

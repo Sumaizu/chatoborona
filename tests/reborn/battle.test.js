@@ -4875,6 +4875,20 @@ test('мясник: раз в 10 секунд крюк летит пару се�
   ok(Math.abs(second - (POWERS.hook.first + POWERS.hook.every)) < 0.2, 'следующий — через 10 секунд');
 });
 
+test('мясник: механика с гигантской турелью крюк не берёт, даже если она появилась, пока крюк летел', () => {
+  const battle = makeBattle(), giant = battle.place(player(), 'mechanic', 15, 1, { runes: ['turret', 'giant'] });
+  const butcher = put(battle, special(battle, 'boss', 'butcher', 1e9), 4);
+  butcher.speed = 0;
+  runFor(battle, POWERS.hook.first + 0.1);
+  eq(butcher.hook, null, 'некого');
+  const small = battle.place(player(), 'mechanic', 12, 1, { runes: ['turret'] });
+  runFor(battle, POWERS.hook.every);
+  ok(butcher.hook && butcher.hook.tower === small, 'обычного — можно');
+  battle.setMods(small, { runes: ['turret', 'giant'] });
+  runFor(battle, POWERS.hook.fly + POWERS.hook.pull);
+  eq([giant.x, giant.y, small.x, small.y], [15, 1, 12, 1], 'оба на своих местах');
+});
+
 test('сон: котёл, жерло и знамя спящего остаются на карте и работают; проснувшийся забирает их себе', () => {
   const battle = makeBattle();
   const witch = forester(battle, 10, 3, ['witch', 'cauldron']), mage = battle.place(player(), 'pyro', 4, 3);

@@ -6,6 +6,8 @@ import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, 
 import { CLASS_BY_ID, PERKS, RUNE_CAPS, baseOf, mastery, mightOf, scaled } from './classes.js';
 import { FARM } from './gacha.js';
 
+const rooted = (t) => t.cls.id === 'mechanic' && t.runes.has('turret') && t.runes.has('giant');
+
 export const MOVE_PAUSE = 1;
 export const BITE_TIME = 1;
 export const ROT = { share: 0.01, boss: 0.003, time: 5 };
@@ -1264,7 +1266,7 @@ export class Battle {
     if (!hook) {
       if (now < mob.skillAt || mob.biting || mob.muteUntil > now || this.covered(mob.x, mob.y)) return;
       mob.skillAt = now + skill.every;
-      const targets = this.towers.filter((t) => (!t.pull || t.pull.end <= now));
+      const targets = this.towers.filter((t) => (!t.pull || t.pull.end <= now) && !rooted(t));
       if (!targets.length) return;
       const tower = targets[Math.floor(this.random() * targets.length)];
       mob.hook = { tower, at: now, lands: now + skill.fly, ends: now + skill.fly + skill.pull, caught: false };
@@ -1272,7 +1274,7 @@ export class Battle {
       return;
     }
     const t = hook.tower;
-    if (!this.towers.includes(t)) {
+    if (!this.towers.includes(t) || !hook.caught && rooted(t)) {
       mob.hook = null;
       return;
     }
