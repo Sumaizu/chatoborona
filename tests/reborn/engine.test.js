@@ -1208,6 +1208,79 @@ test('камень навыка: первый после выбора стиля
   eq(game._stoneDue(member), STONE_CHANCE.next, 'дальше — 5%');
 });
 
+test('камни навыков: пока один крутится или ждёт выбора, выпадает и второй — но не больше, чем положено', () => {
+  const { game } = makeGame();
+  game.open();
+  earth(game, 'Рина');
+  toWave(game);
+  const member = game.members.get('рина');
+  member.xp = xpForLevel(20);
+  eq(game._stoneDue(member), STONE_CHANCE.first);
+  stone(game, 'рина');
+  eq(game._stoneDue(member), STONE_CHANCE.second, 'стиль ещё не выбран, а второй уже может выпасть');
+  game.slots[1] = { id: 98, login: 'рина', outcome: { kind: 'stone' }, phase: 'spin', left: 5, span: 5 };
+  eq(game._stoneDue(member), STONE_CHANCE.next, 'один ждёт, один крутится');
+  stone(game, 'рина');
+  eq(game._stoneDue(member), 0, 'три ступени — больше трёх не выпадет');
+  game.slots[1] = null;
+  eq(game.choices.length, 2);
+  for (let i = 0; i < 2; i++) {
+    const option = game.optionsOf(game.choice).findIndex((item) => item.state === 'open');
+    eq(say(game, 'Рина', String(option + 1)), 'skill', 'выбирает по одному');
+  }
+  eq([member.skills.length, game.choices.length], [2, 0]);
+  eq(game._stoneDue(member), STONE_CHANCE.next, 'остался один');
+});
+
+test('камни навыков: сколько ни крути — не больше положенного на уровне и не больше, чем осталось навыков', () => {
+  for (const [level, most] of [[1, 1], [10, 2], [30, 4], [LEVEL_MAX, 7]]) {
+    const { game } = makeGame({ seed: level });
+    game.open();
+    say(game, 'Аня', 'привет');
+    toWave(game);
+    const ann = game.members.get('аня'), due = game._stoneDue.bind(game);
+    ann.xp = xpForLevel(level);
+    game._stoneDue = (member) => (due(member) ? 1 : 0);
+    game._waitChoice = () => {};
+    ann.coins = PRICE * 20;
+    say(game, 'Аня', 'гача 20');
+    runFor(game, 60);
+    eq(game.choices.length, most, 'уровень ' + level);
+  }
+  const { game } = makeGame();
+  game.open();
+  earth(game, 'Рина');
+  toWave(game);
+  const member = game.members.get('рина');
+  member.xp = xpForLevel(LEVEL_MAX);
+  member.skills = ['geo'];
+  const options = game.optionsOf.bind(game);
+  game.optionsOf = (choice) => options(choice).slice(0, 1);
+  const { skill } = options({ login: 'рина', cls: member.cls })[0];
+  for (let i = 0; i < (skill.max || 1); i++) {
+    ok(game._stoneDue(member) > 0);
+    game.choices.push({ id: 700 + i, login: 'рина', cls: member.cls, left: PICK_TIME, span: PICK_TIME });
+  }
+  eq(game._stoneDue(member), 0, 'навыков больше не осталось');
+});
+
+test('камни навыков: два камня одного игрока — один выбор на экране; «выбор 1 2» берёт оба сразу', () => {
+  const { game } = makeGame({ settings: { webcam: 'none' } });
+  game.open();
+  for (const name of ['Аня', 'Боря']) say(game, name, 'привет');
+  toWave(game);
+  const ann = game.members.get('аня');
+  for (let i = 0; i < TWIN_QUEUE + 2; i++) stone(game, 'аня');
+  game.step(0.1);
+  eq(game.picking.length, 1, 'второй раз тот же игрок не показан');
+  stone(game, 'боря');
+  game.step(0.1);
+  eq(game.panels.map((panel) => panel.map((choice) => choice.login)), [['аня', 'боря']], 'пару ему составляет другой');
+  const wanted = game.optionsOf(game.choice)[0].skill.id;
+  eq(say(game, 'Аня', 'выбор 1 2'), 'skill');
+  eq([ann.skills.length, ann.skills[0], ann.wishes], [2, wanted, []]);
+});
+
 test('камень навыка: первый с 1 уровня (100%), дальше по ступеням 10, 20, 30, 50, 75, 100', () => {
   const { game } = makeGame();
   game.open();
@@ -1217,7 +1290,7 @@ test('камень навыка: первый с 1 уровня (100%), даль
   member.xp = 0;
   eq(game._stoneDue(member), 1, 'с первого уровня — с первой крутки');
   stone(game, 'рина');
-  eq(game._stoneDue(member), 0, 'пока выбор открыт, второй не выпадает');
+  eq(game._stoneDue(member), 0, 'положен один — второй не выпадает');
   game.choices = [];
   member.skills = ['geo'];
   eq(game._stoneDue(member), 0, 'за первую ступень уже взят');

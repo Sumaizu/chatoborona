@@ -823,7 +823,8 @@ export class Game {
       if (!member) continue;
       const left = this.pending >= RUSH.queue ? RUSH.spin : SPIN_TIME, stone = this._stoneDue(member);
       this.slots[i] = { id: ++this._spinNo, login: member.login, outcome: spin(this.random, member.cls,
-        { particle: member.particle, grown: levelOf(member.xp) >= LEVEL_MAX, stone, first: stone > 0 && !member.skills.length }), phase: 'spin', left, span: left };
+        { particle: member.particle, grown: levelOf(member.xp) >= LEVEL_MAX, stone,
+          first: stone > 0 && !member.skills.length && !this._stonesAhead(member) }), phase: 'spin', left, span: left };
       this._emit('spin', { login: member.login });
     }
   }
@@ -898,11 +899,12 @@ export class Game {
     for (const choice of this.picking) {
       if (choice.mate && !this.panels.some((panel) => panel[0].id === choice.mate)) choice.mate = null;
     }
-    const waiting = this.choices.length - this.picking.length;
-    if (this.panels.length < limit && waiting > TWIN_QUEUE) this.choices[this.picking.length].shown = true;
+    const seated = (choice) => this.picking.some((item) => item.login === choice.login);
+    const waiting = this.choices.filter((choice) => !seated(choice));
+    if (this.panels.length < limit && new Set(waiting.map((choice) => choice.login)).size > TWIN_QUEUE) waiting[0].shown = true;
     for (const panel of this.panels) {
       if (panel.length > 1 || !this._styling(panel[0])) continue;
-      const mate = this.choices.find((choice) => !choice.shown && this._styling(choice));
+      const mate = this.choices.find((choice) => !choice.shown && !seated(choice) && this._styling(choice));
       if (!mate) continue;
       this.choices.splice(this.choices.indexOf(mate), 1);
       this.choices.splice(this.choices.indexOf(panel[0]) + 1, 0, Object.assign(mate, { shown: true, mate: panel[0].id }));
@@ -914,13 +916,18 @@ export class Game {
     }
   }
 
+  _stonesAhead(member) {
+    return this.slots.filter((slot) => slot && slot.login === member.login && slot.phase === 'spin'
+      && slot.outcome.kind === 'stone').length + this.choices.filter((c) => c.login === member.login && !c.kind).length;
+  }
+
   _stoneDue(member) {
-    const rolling = this.slots.filter((slot) => slot && slot.login === member.login && slot.phase === 'spin'
-      && slot.outcome.kind === 'stone').length;
-    const waiting = rolling + this.choices.filter((c) => c.login === member.login && c.kind !== 'skills').length;
-    const taken = member.skills.length + waiting;
-    if (waiting || taken >= stonesAt(levelOf(member.xp))) return 0;
-    if (!this.optionsOf({ login: member.login, cls: member.cls }).some((option) => option.state === 'open')) return 0;
+    if (this.choices.some((c) => c.login === member.login && c.kind === 'reroll')) return 0;
+    const ahead = this._stonesAhead(member), taken = member.skills.length + ahead;
+    if (taken >= stonesAt(levelOf(member.xp))) return 0;
+    const open = this.optionsOf({ login: member.login, cls: member.cls }).filter((option) => option.state === 'open');
+    const room = open.reduce((sum, { skill, count }) => sum + (skill.kind === 'style' ? Infinity : (skill.max || 1) - count), 0);
+    if (room <= ahead) return 0;
     if (!taken) return STONE_CHANCE.first;
     return taken === 1 && CLASS_BY_ID.get(member.cls).styles ? STONE_CHANCE.second : STONE_CHANCE.next;
   }
@@ -985,9 +992,10 @@ export class Game {
     const numbers = (end < 0 ? parts : parts.slice(0, end)).map(Number).filter((number) => number > 0);
     if (!numbers.length) return null;
     member.wishes = numbers.slice(0, WISHES_MAX);
-    const choice = this.choices.find((item) => item.login === member.login && item.kind !== 'skills'
-      && (item.kind !== 'reroll' || this.picking.includes(item)));
-    return choice && this._grant(member, choice) || 'prefer';
+    let done = null;
+    for (const choice of this.choices.filter((item) => item.login === member.login && item.kind !== 'skills'
+      && (item.kind !== 'reroll' || this.picking.includes(item)))) done = this._grant(member, choice) || done;
+    return done || 'prefer';
   }
 
   _grant(member, choice) {
