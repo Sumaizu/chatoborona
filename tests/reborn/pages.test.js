@@ -1171,9 +1171,25 @@ test('страницы: пока выбирают карту, справа вм�
     await until(() => box.hidden, 'через три дня патч убран');
     w.Date.now = () => newest + 1000;
     await until(() => !box.hidden, 'снова виден');
-    join(w.chatoborona.game, 'Аня');
-    w.chatoborona.game._placing();
+    const { view, game } = w.chatoborona, pass = (seconds) => {
+      for (let i = 0; i < seconds * 5; i++) {
+        view._newsRoll.at = view.clock - 0.2;
+        view._paintNews(game, []);
+      }
+      return view._newsRoll.y;
+    };
+    const track = box.querySelector('.track'), over = track.offsetHeight - element(w, 'news-window').clientHeight;
+    ok(over > 60, 'список длиннее панели');
+    view._newsRoll = null;
+    view._paintNews(game, []);
+    eq(pass(19), 0, 'двадцать секунд стоит с начала');
+    const moved = pass(6);
+    ok(moved > 20 && moved < 40, 'едет медленно: ' + moved);
+    ok(20 + over / 6 < 180, 'за набор успевает показаться целиком: ' + over);
+    join(game, 'Аня');
+    game._placing();
     await until(() => box.hidden, 'карта выбрана — списка нет');
+    eq(view._newsRoll, null, 'в следующем наборе — снова с начала');
   } finally {
     w.Date.now = real;
     frame.remove();

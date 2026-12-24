@@ -68,7 +68,8 @@ const STATUS = {
   ascend: 'Парагон!',
   summit: 'Победа!',
 };
-const EFFECTS_ROLL = { speed: 18, wait: 2.5 };
+const EFFECTS_ROLL = { speed: 18, back: 18, top: 2.5, wait: 2.5 };
+const NEWS_ROLL = { speed: 6, back: 150, top: 20, wait: 8 };
 const MAGE_SAYS = {
   tsunami: ['Цунами!', '#7dd3fc'],
   eye: ['Око бури: мобы отброшены', '#99f6e4'],
@@ -1028,6 +1029,7 @@ export class View {
   _paintNews(game, panels) {
     const patches = game.state === 'lobby' && !panels[0] ? freshPatches(Date.now()) : [], box = $('news-window');
     $('news').hidden = !patches.length;
+    if (game.state !== 'lobby') this._newsRoll = null;
     if (!patches.length) return;
     this._once('news', patches.map((patch) => patch.at).join(), () => {
       const track = el('div', 'track');
@@ -1041,9 +1043,10 @@ export class View {
       }
       box.textContent = '';
       box.append(track);
-      this._newsRoll = this._newRoll();
+      this._newsRoll = null;
     });
-    const track = box.firstChild, y = this._roll(this._newsRoll, track.offsetHeight - box.clientHeight);
+    this._newsRoll = this._newsRoll || this._newRoll(NEWS_ROLL);
+    const track = box.firstChild, y = this._roll(this._newsRoll, track.offsetHeight - box.clientHeight, true);
     track.style.transform = 'translateY(' + -y + 'px)';
   }
 
@@ -1089,8 +1092,8 @@ export class View {
     track.style.transform = 'translateY(' + -y + 'px)';
   }
 
-  _newRoll() {
-    return { y: 0, dir: 1, wait: EFFECTS_ROLL.wait, at: this.clock };
+  _newRoll(pace = EFFECTS_ROLL) {
+    return { y: 0, dir: 1, wait: pace.top, at: this.clock, pace };
   }
 
   _roll(roll, overflow, smooth = false) {
@@ -1098,15 +1101,15 @@ export class View {
     const dt = Math.max(0, Math.min(0.25, this.clock - roll.at));
     roll.at = this.clock;
     if (over <= 0) {
-      Object.assign(roll, { y: 0, dir: 1, wait: EFFECTS_ROLL.wait });
+      Object.assign(roll, { y: 0, dir: 1, wait: roll.pace.top });
     } else if (roll.wait > 0) {
       roll.wait -= dt;
     } else {
-      roll.y += roll.dir * EFFECTS_ROLL.speed * dt;
+      roll.y += (roll.dir > 0 ? roll.pace.speed : -roll.pace.back) * dt;
       if (roll.y >= over || roll.y <= 0) {
         roll.y = Math.max(0, Math.min(over, roll.y));
         roll.dir = -roll.dir;
-        roll.wait = EFFECTS_ROLL.wait;
+        roll.wait = roll.dir > 0 ? roll.pace.top : roll.pace.wait;
       }
     }
     return smooth ? Math.min(roll.y, over) : Math.round(Math.min(roll.y, over));
