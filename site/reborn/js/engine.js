@@ -9,15 +9,10 @@ import { LASTING, effectOf, rollEvent } from './events.js';
 
 export const DEVELOPER = 'sumaizu';
 export const HELPER = 'seruka';
-export const COMMANDS = new Map([
-  ['!чатоборона-пауза', 'pause'],
-  ['!чатоборона-дальше', 'next'],
-  ['!чатоборона-заново', 'restart'],
-  ['!чатоборона-сброс', 'reset'],
-  ['!чатоборона', 'rules'],
-  ['!чатоборона-ускорить', 'faster'],
-  ['!чатоборона-замедлить', 'slower'],
-]);
+const CONTROLS = [['пауза', 'pause'], ['дальше', 'next'], ['заново', 'restart'], ['сброс', 'reset'], ['ускорить', 'faster'],
+  ['замедлить', 'slower']];
+export const COMMANDS = new Map([['!чатоборона', 'rules']]
+  .concat(CONTROLS.map(([word, action]) => ['!' + word, action]), CONTROLS.map(([word, action]) => ['!чатоборона-' + word, action])));
 export const SPEED_WORDS = new Map([['ускорить', 'faster'], ['замедлить', 'slower']]);
 export const SPEED_MAX = 5;
 export const SUMMIT_EVERY = FINALE.every;
@@ -358,7 +353,7 @@ export class Game {
     const cell = action ? null : parseCell(message);
     const move = action || cell ? null : parseMove(message);
     const amount = rest.find((part) => /^\d+$/.test(part) || part === 'все');
-    const control = COMMANDS.get(readWord(word, CONTROL_WORDS, !rest.length)) || SPEED_WORDS.get(readWord(bare, PACE_WORDS, !rest.length));
+    const control = COMMANDS.get(readWord(word, CONTROL_WORDS, word[0] === '!' && !rest.length)) || SPEED_WORDS.get(readWord(bare, PACE_WORDS, !rest.length));
     const owner = (Boolean(this.s.channel) && login === this.s.channel) || login === DEVELOPER;
     const other = owner && word[0] === '@' ? this._named(word.slice(1).replace(/[,:]+$/, '')) : null;
     const asked = other ? ACTIONS.get(readWord(next.replace(/^!/, ''), ACTION_WORDS)) : null;

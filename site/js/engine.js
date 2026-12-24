@@ -8,15 +8,10 @@ import { LASTING, effectOf, rollEvent } from './events.js';
 
 export const DEVELOPER = 'sumaizu';
 export const HELPER = 'seruka';
-export const COMMANDS = new Map([
-  ['!чатоборона-пауза', 'pause'],
-  ['!чатоборона-дальше', 'next'],
-  ['!чатоборона-заново', 'restart'],
-  ['!чатоборона-сброс', 'reset'],
-  ['!чатоборона', 'rules'],
-  ['!чатоборона-ускорить', 'faster'],
-  ['!чатоборона-замедлить', 'slower'],
-]);
+const CONTROLS = [['пауза', 'pause'], ['дальше', 'next'], ['заново', 'restart'], ['сброс', 'reset'], ['ускорить', 'faster'],
+  ['замедлить', 'slower']];
+export const COMMANDS = new Map([['!чатоборона', 'rules']]
+  .concat(CONTROLS.map(([word, action]) => ['!' + word, action]), CONTROLS.map(([word, action]) => ['!чатоборона-' + word, action])));
 export const SPEED_WORDS = new Map([['ускорить', 'faster'], ['замедлить', 'slower']]);
 export const SPEED_MAX = 3;
 export const SUMMIT_EVERY = FINALE.every;

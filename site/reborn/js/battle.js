@@ -2277,7 +2277,7 @@ export class Battle {
   }
 
   _minis(now) {
-    const s = MECH.miniTurret;
+    const s = MECH.miniTurret, lead = this.packLead ? 1 + WOLF.pack.boost : 1;
     this.minis = this.minis.filter((mini) => this.towers.includes(mini.tower)
       && Math.max(Math.abs(mini.x - mini.tower.x), Math.abs(mini.y - mini.tower.y)) === 1
       && mini.n < (mini.tower.style === 'turret' ? mini.tower.stacks.get('miniTurret') || 0 : 0));
@@ -2294,9 +2294,9 @@ export class Battle {
     for (const mini of this.minis) {
       const t = mini.tower, target = t.aimAt;
       if (!target || target.dead || now < mini.next) continue;
-      mini.next = now + s.every / Math.max(FLOOR, 1 + t.boost.rate);
+      mini.next = now + s.every / (lead * Math.max(FLOOR, 1 + t.boost.rate));
       mini.angle = Math.atan2(target.x - mini.cx, -(target.y - mini.cy));
-      shoot(this, t, target, { mul: s.mul, from: { x: mini.cx, y: mini.cy } });
+      shoot(this, t, target, { mul: s.mul * lead, from: { x: mini.cx, y: mini.cy } });
     }
   }
 
@@ -2404,7 +2404,9 @@ export class Battle {
   }
 
   _packOf(t) {
-    return t.runes.has('pack') ? WOLF.pack.per * this.drones.length : 0;
+    if (!t.runes.has('pack')) return 0;
+    const own = this.towers.filter((ally) => ally.style === 'kraken' || heavyGun(ally)).length;
+    return WOLF.pack.per * (this.drones.length + this.minis.length + own);
   }
 
   _buffs(now) {

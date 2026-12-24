@@ -276,7 +276,7 @@ const SPELLS = { wave: 7, chord: '94, 234, 212', shock: '251, 191, 36', lute: 'r
 const HOLY_LIGHT = { core: 'rgba(255, 251, 230, 1)', warm: 'rgba(253, 224, 120, 1)', ray: 'rgba(255, 244, 200, ',
   motes: 5, wave: 4 };
 const HOVER = { lift: 4, bob: 1.5, rate: 1.2, frames: [4, 5, 6, 7, 0, 1, 2, 3], shadow: 0.45 };
-const MANTRA_LOOKS = { mantraSpeed: '247, 180, 82', mantraPower: '220, 92, 53', mantraRange: '64, 181, 165' };
+const MANTRA_LOOKS = { mantraSpeed: '255, 176, 32', mantraPower: '240, 72, 32', mantraRange: '20, 205, 180' };
 const STAFF_ROD = { rear: [21.4, 18.6], wide: 1.4, cap: 3.2, reach: 0.4, back: 0.3, lunge: 2.2 };
 const HOLY_BLADE = ['#8a6410', '#e0b43a', '#fffbe6', '#f5d77a', '#8a6410'];
 const RED_BLADE = ['#7f1d1d', '#dc2626', '#fecaca', '#ef4444', '#7f1d1d'];
@@ -1043,6 +1043,17 @@ function rim(ctx, x, y, r, rgb, alpha) {
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.arc(x, y, r * 1.04, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function halo(ctx, x, y, r, rgb, alpha) {
+  const fill = ctx.createRadialGradient(x, y, 0, x, y, r * 1.1);
+  for (const [at, part] of [[0, 0.1], [0.4, 0.18], [0.65, 0.42], [0.82, 0.95], [0.88, 1], [0.94, 0.55], [1, 0]]) {
+    fill.addColorStop(at, 'rgba(' + rgb + ', ' + alpha * part + ')');
+  }
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.1, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -4356,10 +4367,11 @@ export class Scene {
     };
     const looks = master ? [tint(0)] : own.map((id) => MANTRA_LOOKS[id]);
     ctx.save();
+    looks.forEach((rgb) => halo(ctx, x, y, r, rgb, 0.5 / Math.sqrt(looks.length)));
     ctx.globalCompositeOperation = 'lighter';
     looks.forEach((rgb, n) => {
-      glow(ctx, x, y, r, 'rgba(' + rgb + ', 1)', (0.09 + 0.03 * Math.sin(this.clock * 1.6 + seed + n)) / looks.length);
-      rim(ctx, x, y, r * (1 - n * 0.025), rgb, 0.20);
+      glow(ctx, x, y, r, 'rgba(' + rgb + ', 1)', (0.16 + 0.04 * Math.sin(this.clock * 1.6 + seed + n)) / looks.length);
+      rim(ctx, x, y, r * (1 - n * 0.025), rgb, 0.2);
     });
     for(let i=0;i<own.length;i++){
       const a=this.clock*.84+i*Math.PI*2/own.length;

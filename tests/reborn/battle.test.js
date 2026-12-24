@@ -2337,6 +2337,43 @@ test('вожак стаи: питомцы всех +30% к скорости, а�
   near(led.battle._wolfRate(wolf), 1 + WOLF.pack.per * pets);
 });
 
+test('вожак стаи: турели механика — питомцы; маленькие он усиливает, гигантскую только считает', () => {
+  const shots = (lead) => {
+    const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'miniTurret', 'miniTurret']);
+    const wolf = lead ? storm(battle, 2, 1, ['raiju', 'pack']) : null, mob = walker(battle, 11, 1e9);
+    still(mob);
+    battle.step(TICK);
+    const mini = battle.minis[0];
+    mini.next = 0;
+    t.aimAt = mob;
+    battle._minis(battle.time);
+    return { battle, wolf, gap: mini.next - battle.time, t };
+  };
+  const plain = shots(false), led = shots(true);
+  eq(led.battle.minis.length, 2);
+  near(led.battle._packOf(led.wolf), WOLF.pack.per * 2);
+  near(plain.gap, MECH.miniTurret.every);
+  near(led.gap, MECH.miniTurret.every / (1 + WOLF.pack.boost), 'стреляют чаще');
+  led.battle.setMods(led.t, { runes: ['turret', 'giant'] });
+  led.battle.step(TICK);
+  near(led.battle._packOf(led.wolf), WOLF.pack.per, 'гигантская — один питомец');
+});
+
+test('вожак стаи: щупальца каждого кракена — один питомец, сколько бы их ни было, в воде и на суше', () => {
+  const lake = [];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 8; x++) lake.push([x, y]);
+  const battle = mapWith({ lake }), wolf = storm(battle, 12, 2, ['raiju', 'pack']);
+  eq(battle._packOf(wolf), 0);
+  for (let i = 0; i < 3; i++) battle.place(player(), 'frost', 1 + i * 2, 2, { runes: ['kraken'] });
+  runFor(battle, 1);
+  ok(battle.arms.length > 3, 'щупалец больше, чем кракенов: ' + battle.arms.length);
+  near(battle._packOf(wolf), WOLF.pack.per * 3);
+  const dry = battle.place(player(), 'frost', 15, 2, { runes: ['kraken'] });
+  near(battle._packOf(wolf), WOLF.pack.per * 4);
+  battle.leave(dry);
+  near(battle._packOf(wolf), WOLF.pack.per * 3, 'ушёл — не считается');
+});
+
 test('громоотвод срабатывает не чаще раза в секунду, от чего бы ни ударило', () => {
   const battle = makeBattle(), a = storm(battle, 4, 4, ['rod']), b = storm(battle, 16, 4, ['rod']);
   battle.step(TICK);

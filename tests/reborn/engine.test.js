@@ -1,6 +1,6 @@
 import { test, eq, ok, no } from './harness.js';
 import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixtures.js';
-import { HELPER, SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
+import { COMMANDS, HELPER, SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
   QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, NAP_WAVES, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
 import { FAMILY_BY_ID, LEVEL_MAX, crowdFactor, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
@@ -1871,4 +1871,27 @@ test('события игры доходят до слушателей (по н�
   game.open();
   say(game, 'Гоша', 'привет');
   ok(heard.length > 0 && heard.includes('join'), heard.join(', '));
+});
+
+test('команды стримера: короткие и прежние, с названием игры, действуют одинаково', () => {
+  for (const prefix of ['!', '!чатоборона-']) {
+    const { game } = makeGame();
+    game.open();
+    say(game, 'Зритель', prefix + 'пауза');
+    no(game.paused, 'зрителю нельзя');
+    say(game, 'Мод', 'пауза', MOD);
+    no(game.paused, 'без восклицательного знака — просто слово');
+    say(game, 'Мод', prefix + 'пауза', MOD);
+    ok(game.paused, prefix);
+    say(game, 'Мод', prefix + 'пауза', MOD);
+    no(game.paused);
+    say(game, 'Мод', prefix + 'ускорить', MOD);
+    eq(game.speed, 2);
+    say(game, 'Мод', prefix + 'замедлить', MOD);
+    eq(game.speed, 1);
+    const before = game.state;
+    say(game, 'Мод', 'дальше', MOD);
+    eq(game.state, before);
+  }
+  for (const word of ['дальше', 'заново', 'сброс']) eq(COMMANDS.get('!' + word), COMMANDS.get('!чатоборона-' + word), word);
 });

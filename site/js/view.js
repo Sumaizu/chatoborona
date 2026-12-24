@@ -810,7 +810,7 @@ export class View {
       .filter((m) => m.tower).map((m) => ({ login: m.login, name: m.name, kills: m.tower.run.kills,
         assists: m.tower.run.assists })) } : game.results;
     $('over-next').textContent = summit ? 'Игра завершится сама через ' + clockText(game.left) + '. Хотите испытать '
-      + 'себя и продолжить — напишите !чатоборона-дальше' : 'Новая игра через ' + clockText(game.left);
+      + 'себя и продолжить — напишите !дальше' : 'Новая игра через ' + clockText(game.left);
     this._once('over', JSON.stringify([summit, results]), () => {
       $('over-title').textContent = results.victory ? 'Победа!' : 'Оборона пала';
       $('over').classList.toggle('win', Boolean(results.victory));

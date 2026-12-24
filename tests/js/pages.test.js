@@ -372,7 +372,7 @@ test('страницы: !чатоборона в оверлее — правил
   await until(() => game.state === 'lobby', 'набор');
   game.feed('Мод', '!чатоборона', { login: 'мод', mod: true });
   await until(() => !element(w, 'rules-board').hidden, 'правила на экране');
-  ok(text(w, 'rules-board').includes('!чатоборона-пауза') && text(w, 'rules-board').includes('Команды для зрителей'));
+  ok(text(w, 'rules-board').includes('!пауза') && text(w, 'rules-board').includes('Команды для зрителей'));
   no(text(w, 'rules-board').includes('[object'), 'в тексте нет «[object Object]»');
   ok(element(w, 'pause').hidden, 'вместо обычного экрана паузы');
   eq(w.getComputedStyle(element(w, 'rules-text')).columnCount, '2');
@@ -460,9 +460,9 @@ test('страницы: главная — без канала просит ка
   element(w, 'news-x').click();
   no(element(w, 'news').open, 'и крестик тоже');
   element(w, 'open-rules').click();
-  ok(text(w, 'rules').includes('Ссылка для OBS') && text(w, 'rules').includes('!чатоборона-пауза'));
+  ok(text(w, 'rules').includes('Ссылка для OBS') && text(w, 'rules').includes('!пауза'));
   no(text(w, 'rules').includes('[object'), 'в тексте нет «[object Object]»');
-  ok(text(w, 'rules').includes('написать !чатоборона-дальше — ещё сто волн'));
+  ok(text(w, 'rules').includes('написать !дальше — ещё сто волн'));
   element(w, 'rules-close').click();
   no(element(w, 'rules').open, 'кнопка «Закрыть» закрывает');
   w.document.getElementById('rules').showModal();
