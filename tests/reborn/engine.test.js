@@ -959,6 +959,27 @@ test('ускорить и замедлить: только стример и м�
   eq(game.speed, 4, 'скорость остаётся и в новой игре');
 });
 
+test('скорость с цифрой: стример, модераторы и Sumaizu, от 1 до 5', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  eq(say(game, 'Зритель', 'скорость 3'), null, 'зрителю нельзя');
+  eq(game.speed, 1);
+  eq(say(game, 'Мод', 'скорость 3', MOD), 'speed');
+  eq(game.speed, 3);
+  eq(say(game, 'Sumaizu', 'скорость 5'), 'speed', 'на чужом канале и без модерки');
+  eq(game.speed, 5);
+  for (const [text, speed] of [['!скорость 1', 1], ['crjhjcnm 4', 4], ['скорость 2\\', 2], ['скорсть 5', 5], ['Скорость 1', 1]]) {
+    say(game, 'Мод', text, MOD);
+    eq(game.speed, speed, text);
+  }
+  for (const text of ['скорость 0', 'скорость 6', 'скорость 33', 'скорость', 'скорость 3 нужна', 'какая скорость 3', 'скорость 1']) {
+    eq(say(game, 'Мод', text, MOD), null, text);
+    eq(game.speed, 1, text);
+  }
+  game.configure(Object.assign({}, game.s, { chat_commands: false }));
+  eq(say(game, 'Мод', 'скорость 3', MOD), null, 'команды выключены в настройках');
+});
+
 test('каждая сотая волна — победа: минута на экране, сама заканчивается, «!чатоборона-дальше» — ещё сто волн', () => {
   const { game } = makeGame();
   game.open();

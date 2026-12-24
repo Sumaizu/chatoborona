@@ -15,6 +15,7 @@ export const COMMANDS = new Map([['!чатоборона', 'rules']]
   .concat(CONTROLS.map(([word, action]) => ['!' + word, action]), CONTROLS.map(([word, action]) => ['!чатоборона-' + word, action])));
 export const SPEED_WORDS = new Map([['ускорить', 'faster'], ['замедлить', 'slower']]);
 export const SPEED_MAX = 5;
+const PACE = ['скорость'];
 export const SUMMIT_EVERY = FINALE.every;
 export const SUMMIT_TIME = 60;
 export const NAP_WAVES = 3;
@@ -256,18 +257,19 @@ export class Game {
     return true;
   }
 
-  faster() {
-    if (this.speed >= SPEED_MAX) return false;
-    this.speed += 1;
-    this._emit('speed', { speed: this.speed });
+  setSpeed(speed) {
+    if (speed === this.speed || speed < 1 || speed > SPEED_MAX) return false;
+    this.speed = speed;
+    this._emit('speed', { speed });
     return true;
   }
 
+  faster() {
+    return this.setSpeed(this.speed + 1);
+  }
+
   slower() {
-    if (this.speed <= 1) return false;
-    this.speed -= 1;
-    this._emit('speed', { speed: this.speed });
-    return true;
+    return this.setSpeed(this.speed - 1);
   }
 
   restart() {
@@ -353,7 +355,9 @@ export class Game {
     const cell = action ? null : parseCell(message);
     const move = action || cell ? null : parseMove(message);
     const amount = rest.find((part) => /^\d+$/.test(part) || part === 'все');
-    const control = COMMANDS.get(readWord(word, CONTROL_WORDS, word[0] === '!' && !rest.length)) || SPEED_WORDS.get(readWord(bare, PACE_WORDS, !rest.length));
+    const pace = words.length === 2 && /^[1-9]$/.test(trimJunk(next)) && readWord(bare, PACE, true) ? Number(trimJunk(next)) : 0;
+    const control = pace ? 'speed' : COMMANDS.get(readWord(word, CONTROL_WORDS, word[0] === '!' && !rest.length))
+      || SPEED_WORDS.get(readWord(bare, PACE_WORDS, !rest.length));
     const owner = (Boolean(this.s.channel) && login === this.s.channel) || login === DEVELOPER;
     const other = owner && word[0] === '@' ? this._named(word.slice(1).replace(/[,:]+$/, '')) : null;
     const asked = other ? ACTIONS.get(readWord(next.replace(/^!/, ''), ACTION_WORDS)) : null;
@@ -374,7 +378,7 @@ export class Game {
     } else if (picked) {
       done = this._choose(choice, picked - 1);
     } else if (control) {
-      done = this._allowed(control, mod, login) ? this._control(control) : null;
+      done = this._allowed(control, mod, login) ? this._control(control, pace) : null;
     } else if (action === 'spin') {
       done = this.order(member, Math.min(SPIN_LIMIT, count));
     } else if (asked === 'card') {
@@ -531,7 +535,8 @@ export class Game {
     return total;
   }
 
-  _control(command) {
+  _control(command, pace) {
+    if (command === 'speed') return this.setSpeed(pace) ? 'speed' : null;
     if (command === 'pause') return this.pause() ? 'pause' : null;
     if (command === 'rules') return this.showRules() ? 'rules' : null;
     if (command === 'next') return this.next() ? 'next' : null;
