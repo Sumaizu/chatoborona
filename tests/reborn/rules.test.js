@@ -14,14 +14,18 @@ import { ASCEND_AT, BOONS, DIVINE, OUTCOMES, RARITIES, TIER_STEPS, boonMods, boo
   weaponPower, weaponTitle } from '../../site/reborn/js/gacha.js';
 import { clean, fromQuery, toQuery, DEFAULTS } from '../../site/reborn/js/config.js';
 
-test('клетка: буква и число в любом порядке, латинские двойники', () => {
+test('клетка: буква и число в любом порядке, английская раскладка и лишние знаки в конце', () => {
   eq(parseCell('к7'), { x: 9, y: 6 });
   eq(parseCell('!К7'), { x: 9, y: 6 });
-  eq(parseCell('k7'), { x: 9, y: 6 });
+  eq(parseCell('r7'), { x: 9, y: 6 });
   eq(parseCell('7к'), { x: 9, y: 6 });
   eq(parseCell(' б 3 '), { x: 1, y: 2 });
   eq(parseCell('ф20'), { x: 19, y: 19 });
-  eq(parseCell('A1'), { x: 0, y: 0 });
+  eq(parseCell('F1'), { x: 0, y: 0 });
+  const keys = 'f,dult;pbrkvyjghcnea';
+  Array.from(keys).forEach((key, x) => eq(parseCell(key + '5'), { x, y: 4 }, key));
+  for (const text of ['а1\\', 'а1.', 'f1]', 'а1ъ', '1а/']) eq(parseCell(text), { x: 0, y: 0 }, text);
+  for (const text of ['<3', ':3', '7,', '7;', 'встань на а3']) eq(parseCell(text), null, text);
   eq(cellName(9, 6), 'К7');
 });
 

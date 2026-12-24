@@ -1,4 +1,5 @@
 import { Battle, flier } from './battle.js';
+import { readWord, trimJunk } from './typing.js';
 import { BIOMES, OPEN_BIOMES, makeMap, parseCell, parseMove } from './field.js';
 import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, roleOf, skillOf, skinOf, stonesAt } from './classes.js';
 import { FINALE, LEVEL_MAX, SLEEP_AFTER, SLEEP_IDLE, TICK, levelOf, rollTempo, waveReward } from './balance.js';
@@ -24,7 +25,8 @@ export const SUMMIT_TIME = 60;
 export const NAP_WAVES = 3;
 const TREASURED = new Set(['legendary', DIVINE.id]);
 const WISHES_MAX = 20;
-const CANCEL = new Set(['0', 'отмена', 'отменить']);
+const CANCEL = ['0', 'отмена', 'отменить'];
+const ALL = ['все', 'всё'];
 export const SQUAD = { least: 5, share: 0.5 };
 export const ACTIONS = new Map([
   ['гача', 'spin'],
@@ -36,6 +38,10 @@ export const ACTIONS = new Map([
   ['выбор', 'prefer'],
   ['сон', 'nap'],
 ]);
+const ACTION_WORDS = Array.from(ACTIONS.keys());
+const LOOSE_WORDS = ACTION_WORDS.filter((word) => word !== 'сон');
+const CONTROL_WORDS = Array.from(COMMANDS.keys());
+const PACE_WORDS = Array.from(SPEED_WORDS.keys());
 export const STARS = new Map([
   ['sumaizu', 'rainbow'],
   ['sukoshissrb', 'white'],
@@ -344,21 +350,25 @@ export class Game {
     login = String(login || name).toLowerCase();
     if (!name || !message || this._ignored(login)) return null;
     if (this.state === 'stopped') return null;
-    const words = message.toLowerCase().split(/\s+/), word = words[0];
-    const action = ACTIONS.get(word.replace(/^!/, '')), cell = action ? null : parseCell(message);
+    const words = message.toLowerCase().split(/\s+/), word = words[0], bare = word.replace(/^!/, ''), next = words[1] || '';
+    const tail = (loose) => words.slice(1).map((part) => (readWord(part, ALL, loose) ? 'все' : readWord(part, CANCEL) || trimJunk(part)));
+    const guess = tail(true), brief = guess.every((part) => part === 'все' || CANCEL.includes(part) || /^[\d,;]*$/.test(part));
+    const rest = brief ? guess : tail(false);
+    const action = ACTIONS.get(readWord(bare, ACTION_WORDS) || brief && readWord(bare, LOOSE_WORDS, true));
+    const cell = action ? null : parseCell(message);
     const move = action || cell ? null : parseMove(message);
-    const amount = words.slice(1).find((part) => /^\d+$/.test(part) || part === 'все' || part === 'всё');
-    const control = COMMANDS.get(word) || SPEED_WORDS.get(word.replace(/^!/, ''));
+    const amount = rest.find((part) => /^\d+$/.test(part) || part === 'все');
+    const control = COMMANDS.get(readWord(word, CONTROL_WORDS, !rest.length)) || SPEED_WORDS.get(readWord(bare, PACE_WORDS, !rest.length));
     const owner = (Boolean(this.s.channel) && login === this.s.channel) || login === DEVELOPER;
     const other = owner && word[0] === '@' ? this._named(word.slice(1).replace(/[,:]+$/, '')) : null;
-    const asked = other ? ACTIONS.get((words[1] || '').replace(/^!/, '')) : null;
-    const all = amount === 'все' || amount === 'всё', count = all ? Infinity : Math.max(1, Number(amount) || 1);
+    const asked = other ? ACTIONS.get(readWord(next.replace(/^!/, ''), ACTION_WORDS)) : null;
+    const all = amount === 'все', count = all ? Infinity : Math.max(1, Number(amount) || 1);
     const member = this.join(login, name, { color, cell: cell && this.movable ? cell : null });
-    const digit = words.length === 1 && /^\d{1,2}$/.test(word) ? Number(word) : 0;
+    const number = (part) => (/^\d{1,2}$/.test(trimJunk(part)) ? Number(trimJunk(part)) : 0), digit = words.length === 1 ? number(word) : 0;
     const stones = this.picking.filter((item) => item.kind !== 'skills');
     const mine = member && digit ? stones.find((item) => item.login === member.login) : null;
-    const theirs = other && /^\d{1,2}$/.test(words[1] || '') ? stones.find((item) => item.login === other.login) : null;
-    const choice = mine || theirs || null, picked = mine ? digit : theirs ? Number(words[1]) : 0;
+    const theirs = other && number(next) ? stones.find((item) => item.login === other.login) : null;
+    const choice = mine || theirs || null, picked = mine ? digit : theirs ? number(next) : 0;
     if (member && (action && action !== 'nap' || cell || control || asked && asked !== 'nap' || picked || move && owner)) {
       this._wake(member, cell && this.movable ? cell : null);
     }
@@ -983,8 +993,8 @@ export class Game {
   }
 
   prefer(member, words) {
-    const parts = words.join(' ').split(/[\s,;]+/).filter(Boolean);
-    if (CANCEL.has(parts[0])) {
+    const parts = words.join(' ').split(/[\s,;]+/).map(trimJunk).filter(Boolean);
+    if (parts.length && readWord(parts[0], CANCEL)) {
       member.wishes = [];
       return 'prefer';
     }

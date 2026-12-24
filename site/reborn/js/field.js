@@ -1,3 +1,5 @@
+import { swapLayout, trimJunk } from './typing.js';
+
 export const SIZE = 20;
 export const LETTERS = 'АБВГДЕЖЗИКЛМНОПРСТУФ';
 
@@ -36,20 +38,18 @@ const RELICS = { volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'hous
 export const BIOMES = ['grass', 'volcano', 'swamp', 'snow', 'desert', 'graveyard', 'jungle', 'canyon', 'cave', 'ruins',
   'sea', 'sky'];
 export const OPEN_BIOMES = ['grass', 'graveyard', 'sea', 'desert'];
-const LOOKALIKE = new Map([['a', 'а'], ['b', 'в'], ['e', 'е'], ['k', 'к'], ['m', 'м'], ['h', 'н'], ['o', 'о'],
-  ['p', 'р'], ['c', 'с'], ['t', 'т'], ['y', 'у']]);
 const LOWER = LETTERS.toLowerCase();
 
 export const cellName = (x, y) => LETTERS[x] + (y + 1);
 export const inside = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
 
 export function parseCell(text) {
-  const raw = String(text == null ? '' : text).trim().toLowerCase().replace(/^!/, '').replace(/\s+/g, '');
+  const raw = trimJunk(String(text == null ? '' : text).trim().toLowerCase().replace(/^!/, '').replace(/\s+/g, '')).replace(/(\d)[ъэ]$/, '$1');
   const match = /^(\D)(\d{1,2})$/u.exec(raw) || /^(\d{1,2})(\D)$/u.exec(raw);
   if (!match) return null;
   const letter = /\d/.test(match[1]) ? match[2] : match[1];
   const number = Number(/\d/.test(match[1]) ? match[1] : match[2]);
-  const x = LOWER.indexOf(LOOKALIKE.has(letter) ? LOOKALIKE.get(letter) : letter);
+  const x = /[:<>"]/.test(letter) ? -1 : LOWER.indexOf(swapLayout(letter));
   if (x < 0 || number < 1 || number > SIZE) return null;
   return { x, y: number - 1 };
 }

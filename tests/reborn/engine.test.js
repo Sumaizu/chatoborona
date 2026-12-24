@@ -631,6 +631,58 @@ test('выбор Х: следующий камень сразу даёт нав�
   eq(ann.wishes, [], 'предвыбор израсходован');
 });
 
+test('команды: английская раскладка, лишние знаки и мелкие опечатки', () => {
+  const { game } = makeGame({ settings: { channel: 'streamer' } });
+  game.open();
+  say(game, 'Аня', 'привет');
+  toWave(game);
+  const ann = game.members.get('аня'), spins = (text, expected) => {
+    Object.assign(ann, { coins: PRICE * 5 });
+    game.queue = [];
+    say(game, 'Аня', text);
+    eq(Math.round(5 - ann.coins / PRICE), expected, text);
+  };
+  for (const text of ['ufxf', 'UFXF', '!ufxf', 'гача\\', 'гачаа', 'агча', 'гачаъ']) spins(text, 1);
+  for (const text of ['гача все\\', 'ufxf dct', 'ufxf dc`', 'гача все.', 'гача всее', 'гача всеъ', 'гачаа все']) spins(text, 5);
+  for (const text of ['гача 2\\', 'ufxf 2', 'гача 2.']) spins(text, 2);
+  for (const text of ['гача \\', 'гача вес какой-то']) spins(text, 1);
+  for (const text of ['встань на А3 и напиши гача все', 'а ты гача все', 'дача', 'гачи', 'гача?', 'удача', 'ну гача', 'гачаа это весело', 'b ufxf']) spins(text, 0);
+  const at = [ann.tower.x, ann.tower.y];
+  say(game, 'Аня', 'встань на А3 и напиши гача все');
+  eq([ann.tower.x, ann.tower.y], at, 'и не ходит');
+  for (const text of ['ds,jh 1 3', 'выбор 1 3\\', 'выбр 1 3', 'выбор 1,3.']) {
+    ann.wishes = [];
+    eq(say(game, 'Аня', text), 'prefer', text);
+    eq(ann.wishes, [1, 3], text);
+  }
+  eq(say(game, 'Аня', 'ds,jh jnvtyf'), 'prefer');
+  eq(ann.wishes, []);
+  for (const text of ['навык', 'yfdsrb', 'нвыки']) {
+    game.choices = [];
+    eq(say(game, 'Аня', text), 'skills', text);
+  }
+  for (const text of ['соон', 'сонный', 'снова']) say(game, 'Аня', text);
+  no(ann.asleep, '«сон» — без угадывания');
+  eq(say(game, 'Streamer', '@аня cjy\\'), 'sleep');
+  ok(ann.asleep);
+});
+
+test('команды стримера: раскладка и опечатки; чужие слова не путаются', () => {
+  const { game } = makeGame();
+  game.open();
+  say(game, 'Мод', 'ecrjhbnm', MOD);
+  eq(game.speed, 2);
+  say(game, 'Мод', 'ускорит\\', MOD);
+  eq(game.speed, 3);
+  say(game, 'Мод', 'ускорить игру бы', MOD);
+  say(game, 'Мод', 'ускорит она меня', MOD);
+  eq(game.speed, 4, 'точное слово в начале — как раньше, с опечаткой — только само по себе');
+  say(game, 'Мод', '!xfnj,jhjyf-gfepf', MOD);
+  ok(game.paused);
+  say(game, 'Мод', '!чатоборона-пуза', MOD);
+  no(game.paused);
+});
+
 function chooser() {
   const { game } = makeGame();
   game.open();
