@@ -1,5 +1,4 @@
 export const LIVES = 20;
-export const LEVEL_MAX = 100;
 export const TICK = 0.05;
 export const SLEEP_AFTER = 10;
 export const SLEEP_IDLE = 600;
@@ -15,12 +14,12 @@ export const STAT = { grades: { low: 6, mid: 12, high: 18 }, mastery: 12, damage
 export const MIGHT = { base: 100, paragon: 0.05, lift: 0.45, damage: 1 };
 
 export const MOBS = {
-  normal: { name: 'Зомби', hp: 1, speed: 1, xp: 1, coins: 1, leak: 1 },
-  fast: { name: 'Пёс', hp: 0.6, speed: 1.7, xp: 1, coins: 1, leak: 1 },
-  tough: { name: 'Громила', hp: 2.6, speed: 0.7, xp: 2, coins: 1, leak: 2 },
-  swarm: { name: 'Крыса', hp: 0.35, speed: 1.25, xp: 1, coins: 1, leak: 1 },
-  elite: { name: 'Элитный', hp: 4.5, speed: 0.85, xp: 5, coins: 3, leak: 3, elite: true },
-  boss: { name: 'Босс', hp: 6, speed: 0.6, xp: 20, coins: 10, leak: 6, boss: true },
+  normal: { name: 'Зомби', hp: 1, speed: 1, coins: 1, leak: 1 },
+  fast: { name: 'Пёс', hp: 0.6, speed: 1.7, coins: 1, leak: 1 },
+  tough: { name: 'Громила', hp: 2.6, speed: 0.7, coins: 1, leak: 2 },
+  swarm: { name: 'Крыса', hp: 0.35, speed: 1.25, coins: 1, leak: 1 },
+  elite: { name: 'Элитный', hp: 4.5, speed: 0.85, coins: 3, leak: 3, elite: true },
+  boss: { name: 'Босс', hp: 6, speed: 0.6, coins: 10, leak: 6, boss: true },
 };
 
 export const TERRAIN = { cut: 0.5, more: 0.25, hill: 0.8, watch: 2.5, grave: 0.5, favor: 3, slow: 0.8, light: 3,
@@ -123,7 +122,7 @@ export const POWERS = {
     + 'боится той, что сейчас', every: 6, cycle: ['fire', 'ice', 'storm', 'poison'] },
 };
 
-export const SILVER = { from: 4, chance: 0.04, step: 0.002, max: 0.1, least: 1, most: 4, hp: 2.5, xp: 3, coins: 2, burst: 1.5,
+export const SILVER = { from: 4, chance: 0.04, step: 0.002, max: 0.1, least: 1, most: 4, hp: 2.5, coins: 2, burst: 1.5,
   daze: 1.5, split: 0.3 };
 
 export const AFFIXES = [
@@ -157,7 +156,7 @@ export const MIMIC = { id: 'mimic', name: 'Мимик', power: 'treasure', glow:
 
 export const ELITE_ODDS = { from: 3, base: 0.15, step: 0.012, top: 0.7, fall: 0.45, max: 4 };
 
-export const REWARD = { coins: 6, coinsStep: 0.9, xp: 3, xpStep: 0.35 };
+export const REWARD = { coins: 6, coinsStep: 0.9 };
 
 export const ELITES = [
   { id: 'leader', name: 'Вожак', power: 'dash', glow: '#facc15' },
@@ -320,8 +319,6 @@ export const WAVE = {
   bigGap: 1.5,
 };
 
-export const XP = { first: 10, step: 3, bend: 0.05, from: 10 };
-
 const PATTERN = [
   { cycle: ['normal'] },
   { cycle: ['normal', 'normal', 'fast'] },
@@ -334,33 +331,6 @@ const PATTERN = [
   { cycle: ['normal', 'fast', 'tough', 'normal'] },
   { cycle: ['normal'], size: 0.5, bosses: 1 },
 ];
-
-let table = null, tableKey = '';
-
-function totals() {
-  const key = [XP.first, XP.step, XP.bend, XP.from].join('/');
-  if (table && key === tableKey) return table;
-  table = [0, 0];
-  for (let level = 1; level < LEVEL_MAX; level++) {
-    const late = Math.max(0, level - XP.from);
-    table.push(table[level] + Math.round(XP.first + XP.step * (level - 1) + XP.bend * late * late));
-  }
-  tableKey = key;
-  return table;
-}
-
-export function levelOf(xp) {
-  const t = totals();
-  let low = 1, high = LEVEL_MAX;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (t[mid] <= xp) low = mid;
-    else high = mid - 1;
-  }
-  return low;
-}
-
-export const xpForLevel = (level) => totals()[Math.max(1, Math.min(LEVEL_MAX, level))];
 
 export const TEMPO = { low: 30, high: 70, mid: 50, from: 10, odds: [0.25, 0.25, 0.5] };
 
@@ -420,5 +390,4 @@ export function eliteCount(wave, random) {
 
 export const waveReward = (wave) => ({
   coins: Math.round(REWARD.coins + REWARD.coinsStep * wave),
-  xp: Math.round((REWARD.xp + REWARD.xpStep * wave) * 10) / 10,
 });

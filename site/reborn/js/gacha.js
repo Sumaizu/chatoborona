@@ -2,8 +2,7 @@ import { CLASS_BY_ID, CLASSES } from './classes.js';
 
 export const PRICE = 100;
 export const UPGRADE_PRICE = 100;
-export const FARM = { part: 0.75, damage: 0.4, killer: 0.4, squad: 0.4, coins: 2.4, boost: 0.5, helpCoins: 1.5,
-  helpXp: 0.15, cap: 2, grow: 1.1, over: 0.5 };
+export const FARM = { damage: 0.4, killer: 0.4, squad: 0.4, coins: 2.4, boost: 0.5, helpCoins: 1.5, cap: 2, grow: 1.1, over: 0.5 };
 export const SLOTS = 4;
 export const SPIN_TIME = 2;
 export const SHOW_TIME = 7;
@@ -12,13 +11,12 @@ export const RUSH = { queue: 12, spin: 0.8, show: 1.2 };
 export const QUEUE_CAP = 10;
 export const ASCEND_AT = 30;
 export const TIER_STEPS = 5;
-export const GROWN_LUCK = 2;
 
 export const OUTCOMES = [
-  { id: 'handful', name: 'Горстка монет', color: '#ffffff', chance: 0.865, coins: [1, 50] },
+  { id: 'handful', name: 'Горстка монет', color: '#ffffff', chance: 0.867, coins: [1, 50] },
   { id: 'bag', name: 'Мешок монет', color: '#60a5fa', chance: 0.1, coins: [51, 200] },
   { id: 'chest', name: 'Сундук монет', color: '#facc15', chance: 0.03, coins: [201, 1000] },
-  { id: 'particle', name: 'Частица бога', color: '#ff2e4d', chance: 0.005 },
+  { id: 'particle', name: 'Частица бога', color: '#ff2e4d', chance: 0.003 },
   { id: 'stone', name: 'Камень навыка', first: 'Камень класса', color: '#ff2e4d', chance: 0 },
 ];
 
@@ -94,11 +92,9 @@ export function boonMods(weapon) {
   return mods;
 }
 
-export function spin(random, cls, { particle = false, stone = 0, first = false, grown = false } = {}) {
-  const extra = grown && !particle ? OUTCOMES.find((outcome) => outcome.id === 'particle').chance * (GROWN_LUCK - 1) : 0;
-  const shift = { handful: -stone - extra, particle: extra };
+export function spin(random, cls, { particle = false, stone = 0, first = false } = {}) {
   const pool = OUTCOMES.filter((outcome) => outcome.chance > 0 && !(particle && outcome.id === 'particle'))
-    .map((outcome) => (shift[outcome.id] ? Object.assign({}, outcome, { chance: outcome.chance + shift[outcome.id] }) : outcome));
+    .map((outcome) => (stone && outcome.id === 'handful' ? Object.assign({}, outcome, { chance: outcome.chance - stone }) : outcome));
   if (stone) pool.push(Object.assign({}, OUTCOMES.find((outcome) => outcome.id === 'stone'), { chance: stone }));
   const roll = pick(pool, random);
   if (roll.id === 'stone') return first ? { kind: 'stone', first: true } : { kind: 'stone' };

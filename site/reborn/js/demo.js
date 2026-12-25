@@ -1,12 +1,12 @@
 import { clean } from './config.js';
 import { Game, Profiles } from './engine.js';
-import { TICK, xpForLevel } from './balance.js';
+import { TICK } from './balance.js';
 import { RARITIES, makeWeapon } from './gacha.js';
 import { effectOf } from './events.js';
 
-const PLAYERS = [['Ветерок', 34], ['kotoboy', 12], ['Mira_Lis', 57], ['Тихоня', 8], ['pixel_hunter', 23], ['Сова', 71],
-  ['dr_Groove', 3], ['Лёша_К', 41], ['NightOwl77', 16], ['Марго', 29], ['bublik', 5], ['Gera', 88], ['Ёжик', 19],
-  ['sunny_day', 46]];
+const PLAYERS = [['Ветерок', 0], ['kotoboy', 0], ['Mira_Lis', 1], ['Тихоня', 0], ['pixel_hunter', 0], ['Сова', 2],
+  ['dr_Groove', 0], ['Лёша_К', 0], ['NightOwl77', 0], ['Марго', 0], ['bublik', 0], ['Gera', 3], ['Ёжик', 0],
+  ['sunny_day', 0]];
 const CLASSES = [['Тихоня', 'earth'], ['kotoboy', 'mechanic'], ['bublik', 'priest'], ['sunny_day', 'pyro'],
   ['dr_Groove', 'frost'], ['NightOwl77', 'forester']];
 const WAVE = 8;
@@ -30,8 +30,8 @@ function seeded(seed) {
 
 export function demoGame(settings) {
   const random = seeded(SEED), profiles = new Profiles();
-  for (const [name, level] of PLAYERS) {
-    profiles.data.set(name.toLowerCase(), { name, xp: xpForLevel(level), kills: level * 13, assists: level * 31 });
+  for (const [name, paragon] of PLAYERS) {
+    profiles.data.set(name.toLowerCase(), { name, kills: 0, assists: 0, paragon, particle: false });
   }
   profiles.best = { waves: 31, at: 0, players: PLAYERS.length };
   const game = new Game(clean(Object.assign({}, settings, { lobby: 10, first_wave: 5 })), profiles,

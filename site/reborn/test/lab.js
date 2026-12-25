@@ -1,8 +1,8 @@
 import { Battle } from '../js/battle.js';
 import { BIOMES, cellName, makeMap, parseCell } from '../js/field.js';
 import { CLASSES, CLASS_BY_ID, choiceOf, poolOf } from '../js/classes.js';
-import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FAMILY_BY_ID, LOOKS, MIMIC, SILVER, levelOf,
-  rollTempo, xpForLevel } from '../js/balance.js';
+import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FAMILY_BY_ID, LOOKS, MIMIC, SILVER,
+  rollTempo } from '../js/balance.js';
 import { BOONS, DIVINE, OUTCOMES, RARITIES, SPIN_TIME, ascend, makeWeapon } from '../js/gacha.js';
 import { LASTING, POOLS, effectOf } from '../js/events.js';
 import { PICK_TIME, Profiles } from '../js/engine.js';
@@ -100,7 +100,7 @@ const lab = {
       effects: g.run ? g.run.now.concat(g.run.next).map((effect) => effect.name).concat(g.run.effects
         .map((effect) => (effectOf(effect.kind, effect.id) || {}).name)) : [],
       players: Array.from(g.members.values()).map((m) => ({
-        login: m.login, name: m.name, cls: m.cls, level: levelOf(m.xp), coins: Math.floor(m.coins),
+        login: m.login, name: m.name, cls: m.cls, coins: Math.floor(m.coins),
         paragon: m.paragon, particle: m.particle, asleep: m.asleep, skills: m.skills.slice(),
         weapon: m.weapon ? { rarity: m.weapon.rarity, power: m.weapon.power, plus: m.weapon.plus || 0,
           boon: m.weapon.boon || null } : null,
@@ -208,13 +208,6 @@ const lab = {
     if (!m) return null;
     m.skills = [];
     return g.reroll(m);
-  },
-  setLevel(login, level) {
-    const m = member(login), g = game();
-    if (!m) return;
-    m.xp = xpForLevel(Math.round(Number(level) || 1));
-    if (m.tower && g.battle) g.battle.refresh(m.tower);
-    g.profiles.update(m);
   },
   setParagon(login, paragon) {
     const m = member(login), g = game();

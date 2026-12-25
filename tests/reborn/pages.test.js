@@ -1,7 +1,7 @@
 import { SFX_GAPS, SOUNDS, measure } from '../../site/reborn/js/sound.js';
 import { CLASSES, choiceOf } from '../../site/reborn/js/classes.js';
 import { HERO_IDS } from '../../site/reborn/js/models.js';
-import { BOSSES, ELITES, LEVEL_MAX, TICK, xpForLevel } from '../../site/reborn/js/balance.js';
+import { BOSSES, DIABLO, ELITES, TICK } from '../../site/reborn/js/balance.js';
 import { HERO_SIZE, MOB_KINDS, coinUrl, heroSprite, heroUrl, mobSprite, prizeUrl } from '../../site/reborn/js/sprites.js';
 import { PAGES } from '../../site/reborn/js/guide.js';
 import { DEFAULTS } from '../../site/reborn/js/config.js';
@@ -322,7 +322,6 @@ test('страницы: камень навыка — окно выбора по
   game.next();
   await until(() => game.state === 'placing', 'расстановка');
   const anya = game.members.get('аня');
-  anya.xp = xpForLevel(30);
   anya.cls = 'earth';
   anya.skills = ['geo'];
   const slot = { id: 97, login: 'аня', outcome: { kind: 'stone' }, phase: 'spin', left: 0 };
@@ -382,7 +381,7 @@ test('страницы: камень навыка — окно выбора по
   frame.remove();
 });
 
-test('страницы: спящий в отряде — ник серый, вместо уровня и монет «Zzz»', async () => {
+test('страницы: спящий в отряде — ник серый, вместо монет «Zzz»', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
   const w = frame.contentWindow, game = w.chatoborona.game;
@@ -395,7 +394,7 @@ test('страницы: спящий в отряде — ник серый, вм
   await until(() => w.document.querySelector('#players li.asleep'), 'спящий в списке');
   const row = w.document.querySelector('#players li.asleep');
   ok(row.textContent.includes('Боря') && row.textContent.includes('Zzz'));
-  no(row.querySelector('.lvl') || row.querySelector('.coins'), 'без уровня и монет');
+  no(row.querySelector('.gear-mark') || row.querySelector('.coins'), 'без метки оружия и монет');
   game.feed('Боря', 'гача', { login: 'боря' });
   await until(() => !w.document.querySelector('#players li.asleep'), 'проснулся');
   frame.remove();
@@ -474,28 +473,10 @@ test('страницы: Реборн — своё хранилище и метк
   await until(() => game.state === 'lobby', 'набор');
   join(game, 'Аня');
   game.restart();
-  await until(() => localStorage.getItem('reborn.players._'), 'уровни — под своим ключом');
+  await until(() => localStorage.getItem('reborn.players._'), 'счёт — под своим ключом');
   no(Object.keys(localStorage).some((key) => key.startsWith('chatoborona.players')), 'чужие ключи не трогает');
   frame.remove();
   fresh();
-});
-
-test('страницы: сотый уровень — без поздравления поверх карты, уровень числом', async () => {
-  fresh();
-  const frame = await overlay('lobby=10&first_wave=5');
-  const w = frame.contentWindow, game = w.chatoborona.game;
-  await until(() => game.state === 'lobby', 'набор');
-  join(game, 'Аня');
-  game.next();
-  await until(() => game.state === 'placing', 'расстановка');
-  const anya = game.members.get('аня');
-  anya.xp = xpForLevel(LEVEL_MAX);
-  game.battle._level(anya.tower);
-  await until(() => text(w, 'players').includes('ур. 100'), 'в отряде — «ур. 100» на плашке, без короны');
-  ok(element(w, 'cheer').hidden, 'конфетти нет');
-  no(w.document.body.textContent.includes('100 уровень!'), 'поздравления нет');
-  no(w.document.querySelector('#players .lvl img.crown'));
-  frame.remove();
 });
 
 test('страницы: ускорение — заметная плашка «×2», «×3» в шапке; без ускорения её нет', async () => {
@@ -590,7 +571,7 @@ test('страницы: в карточке игрока — убийства, �
   await until(() => marks().includes(String(anya.tower.run.kills)) && marks().includes(String(anya.tower.run.assists)),
     'убийства и помощь');
   eq(card.querySelectorAll('.marks .mark').length, 3, 'урон, добивания, помощь');
-  ok(card.querySelector('.top').textContent.includes('ур. ') && card.querySelector('.top .mark'), 'уровень и клетка у ника');
+  ok(!card.querySelector('.top').textContent.includes('ур. ') && card.querySelector('.top .mark'), 'клетка у ника, уровня нет');
   ok(card.querySelector('.kind').textContent.startsWith(anya.cls === 'pyro' ? 'Маг огня' : ''), 'класс');
   eq(card.querySelector('.gear-line').textContent, 'Оружие');
   const might = () => card.querySelector('.kind .power').textContent;
@@ -623,18 +604,18 @@ test('страницы: «навыки» — панель «Навыки игр�
   game.next();
   await until(() => game.state === 'placing', 'расстановка');
   const anya = game.members.get('аня');
-  anya.skills = ['enchantress', 'arcaneControl', 'elements', 'arcaneRain', 'focusBeam', 'courses', 'catalyst', 'unbind',
+  anya.skills = ['enchantress', 'arcaneControl', 'elements', 'arcaneRain', 'focusBeam', 'catalyst', 'unbind',
     'circle'];
   game._refresh(anya);
   game.feed('Аня', 'навыки', { login: 'аня' });
   await until(() => !element(w, 'pick').hidden && element(w, 'pick').classList.contains('skills'), 'панель навыков');
-  eq(w.document.querySelectorAll('#pick-options li').length, 8, 'все навыки, кроме стиля');
+  eq(w.document.querySelectorAll('#pick-options li').length, 7, 'все навыки, кроме стиля');
   const list = element(w, 'pick-options');
   ok(list.offsetHeight > element(w, 'pick-window').clientHeight, 'целиком не влезает');
   await until(() => /translateY\(-[1-9]/.test(list.style.transform), 'листается', 20000);
   game.feed('Аня', 'профиль', { login: 'аня' });
   await until(() => w.document.querySelector('#cards .profile .skill-count'), 'в профиле — только счёт');
-  ok(/^8\/\d+$/.test(w.document.querySelector('#cards .profile .skill-count').textContent), 'камень подкласса не считается: 8/N');
+  ok(/^7\/\d+$/.test(w.document.querySelector('#cards .profile .skill-count').textContent), 'камень подкласса не считается: 7/N');
   frame.remove();
 });
 test('страницы: игроков больше, чем помещается в «Отряде», — список листается страницами по кругу', async () => {
@@ -722,7 +703,7 @@ test('страницы: ядерный взрыв трясёт карту, но 
   frame.remove();
 });
 
-test('страницы: парагон — церемония перед итогами, потом флаг перед уровнем', async () => {
+test('страницы: парагон — Диабло пал — церемония, потом победа; у ника лицо Диабло с номером', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
   const w = frame.contentWindow, game = w.chatoborona.game;
@@ -731,37 +712,42 @@ test('страницы: парагон — церемония перед ито�
   game.next();
   await until(() => game.state === 'placing', 'расстановка');
   const anya = game.members.get('аня');
-  anya.xp = xpForLevel(LEVEL_MAX);
   anya.particle = true;
   anya.weapon = ascend(makeWeapon(Math.random, anya.cls, RARITIES[RARITIES.length - 1]));
   game.next();
   await until(() => game.state === 'wave', 'волна');
-  anya.tower.run.kills = 3;
-  game.battle.lives = 0;
+  game.wave = 100;
+  Object.assign(game.battle, { spawns: [], mobs: [] });
+  const devil = game.battle._spawn({ type: 'boss', kind: DIABLO, hp: 100 }, 3);
+  while (!devil.dead) game.battle._hurt(devil, 1e9, anya.tower);
+  game.battle.births = [];
   await until(() => game.state === 'ascend', 'церемония');
   await until(() => !element(w, 'ascend').hidden, 'церемония на экране');
   ok(text(w, 'ascend').includes('Парагон 1'));
-  ok(element(w, 'over').hidden, 'итоги — потом');
-  await until(() => w.document.querySelector('#players .paragon'), 'флаг парагона в отряде');
+  ok(element(w, 'over').hidden, 'победа — потом');
+  await until(() => w.document.querySelector('#players .paragon'), 'лицо Диабло в отряде');
+  eq(w.document.querySelector('#players .paragon b').textContent, '1');
+  ok(w.document.querySelector('#players .paragon img').src.endsWith('images/diablo.webp'));
+  no(/ур\. /.test(text(w, 'players')), 'уровней нет');
   game.next();
-  await until(() => game.state === 'over', 'итоги');
+  await until(() => game.state === 'summit', 'победа');
   await until(() => element(w, 'ascend').hidden, 'церемония убрана');
   frame.remove();
   fresh();
 });
 
-test('страницы: плашка уровня в отряде — цвета оружия, у белого белая', async () => {
+test('страницы: метка в отряде — цвета оружия, у белого белая', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
   const w = frame.contentWindow, game = w.chatoborona.game;
   await until(() => game.state === 'lobby', 'набор');
   join(game, 'Аня');
-  const pill = () => w.getComputedStyle(w.document.querySelector('#players .lvl')).backgroundColor;
-  await until(() => w.document.querySelector('#players .lvl'), 'Аня в отряде');
+  const pill = () => w.getComputedStyle(w.document.querySelector('#players .gear-mark')).backgroundColor;
+  await until(() => w.document.querySelector('#players .gear-mark'), 'Аня в отряде');
   eq(pill(), 'rgb(255, 255, 255)');
   const anya = game.members.get('аня');
   anya.weapon = makeWeapon(Math.random, anya.cls, RARITIES.find((rarity) => rarity.id === 'legendary'));
-  await until(() => pill() === 'rgb(249, 115, 22)', 'легендарное оружие — оранжевая плашка');
+  await until(() => pill() === 'rgb(249, 115, 22)', 'легендарное оружие — оранжевая метка');
   frame.remove();
 });
 
@@ -1071,7 +1057,7 @@ test('страницы: тестовый симулятор — вход по н
   const game = frame.chatoborona.game;
   click('start');
   await until(() => game.state === 'lobby', 'набор');
-  eq(game.profiles.key, 'reborn.test.players', 'свои уровни, не канала');
+  eq(game.profiles.key, 'reborn.test.players', 'свой счёт, не канала');
   d.getElementById('a-count').value = '3';
   pick('a-class', 'pyro');
   click('add');
@@ -1214,7 +1200,8 @@ test('страницы: на экране итогов — пять лучших
     eq(box.querySelector('.lb-name').textContent, 'A' + long.slice(1));
     const panel = box.getBoundingClientRect(), cells = Array.from(box.querySelectorAll('li'), (item) => item.getBoundingClientRect());
     ok(Math.abs(cells[0].left - panel.left) <= 1.5 && Math.abs(panel.right - cells[cells.length - 1].right) <= 1.5,
-      'крайние колонки доходят до краёв панели — у первой и последней отступы такие же, как у остальных');
+      'крайние колонки доходят до краёв панели — у первой и последней отступы такие же, как у остальных: '
+        + [panel.left, cells[0].left, cells[cells.length - 1].right, panel.right].map(Math.round));
     ok(cells.every((cell) => Math.abs(cell.width - cells[0].width) <= 1), 'колонки одной ширины');
     for (const item of box.querySelectorAll('.lb-wave')) {
       eq(w.getComputedStyle(item).fontSize, w.getComputedStyle(item.querySelector('b')).fontSize, 'слово и номер одного размера');
@@ -1233,6 +1220,11 @@ test('страницы: на экране итогов — пять лучших
   };
   eq(legends([{ channel: 'noika__', wave: 199, players: 42 }, { channel: 'aaa', wave: 199, players: 9 }]), [true, false], 'стена ангелов — у того самого рана');
   eq(legends([{ channel: 'noika__', wave: 100, players: 42 }]), [false]);
+  eq(legends([{ channel: 'sumaizu', wave: 154, players: 23 }, { channel: 'constructor', wave: 154, players: 1 }]), [true, false], 'кракены, райдзю и птицы');
+  ok(box.querySelector('li.krakens'));
+  view.showLeaders([{ channel: 'noika__', wave: 199, players: 42 }, { channel: 'sumaizu', wave: 154, players: 23 }, { channel: 'aaa', wave: 9, players: 1 }], '');
+  await new Promise((done) => w.requestAnimationFrame(() => w.requestAnimationFrame(done)));
+  eq(new Set(Array.from(box.querySelectorAll('.lb-name'), (name) => Math.round(name.getBoundingClientRect().bottom))).size, 1, 'ники у всех на одной высоте');
   view.showLeaders(null);
   ok(box.hidden, 'ошибка загрузки — строки нет');
   frame.remove();

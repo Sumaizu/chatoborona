@@ -1,4 +1,4 @@
-import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, LEVEL_MAX, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
+import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
   SILVER, SLEEP_AFTER, SLEEP_IDLE, TERRAIN } from './balance.js';
 import { REACTIONS, REACT_GAP } from './battle.js';
 import { CLASSES, STONES, STONE_CHANCE, choiceOf, skinOf } from './classes.js';
@@ -92,7 +92,7 @@ function quick() {
         + 'Первый камень даёт стиль игры и меняет вид героя, следующие — усиления и способности.'),
       h('li', '', b('Держись.'), ' Волны бесконечные и всё сильнее, каждая 10-я — босс. У сердца ' + LIVES
         + ' жизней: кончились — игра окончена. На 100-й волне выходит Диабло.'),
-      h('li', '', b('Расти.'), ' Уровень копится от игры к игре. Монеты, оружие и навыки — только на одну игру.')));
+      h('li', '', b('Расти.'), ' Монеты, оружие и навыки — только на одну игру, а парагоны копятся от игры к игре.')));
 }
 
 function commands() {
@@ -138,7 +138,7 @@ function coins() {
       item.coins ? item.coins[0] + '–' + item.coins[1] + ' монет' : 'нужна для парагона']).concat([[
       tag('Камень навыка', DIVINE.color),
       pct(STONE_CHANCE.first) + ' / ' + pct(STONE_CHANCE.second) + ' / ' + pct(STONE_CHANCE.next),
-      'навык — когда уровень позволяет взять ещё один (см. «Камни навыков»)']])),
+      'навык — пока взято меньше ' + STONES + ' камней (см. «Камни навыков»)']])),
     h('h3', '', 'Оружие'),
     p('У каждого с начала игры простое оружие. ', c('улучшить'), ' стоит ' + UPGRADE_PRICE + ' монет и добавляет мощь — '
       + 'тем больше, чем выше редкость. Каждые ' + TIER_STEPS + ' улучшений оружие переходит на следующую редкость, '
@@ -151,11 +151,10 @@ function coins() {
 
 function stones() {
   return section('stones', 'Камни навыков',
-    p('Навыки дают камни из гачи. Сколько камней можно взять, зависит от уровня: первый — с ' + STONES[0]
-      + '-го, дальше — на ' + STONES.slice(1, -1).join(', ') + ' и ' + STONES[STONES.length - 1] + '-м уровне. '
+    p('Навыки дают камни из гачи. Всем сразу доступны ' + STONES + ' камней: первый даёт подкласс, остальные ' + (STONES - 1) + ' — навыки. '
       + 'Пока камень положен, каждая крутка может его дать: первый — с шансом ' + pct(STONE_CHANCE.first)
       + ', второй — ' + pct(STONE_CHANCE.second) + ', остальные — ' + pct(STONE_CHANCE.next) + '. За несколько круток может выпасть и несколько камней, но не '
-      + 'больше, чем положено на твоём уровне: выбираешь их по очереди.'),
+      + 'больше, чем осталось: выбираешь их по очереди.'),
     list([
       [b('Первый камень'), ' — стиль игры: у каждого класса их три, и от стиля меняются вид героя и атака.'],
       [b('Следующие'), ' — усиления своего стиля или способности. Некоторые можно брать несколько раз.'],
@@ -227,7 +226,7 @@ function mobs() {
       fromWave(elite.from)), p(...mobPower(elite.power), '.')))),
     p(b('Серебряные'), ' — элитные с ' + SILVER.from + '-й волны, в каждой волне от ' + SILVER.least + ' до '
       + SILVER.most + ' (около ' + pct(SILVER.max) + ' обычных мобов): в '
-      + num(SILVER.hp) + ' раза крепче, дают больше опыта и монет и несут одно свойство:'),
+      + num(SILVER.hp) + ' раза крепче, дают больше монет и несут одно свойство:'),
     list(AFFIXES.map((item) => [b(item.name), ' — ' + affix(item) + '.'])),
     p(b(MIMIC.name), ' — изредка с ' + MIMIC.from + '-й волны: ', ...mobPower(MIMIC.power), '.'),
     h('h3', '', 'Боссы'),
@@ -263,16 +262,15 @@ function maps() {
       h('div', '', h('h4', '', BIOME_RULES[biome].name), p(capital(BIOME_RULES[biome].text) + '.'))))));
 }
 
-function levels() {
-  return section('levels', 'Уровни, сон и парагон',
+function paragon() {
+  return section('paragon', 'Сон и парагон',
     list([
-      [b('Уровень'), ' (до ' + LEVEL_MAX + '-го) растёт от опыта за мобов и копится от игры к игре. От уровня '
-        + 'зависит, сколько камней навыков можно взять.'],
       [b('Сон.'), ' Кто ' + SLEEP_AFTER + ' волн подряд и не меньше ' + SLEEP_IDLE / 60 + ' минут не пишет команд игры, засыпает (или сразу — командой ', c('сон'), '): уходит с карты, его монеты '
         + 'делятся между отрядом. Любая команда — и он снова на карте с тем же оружием и навыками.'],
-      [b('Парагон.'), ' На ' + LEVEL_MAX + '-м уровне нужны божественное оружие и частица бога из гачи к концу игры '
-        + '— тогда уровень снова 1, мощь навсегда выше на ' + pct(MIGHT.paragon) + ', а у ника золотой флаг с '
-        + 'номером парагона.'],
+      [b('Парагон.'), ' Нужны божественное оружие, частица бога из гачи и победа над Диабло: он выходит на каждой '
+        + FINALE.every + '-й волне, и в миг его гибели игрок должен быть на карте. Тогда мощь навсегда выше на '
+        + pct(MIGHT.paragon) + ', а у ника — лицо Диабло с номером парагона. Частица при этом сгорает: для следующего '
+        + 'парагона её надо выбить снова.'],
     ]));
 }
 
@@ -333,7 +331,7 @@ function classes() {
 }
 
 const PARTS = [['start', 'Коротко'], ['commands', 'Команды'], ['hero', 'Защитник'], ['coins', 'Монеты и гача'],
-  ['stones', 'Навыки'], ['elements', 'Стихии'], ['mobs', 'Мобы'], ['maps', 'Карты'], ['levels', 'Уровни'],
+  ['stones', 'Навыки'], ['elements', 'Стихии'], ['mobs', 'Мобы'], ['maps', 'Карты'], ['paragon', 'Парагон'],
   ['classes', 'Классы']];
 
 function render() {
@@ -344,7 +342,7 @@ function render() {
     toc.append(link);
   }
   document.getElementById('guide').append(lead(), quick(), commands(), hero(), coins(), stones(), elements(), mobs(),
-    maps(), levels(), classes());
+    maps(), paragon(), classes());
   if (location.hash) {
     const target = document.getElementById(location.hash.slice(1));
     if (target) target.scrollIntoView();

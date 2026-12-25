@@ -99,7 +99,7 @@ function gameSection() {
     row(span('Волна №'), wave, act('Начать волну', 'wave', () => lab.startWave(Number(wave.value)))),
     row(span('Карта'), biome, act('Новая карта', 'map', () => lab.newMap(biome.value))),
     row(span('Мобы волны'), family, act('На следующую', 'family', () => lab.setFamily(family.value))),
-    row(act('Поражение', 'lose', () => lab.lose()), act('Обнулить уровни', 'levels', () => lab.resetLevels())));
+    row(act('Поражение', 'lose', () => lab.lose()), act('Обнулить парагоны и счёт', 'levels', () => lab.resetLevels())));
 }
 
 function chatSection() {
@@ -144,7 +144,7 @@ function playersSection() {
     chosen = pick.value;
     update();
   });
-  const klass = choose(classes, 'a-set-class'), level = number(1, 'a-level'), paragon = number(0, 'a-paragon');
+  const klass = choose(classes, 'a-set-class'), paragon = number(0, 'a-paragon');
   const rarity = choose(catalog.rarities.map((item) => [item.id, item.name]), 'a-rarity');
   const boon = choose([['', 'без свойства']].concat(catalog.boons.map((item) => [item.id, item.name])), 'a-boon');
   const power = number(0, 'a-power'), cell = text('a-cell', 'К7');
@@ -159,8 +159,7 @@ function playersSection() {
     el('p', { className: 'state', id: 'a-player-info' }),
     row(klass, act('Сменить класс', 'set-class', () => lab.setClass(chosen, klass.value)),
       act('Реролл', 'reroll', () => lab.reroll(chosen))),
-    row(span('Уровень'), level, act('Задать', 'level', () => lab.setLevel(chosen, level.value)),
-      span('Парагон'), paragon, act('Задать', 'paragon', () => lab.setParagon(chosen, paragon.value))),
+    row(span('Парагон'), paragon, act('Задать', 'paragon', () => lab.setParagon(chosen, paragon.value))),
     row(span('Монеты'), act('+100', 'coins-100', () => lab.addCoins(chosen, 100)),
       act('+1000', 'coins-1000', () => lab.addCoins(chosen, 1000)),
       act('+10000', 'coins-10000', () => lab.addCoins(chosen, 10000)),
@@ -250,18 +249,17 @@ function eventsSection() {
 
 function drawPlayers(info) {
   if (!info.players.some((item) => item.login === chosen)) chosen = info.players.length ? info.players[0].login : '';
-  const list = info.players.map((item) => item.login + ':' + item.name + ':' + item.cls + ':' + item.level).join('|');
+  const list = info.players.map((item) => item.login + ':' + item.name + ':' + item.cls).join('|');
   if (changed('players', list + '#' + chosen)) {
     const pick = $('a-player');
     pick.textContent = '';
     for (const item of info.players) {
-      pick.append(el('option', { value: item.login, textContent: item.name + ' — ' + className(item.cls)
-        + ', ур. ' + item.level }));
+      pick.append(el('option', { value: item.login, textContent: item.name + ' — ' + className(item.cls) }));
     }
     pick.value = chosen;
   }
   const who = player(info);
-  facts($('a-player-info'), who ? [['', className(who.cls)], ['ур.', who.level], ['монеты', who.coins],
+  facts($('a-player-info'), who ? [['', className(who.cls)], ['монеты', who.coins],
     ['', weaponText(who.weapon)], ['клетка', who.cell || (who.asleep ? 'спит' : '—')],
     ['парагон', who.paragon || null], ['', who.particle ? 'частица бога' : null]] : [['', 'игроков нет']]);
   $('a-gacha-who').textContent = who ? 'Игрок: ' + who.name + ', монет ' + who.coins : 'Сначала добавь игрока';

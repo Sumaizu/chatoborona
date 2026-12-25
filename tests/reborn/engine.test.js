@@ -3,11 +3,11 @@ import { PLAIN, makeGame, memoryStorage, runFor, seeded, until } from './fixture
 import { COMMANDS, HELPER, SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LONGEST, CARD_MIN, CARD_ROOM, CARD_TIME, DIVINE_TIME, HOLD_SHOW, OVER_TIME, PICK_TIME, Profiles, QUICK_PAUSE,
   QUICK_WAVE, SKILL_TIME, SKILLS_TIME, SPEED_MAX, NAP_WAVES, SPIN_LIMIT, SUMMIT_EVERY, SUMMIT_TIME }
   from '../../site/reborn/js/engine.js';
-import { FAMILY_BY_ID, LEVEL_MAX, crowdFactor, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward, xpForLevel }
+import { DIABLO, FAMILY_BY_ID, crowdFactor, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward }
   from '../../site/reborn/js/balance.js';
 import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, TIER_STEPS, ascend,
   makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
-import { CLASSES, CLASS_BY_ID, STONE_CHANCE, poolOf, roleOf } from '../../site/reborn/js/classes.js';
+import { CLASSES, CLASS_BY_ID, STONES, STONE_CHANCE, poolOf, roleOf } from '../../site/reborn/js/classes.js';
 import { ODDS, effectOf, rollEvent } from '../../site/reborn/js/events.js';
 import { BIOMES, OPEN_BIOMES, SIZE, cellName } from '../../site/reborn/js/field.js';
 
@@ -381,7 +381,7 @@ test('гача: «!гача» тоже работает, старых коман
   }
 });
 
-test('игра: опыт сохраняется между играми, после игры отряд пустеет, класс выпадает заново', () => {
+test('игра: счёт игрока сохраняется между играми, после игры отряд пустеет, класс выпадает заново', () => {
   const storage = memoryStorage();
   const { game, profiles } = makeGame({ storage });
   game.open();
@@ -389,19 +389,17 @@ test('игра: опыт сохраняется между играми, пос�
   toWave(game);
   ok(until(game, () => game.state === 'break'));
   const member = game.members.get('даша');
-  ok(member.xp > 0);
   const saved = new Profiles(storage, 'reborn.players.test');
-  eq(saved.get('даша').xp, Math.round(member.xp * 100) / 100);
+  eq(saved.get('даша').kills, member.kills);
   const classes = new Set();
   for (let i = 0; i < 12; i++) {
     game.restart();
     eq(game.members.size, 0, 'отряд пуст до первого сообщения');
     say(game, 'Даша', 'снова я');
     classes.add(game.members.get('даша').cls);
-    eq(game.members.get('даша').xp, member.xp, 'опыт тот же');
+    eq(game.members.get('даша').kills, member.kills, 'счёт тот же');
   }
   ok(classes.size > 3, 'классы меняются');
-  eq(profiles.get('даша').xp, member.xp);
 });
 
 test('игра: поражение — итоги, рекорд, через время новое лобби', () => {
@@ -804,17 +802,15 @@ test('команды стримера: Sumaizu управляет игрой н�
   eq(say(game, 'Sumaizu', '!чатоборона-сброс'), 'reset');
 });
 
-test('команды стримера: сброс обнуляет уровни и рекорд', () => {
+test('команды стримера: сброс обнуляет парагоны и рекорд', () => {
   const { game, profiles } = makeGame();
   game.open();
   say(game, 'Петя', 'привет');
-  game.members.get('петя').xp = xpForLevel(30);
   toWave(game);
-  eq(game.members.get('петя').tower.level, 30);
+  game.members.get('петя').paragon = 2;
   profiles.best = { waves: 9, at: 1, players: 3 };
   eq(say(game, 'Стример', '!чатоборона-сброс', MOD), 'reset');
-  eq(game.members.get('петя').xp, 0);
-  eq(game.members.get('петя').tower.level, 1);
+  eq(game.members.get('петя').paragon, 0);
   eq(profiles.best.waves, 0);
 });
 
@@ -1056,7 +1052,7 @@ test('за волну — только награда волны, дохода �
   no('income' in REWARD);
 });
 
-test('за пройденную волну всем — монеты и опыт', () => {
+test('за пройденную волну всем — монеты', () => {
   const { game } = makeGame();
   game.open();
   say(game, 'Тёма', 'привет');
@@ -1068,13 +1064,12 @@ test('за пройденную волну всем — монеты и опыт
   game.battle.nextFamily = FAMILY_BY_ID.get('undead');
   runFor(game, PLAIN.wave_pause + 0.1);
   member.tower.busy = 1e9;
-  const coins = member.coins, xp = member.xp;
+  const coins = member.coins;
   ok(until(game, () => game.state === 'break' || game.state === 'over', 3600));
   if (game.state === 'break') {
     const cleared = game.events.find((e) => e.kind === 'cleared');
-    ok(cleared && cleared.coins > 0 && cleared.xp > 0);
+    ok(cleared && cleared.coins > 0);
     ok(member.coins >= coins + cleared.coins);
-    ok(member.xp >= xp + cleared.xp);
   }
 });
 
@@ -1210,7 +1205,7 @@ test('навык «один на отряд»: взял один — у оста
   ok(until(game, () => game.state === 'placing'));
   const anya = game.members.get('аня'), borya = game.members.get('боря');
   eq(Array.from(CLASSES.flatMap((cls) => cls.abilities.concat(cls.upgrades)).filter((skill) => skill.shared)
-    .map((skill) => skill.id)).sort(), ['pack', 'solid']);
+    .map((skill) => skill.id)).sort(), ['barricade', 'pack', 'solid']);
   for (const m of [anya, borya]) Object.assign(m, { cls: 'thunder', skills: ['raiju'] });
   game.choices.push({ id: 901, login: 'боря', cls: 'thunder', left: PICK_TIME, span: PICK_TIME });
   const at = game.optionsOf(game.choice).findIndex((option) => option.skill.id === 'pack');
@@ -1259,7 +1254,7 @@ test('частица бога: выпадает в гаче, хранится м
   ok(game.members.get('лия').particle, 'в новой игре частица на месте');
   ok(new Profiles(storage, 'reborn.players.test').get('лия').particle, 'и после перезагрузки');
   game.resetScores();
-  no(game.members.get('лия').particle, 'сброс уровней забирает и частицу');
+  no(game.members.get('лия').particle, 'сброс забирает и частицу');
 });
 
 function earth(game, name) {
@@ -1274,7 +1269,6 @@ test('камень навыка: первый после выбора стиля
   const member = game.members.get('рина');
   member.cls = 'thunder';
   toWave(game);
-  member.xp = xpForLevel(LEVEL_MAX);
   member.skills = ['caller'];
   eq(game._stoneDue(member), STONE_CHANCE.second, 'стиль взят — 10%');
   member.skills = ['caller', 'chain'];
@@ -1287,14 +1281,12 @@ test('камни навыков: пока один крутится или жд�
   earth(game, 'Рина');
   toWave(game);
   const member = game.members.get('рина');
-  member.xp = xpForLevel(20);
   eq(game._stoneDue(member), STONE_CHANCE.first);
   stone(game, 'рина');
   eq(game._stoneDue(member), STONE_CHANCE.second, 'стиль ещё не выбран, а второй уже может выпасть');
   game.slots[1] = { id: 98, login: 'рина', outcome: { kind: 'stone' }, phase: 'spin', left: 5, span: 5 };
   eq(game._stoneDue(member), STONE_CHANCE.next, 'один ждёт, один крутится');
   stone(game, 'рина');
-  eq(game._stoneDue(member), 0, 'три ступени — больше трёх не выпадет');
   game.slots[1] = null;
   eq(game.choices.length, 2);
   for (let i = 0; i < 2; i++) {
@@ -1302,30 +1294,28 @@ test('камни навыков: пока один крутится или жд�
     eq(say(game, 'Рина', String(option + 1)), 'skill', 'выбирает по одному');
   }
   eq([member.skills.length, game.choices.length], [2, 0]);
-  eq(game._stoneDue(member), STONE_CHANCE.next, 'остался один');
+  eq(game._stoneDue(member), STONE_CHANCE.next, 'можно ещё');
 });
 
-test('камни навыков: сколько ни крути — не больше положенного на уровне и не больше, чем осталось навыков', () => {
-  for (const [level, most] of [[1, 1], [10, 2], [30, 4], [LEVEL_MAX, 7]]) {
-    const { game } = makeGame({ seed: level });
+test('камни навыков: сколько ни крути — не больше шести и не больше, чем осталось навыков', () => {
+  for (const seed of [1, 2, 3]) {
+    const { game } = makeGame({ seed });
     game.open();
     say(game, 'Аня', 'привет');
     toWave(game);
     const ann = game.members.get('аня'), due = game._stoneDue.bind(game);
-    ann.xp = xpForLevel(level);
     game._stoneDue = (member) => (due(member) ? 1 : 0);
     game._waitChoice = () => {};
     ann.coins = PRICE * 20;
     say(game, 'Аня', 'гача 20');
     runFor(game, 60);
-    eq(game.choices.length, most, 'уровень ' + level);
+    eq(game.choices.length, STONES, 'камень класса и пять навыков');
   }
   const { game } = makeGame();
   game.open();
   earth(game, 'Рина');
   toWave(game);
   const member = game.members.get('рина');
-  member.xp = xpForLevel(LEVEL_MAX);
   member.skills = ['geo'];
   const options = game.optionsOf.bind(game);
   game.optionsOf = (choice) => options(choice).slice(0, 1);
@@ -1354,29 +1344,22 @@ test('камни навыков: два камня одного игрока —
   eq([ann.skills.length, ann.skills[0], ann.wishes], [2, wanted, []]);
 });
 
-test('камень навыка: первый с 1 уровня (100%), дальше по ступеням 10, 20, 30, 50, 75, 100', () => {
+test('камни навыка: всем сразу доступны шесть — камень класса и пять навыков', () => {
+  eq(STONES, 6);
   const { game } = makeGame();
   game.open();
   earth(game, 'Рина');
   toWave(game);
   const member = game.members.get('рина');
-  member.xp = 0;
-  eq(game._stoneDue(member), 1, 'с первого уровня — с первой крутки');
-  stone(game, 'рина');
-  eq(game._stoneDue(member), 0, 'положен один — второй не выпадает');
-  game.choices = [];
+  eq(game._stoneDue(member), 1, 'первый — с первой крутки');
   member.skills = ['geo'];
-  eq(game._stoneDue(member), 0, 'за первую ступень уже взят');
-  member.xp = xpForLevel(10);
-  eq(game._stoneDue(member), STONE_CHANCE.second, 'на 10-м — первый после подкласса');
+  eq(game._stoneDue(member), STONE_CHANCE.second);
   member.skills = ['geo', 'solid'];
-  member.xp = xpForLevel(20);
-  eq(game._stoneDue(member), STONE_CHANCE.next, 'дальше — 10%');
-  member.xp = xpForLevel(LEVEL_MAX);
-  member.skills = ['geo', 'earthReact', 'solid', 'terraform', 'terraform', 'terraform', 'petrify'];
-  eq(game._stoneDue(member), 0, 'семь ступеней — семь камней');
-  member.skills = [];
-  no(game.modsOf(member).perks.length, 'уровень сам приёмов не открывает');
+  eq(game._stoneDue(member), STONE_CHANCE.next);
+  member.skills = ['geo', 'earthReact', 'solid', 'terraform', 'terraform'];
+  eq(game._stoneDue(member), STONE_CHANCE.next, 'пятый навык');
+  member.skills = ['geo', 'earthReact', 'solid', 'terraform', 'terraform', 'terraform'];
+  eq(game._stoneDue(member), 0, 'больше нельзя');
 });
 
 test('камень навыка: игра идёт дальше, игрок пишет цифру — навык его до конца игры', () => {
@@ -1388,7 +1371,6 @@ test('камень навыка: игра идёт дальше, игрок пи
   const member = game.members.get('рина');
   member.skills = ['geo'];
   game._refresh(member);
-  member.xp = xpForLevel(30);
   ok(stone(game, 'рина').took);
   const choice = game.choice;
   eq(game.optionsOf(choice).map((option) => option.skill.id), ['meteor', 'shards', 'quake', 'stones', 'earthReact',
@@ -1425,7 +1407,6 @@ test('камень навыка: о том, что пришла очередь �
   const rina = game.members.get('рина'), misha = game.members.get('миша');
   rina.skills = ['geo'];
   game._refresh(rina);
-  rina.xp = xpForLevel(30);
   ok(stone(game, 'рина').took);
   ok(stone(game, 'миша').took);
   runFor(game, 5);
@@ -1451,7 +1432,6 @@ test('камень навыка: маг огня сперва выбирает �
   eq(member.skills, ['dragon']);
   eq([member.tower.style, member.tower.look], ['dragon', 'pyro-dragon']);
   ok(game.notes.some((n) => n.kind === 'skill' && n.detail.style), 'плашка «Новый стиль»');
-  member.xp = xpForLevel(10);
   stone(game, 'рина');
   eq(game.optionsOf(game.choice).map((option) => option.skill.id),
     ['wide', 'lungs', 'flight', 'beam', 'smolder', 'fireReact', 'torch', 'blue']);
@@ -1465,7 +1445,6 @@ test('камень навыка: не выбрал за 30 секунд — в �
   earth(game, 'Рина');
   toWave(game);
   const member = game.members.get('рина');
-  member.xp = xpForLevel(50);
   stone(game, 'рина');
   game.pause();
   runFor(game, PICK_TIME + 5);
@@ -1493,7 +1472,7 @@ test('камень навыка: опоздавший уходит в конец
   earth(game, 'Рина');
   earth(game, 'Лев');
   toWave(game);
-  for (const login of ['рина', 'лев']) Object.assign(game.members.get(login), { xp: xpForLevel(50), skills: ['geo'] });
+  for (const login of ['рина', 'лев']) Object.assign(game.members.get(login), { skills: ['geo'] });
   stone(game, 'рина');
   stone(game, 'лев');
   eq(game.choices.map((c) => c.login), ['рина', 'лев']);
@@ -1527,7 +1506,6 @@ test('навыки: «навыки» показывает навыки игро�
   earth(game, 'Лев');
   toWave(game);
   const rina = game.members.get('рина');
-  rina.xp = xpForLevel(50);
   rina.skills = ['geo'];
   eq(say(game, 'Лев', 'навыки'), 'skills');
   eq(say(game, 'Лев', 'навыки'), null, 'второй раз в очередь не встаёт');
@@ -1712,74 +1690,86 @@ test('сон: монеты делятся поровну между всеми, 
   sonya.coins = 90;
   lev.coins = 10;
   ira.coins = 0;
-  sonya.xp = xpForLevel(30);
   sonya.skills = ['geo'];
   sonya.tower.run.kills = 7;
   game._sleep(sonya);
   eq([sonya.coins, lev.coins, ira.coins], [0, 55, 45]);
   say(game, 'Соня', 'к7');
   ok(sonya.tower, 'проснулась');
-  eq(sonya.xp, xpForLevel(30));
   eq(sonya.skills, ['geo']);
   eq(sonya.tower.style, 'geo', 'навык при ней');
   eq(sonya.tower.run.kills, 7, 'счёт этой игры не пропал');
 });
 
-function hero(game, name, { level = LEVEL_MAX, particle = true, divine = true } = {}) {
+function hero(game, name, { particle = true, divine = true } = {}) {
   say(game, name, 'привет');
   const member = game.members.get(name.toLowerCase());
-  member.xp = xpForLevel(level);
   member.particle = particle;
   const weapon = makeWeapon(seeded(name.length), member.cls, RARITIES[RARITIES.length - 1]);
   member.weapon = divine ? ascend(weapon) : weapon;
   return member;
 }
 
-test('парагон: сотый уровень, божественное оружие и частица — после игры парагон и снова 1-й уровень', () => {
+function finale(game) {
+  toWave(game);
+  game.wave = SUMMIT_EVERY;
+  game.battle.spawns = [];
+  game.battle.mobs = [];
+  return game.battle._spawn({ type: 'boss', kind: DIABLO, hp: 100 }, 3);
+}
+
+test('парагон: Диабло пал, а у игрока божественное оружие и частица — парагон и церемония, потом победа', () => {
   const storage = memoryStorage(), { game } = makeGame({ storage });
   game.open();
   const best = hero(game, 'Вера'), bare = hero(game, 'Глеб', { particle: false });
-  const plain = hero(game, 'Дина', { divine: false }), young = hero(game, 'Егор', { level: 99 });
-  best.cls = 'thunder';
-  best.skills = ['thor'];
-  toWave(game);
-  for (const member of [best, bare, plain, young]) member.tower.run.kills = 5;
-  game.battle.lives = 0;
+  const plain = hero(game, 'Дина', { divine: false }), idle = hero(game, 'Егор');
+  Object.assign(best, { cls: 'thunder', skills: ['thor'], paragon: 2 });
+  const devil = finale(game), might = best.tower.might;
+  game._sleep(idle);
+  game.battle._hurt(devil, 1e9, bare.tower);
   game.step(TICK);
-  eq(game.state, 'ascend', 'перед итогами — церемония');
-  eq(game.ascents.map((a) => [a.login, a.from, a.to]), [['вера', 0, 1]]);
-  eq(game.ascents[0].skin, 'thunder-thor', 'в церемонии — моделька подкласса');
-  eq(best.paragon, 1);
-  eq(best.xp, 0, 'уровень снова первый');
+  eq([best.paragon, bare.paragon, plain.paragon, idle.paragon], [3, 0, 0, 0], 'без частицы, без божественного, спящему — нет');
+  ok(best.tower.might > might, 'мощь выросла сразу');
   no(best.particle, 'частица сгорает');
-  eq([bare.paragon, plain.paragon, young.paragon], [0, 0, 0], 'без частицы, без божественного, не сотый — нет');
-  eq(game.ascent.login, 'вера');
-  ok(game.ascent.t < 0.1);
+  ok(idle.particle, 'у спящего частица цела');
+  eq(new Profiles(storage, 'reborn.players.test').get('вера').paragon, 3, 'записано сразу');
+  eq(game.state, 'ascend', 'церемония');
+  eq(game.ascents.map((a) => [a.login, a.from, a.to, a.skin]), [['вера', 2, 3, 'thunder-thor']]);
+  const late = hero(game, 'Зоя');
   runFor(game, ASCEND_TIME - 0.2);
-  eq(game.state, 'ascend');
+  eq([game.state, late.paragon], ['ascend', 0], 'пришёл после — не получает');
   runFor(game, 0.4);
-  eq(game.state, 'over', 'потом итоги как обычно');
-  const saved = new Profiles(storage, 'reborn.players.test').get('вера');
-  eq([saved.paragon, saved.xp, saved.particle], [1, 0, false]);
-  game.restart();
-  say(game, 'Вера', 'снова');
-  eq(game.members.get('вера').paragon, 1, 'парагон остаётся');
+  eq(game.state, 'summit', 'потом — победа и минута на решение');
+  ok(game.left > SUMMIT_TIME - 1);
+  game._over(true);
+  eq([game.state, best.paragon], ['over', 3], 'второй раз не даётся');
 });
 
-test('парагон: место в игре не важно — получают все, у кого сошлось, даже без убийств', () => {
+test('парагон: без победы над Диабло его нет, частица остаётся', () => {
   const { game } = makeGame();
   game.open();
-  const names = ['Аня', 'Боря', 'Валя', 'Гена', 'Даня', 'Женя', 'Зоя'];
-  names.map((name) => hero(game, name));
+  const best = hero(game, 'Вера');
   toWave(game);
   game.battle.lives = 0;
   game.step(TICK);
-  eq(game.ascents.length, names.length, 'все семеро, хотя никто никого не убил');
-  eq(game.state, 'ascend');
-  runFor(game, ASCEND_TIME * names.length - 0.2);
-  eq(game.state, 'ascend', 'по церемонии на каждого');
-  runFor(game, 0.4);
-  eq(game.state, 'over');
+  eq([game.state, best.paragon, best.particle], ['over', 0, true]);
+});
+
+test('парагон: взятые раньше парагоны и частицы остаются, запись об опыте не теряется', () => {
+  const storage = memoryStorage(), key = 'reborn.players.test';
+  storage.setItem(key, JSON.stringify({ players: { вера: { name: 'Вера', xp: 1234.5, kills: 7, assists: 9, paragon: 3, particle: true },
+    глеб: { name: 'Глеб', xp: 50, kills: 1, assists: 0, paragon: 1 } }, best: { waves: 40, at: 1, players: 5 } }));
+  const { game } = makeGame({ storage });
+  game.open();
+  say(game, 'Вера', 'привет');
+  const vera = game.members.get('вера');
+  eq([vera.paragon, vera.particle, vera.kills], [3, true, 7]);
+  toWave(game);
+  eq(Math.round(vera.tower.might), Math.round((100 + vera.weapon.power) * (1 + 3 * MIGHT.paragon)));
+  game._saveAll();
+  const saved = JSON.parse(storage.getItem(key));
+  eq([saved.players['вера'].paragon, saved.players['вера'].particle, saved.players['вера'].xp], [3, true, 1234.5]);
+  eq([saved.players['глеб'].paragon, saved.players['глеб'].xp, saved.best.waves], [1, 50, 40], 'кто не зашёл — тоже цел');
 });
 
 test('стример переставляет защитников «А1 Б2»; зрителям так нельзя', () => {
@@ -1811,19 +1801,6 @@ test('стример меняет двух игроков местами: «а1 
   eq(say(game, 'Гоша', order), null, 'зрителю нельзя');
   eq(say(game, 'Streamer', order), 'swap');
   eq([b.x, b.y, a.x, a.y], was);
-});
-
-test('второй шанс: пять раз потратили — новым ангелам его не предлагают', () => {
-  const { game } = makeGame();
-  game.open();
-  say(game, 'Аня', 'привет');
-  ok(until(game, () => game.state === 'placing'));
-  const ann = game.members.get('аня');
-  Object.assign(ann, { cls: 'priest', skills: ['angel'] });
-  const offered = () => game.optionsOf(ann).some((option) => option.skill.id === 'lastStand');
-  ok(offered());
-  for (let i = 0; i < 5; i++) game.battle.stood.add({});
-  no(offered());
 });
 
 test('стример открывает чужую карточку и навыки: «@ник профиль», «@ник проф», «@ник навыки»; зрителям так нельзя', () => {

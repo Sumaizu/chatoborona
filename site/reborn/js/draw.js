@@ -5262,17 +5262,14 @@ export class Scene {
   }
 
   _badge(t) {
-    const level = String(t.level), fill = gearColor(t.player.weapon);
-    return this._label('lv:' + level + ':' + fill, BADGE_HALF * 2, 12, (g) => {
-      g.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
-      const x = BADGE_HALF, w = Math.max(11, g.measureText(level).width + 5);
-      g.fillStyle = fill;
-      roundRect(g, x - w / 2, 1, w, 10, 4);
-      g.fill();
+    const fill = gearColor(t.player.weapon);
+    return this._label('gear:' + fill, BADGE_HALF * 2, 12, (g) => {
       g.fillStyle = DARK;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(level, x, 6.3);
+      roundRect(g, BADGE_HALF - 6.5, 3, 13, 5, 2.5);
+      g.fill();
+      g.fillStyle = fill;
+      roundRect(g, BADGE_HALF - 5.5, 4, 11, 3, 1.5);
+      g.fill();
     });
   }
 
@@ -5897,10 +5894,6 @@ export class Scene {
       add({ kind: 'ring', life: 0.7, x: mob.x, y: mob.y, r: mob.power.range, color: '#4ade80', width: 2 });
     } else if (event.kind === 'mirage') {
       this._sparks(event.mob.x, event.mob.y, ['#22d3ee', '#c084fc', '#e0e7ff'], 10, 1.8, 0.4, 2);
-    } else if (event.kind === 'level') {
-      const pose = this._pose(t);
-      add({ kind: 'text', life: 1.6, x: pose.x, y: pose.y - 0.7, text: 'ур. ' + event.level, color: '#fde047' });
-      this._sparks(pose.x, pose.y, ['#fde047', '#ffffff'], 8, 2, 0.5);
     } else if (event.kind === 'arrive') {
       add({ kind: 'ring', life: 0.8, x: event.mob.x, y: event.mob.y, r: 1.4, color: event.mob.kind.glow, width: 3 });
     } else if (event.kind === 'power') {

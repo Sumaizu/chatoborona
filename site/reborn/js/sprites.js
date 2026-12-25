@@ -416,76 +416,6 @@ export const particleUrl = (size = 14) => remember('particleUrl:' + size, () => 
   return canvas.toDataURL();
 });
 
-const FLAG = { rod: '#8a5a12', rodLight: '#e6b54a', knob: '#ffe08a', edge: '#6b4106', top: '#ffe58a', mid: '#f5b82e',
-  low: '#c98a12', seam: '#fff4c2' };
-
-export function flagCanvas(width, height, scale = 2) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
-  const g = canvas.getContext('2d');
-  g.scale(scale, scale);
-  const rod = Math.max(2, height * 0.1), left = width * 0.13, right = width * 0.87, notch = height * 0.2;
-  const line = Math.max(0.8, width / 16);
-  g.beginPath();
-  g.moveTo(left, rod * 0.6);
-  g.lineTo(right, rod * 0.6);
-  g.lineTo(right, height - line / 2);
-  g.lineTo(width / 2, height - notch);
-  g.lineTo(left, height - line / 2);
-  g.closePath();
-  const cloth = g.createLinearGradient(0, rod, 0, height);
-  cloth.addColorStop(0, FLAG.top);
-  cloth.addColorStop(0.5, FLAG.mid);
-  cloth.addColorStop(1, FLAG.low);
-  g.fillStyle = cloth;
-  g.fill();
-  g.lineJoin = 'round';
-  g.lineWidth = line;
-  g.strokeStyle = FLAG.edge;
-  g.stroke();
-  if (width >= 24) {
-    const inset = width * 0.12;
-    g.beginPath();
-    g.moveTo(left + inset, rod + inset * 0.6);
-    g.lineTo(right - inset, rod + inset * 0.6);
-    g.lineTo(right - inset, height - inset * 1.6);
-    g.lineTo(width / 2, height - notch - inset * 1.1);
-    g.lineTo(left + inset, height - inset * 1.6);
-    g.closePath();
-    g.lineWidth = line * 0.6;
-    g.strokeStyle = FLAG.seam;
-    g.stroke();
-  }
-  const bar = g.createLinearGradient(0, 0, 0, rod);
-  bar.addColorStop(0, FLAG.rodLight);
-  bar.addColorStop(1, FLAG.rod);
-  g.fillStyle = bar;
-  g.strokeStyle = FLAG.edge;
-  g.lineWidth = line;
-  g.beginPath();
-  g.moveTo(line, line / 2);
-  g.lineTo(width - line, line / 2);
-  g.arcTo(width - line / 2, line / 2, width - line / 2, rod, rod / 2);
-  g.arcTo(width - line / 2, rod, line, rod, rod / 2);
-  g.lineTo(line, rod);
-  g.arcTo(line / 2, rod, line / 2, line / 2, rod / 2);
-  g.arcTo(line / 2, line / 2, width - line, line / 2, rod / 2);
-  g.closePath();
-  g.fill();
-  g.stroke();
-  for (const x of [line * 1.6, width - line * 1.6]) {
-    g.beginPath();
-    g.arc(x, rod / 2, rod * 0.32, 0, Math.PI * 2);
-    g.fillStyle = FLAG.knob;
-    g.fill();
-  }
-  return canvas;
-}
-
-export const flagUrl = (width = 14, height = 19) => remember('flag:' + width + ':' + height,
-  () => flagCanvas(width, height, 3).toDataURL());
-
 const PRIZES = {
   particle(p) {
     drawParticle(p, 16);
@@ -757,12 +687,6 @@ const SYMBOLS = {
   gold(p) {
     p.ball(8, 8, 5, '#ffcd38', '#c98a12', '#fff2a8');
     p.rect(7, 5, 2, 6, '#b77a0c');
-  },
-  study(p) {
-    p.box(3, 4, 10, 8, '#f3e9d2');
-    p.rect(7, 4, 2, 8, '#c9b48a');
-    p.rect(4, 6, 2, 1, '#8a6fb0');
-    p.rect(10, 8, 2, 1, '#8a6fb0');
   },
   weak(p) {
     p.bar(3, 12, 6, 9, '#dfe6ee', 2);

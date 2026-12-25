@@ -1,8 +1,8 @@
 import { Battle, flier } from './battle.js';
 import { readWord, trimJunk } from './typing.js';
 import { BIOMES, OPEN_BIOMES, makeMap, parseCell, parseMove } from './field.js';
-import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, roleOf, skillOf, skinOf, stonesAt } from './classes.js';
-import { FINALE, LEVEL_MAX, SLEEP_AFTER, SLEEP_IDLE, TICK, levelOf, rollTempo, waveReward } from './balance.js';
+import { CLASSES, CLASS_BY_ID, STONES, STONE_CHANCE, choiceOf, roleOf, skillOf, skinOf } from './classes.js';
+import { FINALE, SLEEP_AFTER, SLEEP_IDLE, TICK, rollTempo, waveReward } from './balance.js';
 import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, UPGRADE_PRICE, boonMods,
   makeWeapon, spin, upgrade } from './gacha.js';
 import { LASTING, effectOf, rollEvent } from './events.js';
@@ -77,7 +77,7 @@ export const HOLD_SHOW = 5;
 
 const STEP_MAX = 1;
 const EVENTS_MAX = 500;
-const NO_MODS = { damage: 0, rate: 0, range: 0, crit: 0, xp: 0, coins: 0, haste: 0 };
+const NO_MODS = { damage: 0, rate: 0, range: 0, crit: 0, coins: 0, haste: 0 };
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const INVISIBLE = /[\u200B\u200C\u200D\u2060\uFEFF\u00AD\u034F\u2800\u{E0000}]/gu;
 const IGNORED = new Set(BOTS);
@@ -129,7 +129,8 @@ export class Profiles {
   }
 
   update(member) {
-    this.data.set(member.login, { name: member.name, xp: member.xp, kills: member.kills, assists: member.assists,
+    const known = this.data.get(member.login);
+    this.data.set(member.login, { name: member.name, xp: known ? known.xp : 0, kills: member.kills, assists: member.assists,
       paragon: member.paragon || 0, particle: Boolean(member.particle) });
   }
 
@@ -157,8 +158,8 @@ export class Profiles {
     try {
       const players = {};
       for (const [login, entry] of this.data) {
-        players[login] = { name: entry.name, xp: Math.round(entry.xp * 100) / 100, kills: entry.kills,
-          assists: entry.assists };
+        players[login] = { name: entry.name, kills: entry.kills, assists: entry.assists };
+        if (entry.xp) players[login].xp = entry.xp;
         if (entry.paragon) players[login].paragon = entry.paragon;
         if (entry.particle) players[login].particle = true;
       }
@@ -283,7 +284,6 @@ export class Game {
   resetScores() {
     this.profiles.reset();
     for (const member of this.members.values()) {
-      member.xp = 0;
       member.kills = 0;
       member.assists = 0;
       member.paragon = 0;
@@ -316,7 +316,7 @@ export class Game {
   }
 
   join(login, name = login, { color = null, cell = null } = {}) {
-    if (this.state === 'stopped' || this.state === 'over' || this.state === 'ascend') return null;
+    if (this.state === 'stopped' || this.state === 'over') return null;
     login = String(login || '').toLowerCase();
     if (!login) return null;
     let member = this.members.get(login);
@@ -328,7 +328,7 @@ export class Game {
     member = {
       login, name, color: COLOR_RE.test(String(color || '')) ? color : null,
       star: STARS.has(login) ? STARS.get(login) : null,
-      xp: saved ? saved.xp : 0, kills: saved ? saved.kills : 0, assists: saved ? saved.assists : 0,
+      kills: saved ? saved.kills : 0, assists: saved ? saved.assists : 0,
       paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
       quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, wishes: [], seat: null, held: null, left: null,
@@ -413,7 +413,7 @@ export class Game {
   }
 
   get movable() {
-    return Boolean(this.battle) && this.state !== 'over' && this.state !== 'ascend';
+    return Boolean(this.battle) && this.state !== 'over';
   }
 
   goTo(member, x, y) {
@@ -696,7 +696,6 @@ export class Game {
       if (!member.tower) continue;
       member.coins += reward.coins;
       member.tower.run.coins += reward.coins;
-      this.battle.reward(member.tower, reward.xp);
     }
     for (const member of this.members.values()) {
       if (member.asleep) member.rest = Math.max(0, member.rest - 1);
@@ -714,13 +713,18 @@ export class Game {
       this.run.next.push(Object.assign({ kind: 'buff', treasure: true }, effectOf('buff', 'gold')));
       this._emit('event', { type: 'buff', id: 'gold' });
     }
-    this._emit('cleared', { wave: this.wave, coins: reward.coins, xp: reward.xp });
+    this._emit('cleared', { wave: this.wave, coins: reward.coins });
     if (this.wave % SUMMIT_EVERY === 0) {
       this.state = 'summit';
       this.left = SUMMIT_TIME;
       this.run.next = [];
       this._emit('summit', { wave: this.wave });
     }
+    if (!this.ascents.length) return;
+    this.after = { state: this.state, left: this.left };
+    this.state = 'ascend';
+    this.left = ASCEND_TIME * this.ascents.length;
+    for (const ascent of this.ascents) this._emit('paragon', { login: ascent.login, paragon: ascent.to });
   }
 
   _over(victory = false) {
@@ -736,10 +740,9 @@ export class Game {
     const time = this.battle.time - this.run.started;
     const squad = Array.from(this.members.values()).filter((m) => m.tower && (m.present || 0) >= time * SQUAD.share).length;
     this.results = { passed, players, squad, record, time, rows, victory };
-    this.ascents = this._ascents();
-    this._saveAll();
-    this.state = this.ascents.length ? 'ascend' : 'over';
-    this.left = this.ascents.length ? ASCEND_TIME * this.ascents.length : OVER_TIME;
+    this.ascents = [];
+    this.state = 'over';
+    this.left = OVER_TIME;
     if (this.speed !== 1) {
       this.speed = 1;
       this._emit('speed', { speed: 1 });
@@ -748,23 +751,20 @@ export class Game {
     this.slots = Array(SLOTS).fill(null);
     this.choices = [];
     this._emit('over', { passed, record });
-    for (const ascent of this.ascents) this._emit('paragon', { login: ascent.login, paragon: ascent.to });
   }
 
-  _ascents() {
-    const ascents = [];
+  _crown(slayers) {
     for (const member of this.members.values()) {
       const weapon = member.weapon;
-      if (levelOf(member.xp) < LEVEL_MAX || !member.particle || !weapon || weapon.rarity !== DIVINE.id) continue;
-      ascents.push({ login: member.login, name: member.name, star: member.star, color: member.color, cls: member.cls,
+      if (!slayers.includes(member.tower) || !member.particle || !weapon || weapon.rarity !== DIVINE.id) continue;
+      this.ascents.push({ login: member.login, name: member.name, star: member.star, color: member.color, cls: member.cls,
         skin: skinOf(member.cls, member.skills), from: member.paragon, to: member.paragon + 1 });
       member.paragon += 1;
-      member.xp = 0;
       member.particle = false;
+      this._refresh(member);
       this.profiles.update(member);
     }
-    if (ascents.length) this.profiles.save();
-    return ascents;
+    this.profiles.save();
   }
 
   get ascent() {
@@ -794,6 +794,10 @@ export class Game {
     this._turnCards();
     if (this.battle && this.state !== 'over' && this.state !== 'ascend') {
       this.battle.step(dt);
+      if (this.battle.slayers) {
+        this._crown(this.battle.slayers);
+        this.battle.slayers = null;
+      }
       if (this.run.started !== null) for (const m of this.members.values()) if (m.tower) m.present = (m.present || 0) + dt;
     }
     if (this.state === 'wave') {
@@ -801,14 +805,14 @@ export class Game {
       else if (this.battle.cleared) this._endWave();
       return;
     }
-    this.left -= this.state === 'summit' ? dt / this.speed : dt;
+    this.left -= this.state === 'summit' || this.state === 'ascend' ? dt / this.speed : dt;
     if (this.left > 0) return;
     if (this.state === 'lobby') this._placing();
     else if (this.state === 'summit') this._over(true);
     else if (this.state === 'placing' || this.state === 'break') this._startWave();
     else if (this.state === 'ascend') {
-      this.state = 'over';
-      this.left = OVER_TIME;
+      this.ascents = [];
+      Object.assign(this, this.after);
     } else if (this.state === 'over') this._lobby();
   }
 
@@ -833,7 +837,7 @@ export class Game {
       if (!member) continue;
       const left = this.pending >= RUSH.queue ? RUSH.spin : SPIN_TIME, stone = this._stoneDue(member);
       this.slots[i] = { id: ++this._spinNo, login: member.login, outcome: spin(this.random, member.cls,
-        { particle: member.particle, grown: levelOf(member.xp) >= LEVEL_MAX, stone,
+        { particle: member.particle, stone,
           first: stone > 0 && !member.skills.length && !this._stonesAhead(member) }), phase: 'spin', left, span: left };
       this._emit('spin', { login: member.login });
     }
@@ -934,7 +938,7 @@ export class Game {
   _stoneDue(member) {
     if (this.choices.some((c) => c.login === member.login && c.kind === 'reroll')) return 0;
     const ahead = this._stonesAhead(member), taken = member.skills.length + ahead;
-    if (taken >= stonesAt(levelOf(member.xp))) return 0;
+    if (taken >= STONES) return 0;
     const open = this.optionsOf({ login: member.login, cls: member.cls }).filter((option) => option.state === 'open');
     const room = open.reduce((sum, { skill, count }) => sum + (skill.kind === 'style' ? Infinity : (skill.max || 1) - count), 0);
     if (room <= ahead) return 0;
@@ -949,7 +953,6 @@ export class Game {
   _poolOf(member, cls) {
     const battle = this.battle, shut = new Set();
     if (battle && battle.rules.sandstorm && cls === 'frost') ['rain', 'snow'].forEach((id) => shut.add(id));
-    if (battle && !battle.lastStands && !member.skills.includes('lastStand')) shut.add('lastStand');
     return choiceOf(cls, member.skills).filter(({ skill }) => !shut.has(skill.id));
   }
 

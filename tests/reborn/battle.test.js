@@ -5,7 +5,7 @@ import { AIM, ARCANE, ARM_REACH, BITE_TIME, Battle, EARN, EARTH, RAGE, WOLF, fli
   from '../../site/reborn/js/battle.js';
 import { SIZE, makeMap } from '../../site/reborn/js/field.js';
 import { AFFIXES, BOSSES, DIABLO, ELITES, FAMILIES, FAMILY_BY_ID, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
-  SILVER, TERRAIN, TICK, familyPool, resistOf, silverChance, waveHp, waveSpawns, xpForLevel }
+  SILVER, TERRAIN, TICK, familyPool, resistOf, silverChance, waveHp, waveSpawns }
   from '../../site/reborn/js/balance.js';
 import { FARM } from '../../site/reborn/js/gacha.js';
 import { CLASSES, CLASS_BY_ID, RUNE_CAPS, baseOf, choiceOf, describe } from '../../site/reborn/js/classes.js';
@@ -18,7 +18,6 @@ const near2 = (zone, mob) => Math.hypot(zone.x - mob.x, zone.y - mob.y) < 0.01;
 const still = (...mobs) => mobs.forEach((mob) => {
   mob.speed = 0;
 });
-const level = (n) => player(xpForLevel(n));
 
 function finish(battle, limit = 600) {
   for (let i = 0; i < limit / TICK && !battle.cleared; i++) battle.step(TICK);
@@ -41,21 +40,19 @@ test('бой: дорогу и чужую клетку занять нельзя'
   no(battle.place(player(), 'mechanic', 20, 4), 'за полем');
 });
 
-test('бой: защитник у дороги убивает, получает опыт, монеты и убийства', () => {
-  const battle = makeBattle(), hero = level(40), earn = CLASS_BY_ID.get('mechanic').earn;
+test('бой: защитник у дороги убивает, получает монеты и убийства', () => {
+  const battle = makeBattle(), hero = player(), earn = CLASS_BY_ID.get('mechanic').earn;
   battle.setMods(battle.place(hero, 'mechanic', 2, 4), { runes: ['turret'] });
   battle.startWave(1, 1);
   finish(battle);
   eq(battle.lives, LIVES);
   const count = waveSpawns(1).length;
   eq(hero.kills, count);
-  const solo = FARM.part + FARM.damage + FARM.killer;
-  ok(hero.xp >= xpForLevel(40) + count * solo * 0.99);
   near(hero.coins, FARM.coins * (FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * earn.coins * count);
 });
 
 test('бой: монеты за моба — всем как доля отряда, остальное — по доле урона и добившему; удар — не помощь', () => {
-  const battle = makeBattle(), a = level(20), b = level(20), earn = CLASS_BY_ID.get('frost').earn;
+  const battle = makeBattle(), a = player(), b = player(), earn = CLASS_BY_ID.get('frost').earn;
   const ta = battle.place(a, 'frost', 2, 4), tb = battle.place(b, 'frost', 2, 6);
   battle.startWave(1, 2);
   battle.earnedAll = 1e9;
@@ -66,7 +63,6 @@ test('бой: монеты за моба — всем как доля отряд
   near(a.coins + b.coins, FARM.coins * (2 * FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * earn.coins * count,
     'на двоих — доля отряда обоим, урон делится, добившему сверху');
   eq(ta.run.kills, a.kills);
-  eq(FARM.part > FARM.squad, true, 'опыт за участие по-прежнему выше');
 });
 
 test('помощь: очки — за оглушение, замедление, отбрасывание, стену и ауру, если врага добил другой', () => {
@@ -115,15 +111,13 @@ test('монеты: сверх двойного среднего за прошл
   near(rich.player.coins - before, limit + 20 * FARM.over, 'сверх потолка — вполовину');
 });
 
-test('бой: у каждого класса свой множитель опыта и монет за моба — так классы получают поровну', () => {
+test('бой: у каждого класса свой множитель монет за моба — так классы получают поровну', () => {
   for (const cls of CLASSES) {
     const battle = makeBattle(), hero = player(), tower = battle.place(hero, cls.id, 2, 4);
     const mob = battle._spawn({ type: 'normal', hp: 10 }, 3);
     battle._hurt(mob, 1e6, tower, null);
     ok(mob.dead, cls.id);
-    const solo = FARM.part + FARM.damage + FARM.killer;
-    near(hero.xp, MOBS.normal.xp * cls.earn.xp * solo, cls.id + ' опыт');
-    near(hero.coins, FARM.coins * (FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * cls.earn.coins,
+      near(hero.coins, FARM.coins * (FARM.squad + FARM.damage + FARM.killer) * MOBS.normal.coins * cls.earn.coins,
       cls.id + ' монеты');
   }
 });
@@ -149,35 +143,33 @@ test('награда: кто нанёс больше урона, тому бол
   eq(EARN.scope.big, 5);
 });
 
-test('награда: реакция не даёт ни монет, ни опыта сверх удара', () => {
+test('награда: реакция не даёт монет сверх удара', () => {
   const { battle, towers } = lab(), fire = towers.fire, water = towers.water;
   const mob = walker(battle, 2, 1e6);
   still(mob);
-  const coins = [fire.player.coins, water.player.coins], xp = [fire.player.xp, water.player.xp];
+  const coins = [fire.player.coins, water.player.coins];
   battle._mark(mob, 'fire', fire);
   battle._mark(mob, 'water', water);
   battle.step(TICK);
   ok(battle.events.some((e) => e.kind === 'react'), 'реакция случилась');
   eq([fire.player.coins, water.player.coins], coins, 'монет за неё нет');
-  eq([fire.player.xp, water.player.xp], xp, 'опыта тоже');
 });
 
-test('награда: кто моба не бил, тоже получает монеты — долю отряда, без опыта', () => {
+test('награда: кто моба не бил, тоже получает монеты — долю отряда', () => {
   const battle = makeBattle(), hunter = player(), idle = player();
   const a = battle.place(hunter, 'pyro', 2, 4), b = battle.place(idle, 'priest', 18, 2);
-  const mob = battle._spawn({ type: 'normal', hp: 100 }, 3), xp = idle.xp;
+  const mob = battle._spawn({ type: 'normal', hp: 100 }, 3);
   battle._hurt(mob, 1e6, a, null);
   ok(mob.dead);
   near(idle.coins, FARM.coins * FARM.squad * MOBS.normal.coins * CLASS_BY_ID.get('priest').earn.coins, 'доля отряда');
-  eq(idle.xp, xp, 'опыта за это нет');
   ok(hunter.coins > idle.coins, 'бивший получает больше');
 });
 
-test('награда: помощь — контроль, лечение, спасение сердца — платит монетами и опытом', () => {
+test('награда: помощь — контроль, лечение, спасение сердца — платит монетами', () => {
   const battle = makeBattle(), hero = player(), t = battle.place(hero, 'frost', 2, 4, { runes: ['cryo'] });
-  const coins = hero.coins, xp = hero.xp;
+  const coins = hero.coins;
   battle._help(t, HELP.save);
-  ok(hero.coins > coins && hero.xp > xp, 'помощь оплачена');
+  ok(hero.coins > coins, 'помощь оплачена');
   near(hero.coins - coins, HELP.save * EARN.cryo.help * FARM.helpCoins, 'криоманту — вдвое');
   const plain = battle.place(player(), 'pyro', 2, 6), before = plain.player.coins;
   battle._help(plain, HELP.assist, false);
@@ -196,11 +188,9 @@ test('награда: поддержка получает долю урона т
   ok(monkPlayer.coins > FARM.coins * FARM.squad * CLASS_BY_ID.get('priest').earn.coins, 'монах получил больше доли отряда');
 });
 
-test('мощь: от уровня не растёт; урон и способности — в мощь раз, скорость, крит и дальность — свои у класса', () => {
+test('мощь: урон и способности — в мощь раз, скорость, крит и дальность — свои у класса', () => {
   const battle = makeBattle(), cls = CLASS_BY_ID.get('mechanic'), base = baseOf(cls);
-  const young = battle.place(player(), 'mechanic', 2, 4), old = battle.place(level(100), 'mechanic', 4, 4);
-  eq([old.might, old.damage, old.interval, old.critChance], [young.might, young.damage, young.interval,
-    young.critChance], 'уровень мощь не меняет');
+  const young = battle.place(player(), 'mechanic', 2, 4);
   eq(young.might, MIGHT.base);
   near(young.damage, base.damage);
   near(young.skill, base.skill);
@@ -258,7 +248,7 @@ test('закалка мобов растёт с каждой волной ров
 });
 
 test('бой: моба не отбросить дальше предела, оглушение не чаще, чем позволяет передышка', () => {
-  const battle = makeBattle(), shaman = battle.place(level(100), 'earth', 10, 4);
+  const battle = makeBattle(), shaman = battle.place(player(), 'earth', 10, 4);
   battle.startWave(1, 1);
   runFor(battle, 0.1);
   const mob = battle.mobs[0];
@@ -317,7 +307,7 @@ test('гигантская турель поворачивается медле�
 });
 
 test('бой: после перехода на другую клетку защитник секунду не стреляет', () => {
-  const battle = makeBattle(), hero = level(30), tower = battle.place(hero, 'mechanic', 1, 4);
+  const battle = makeBattle(), hero = player(), tower = battle.place(hero, 'mechanic', 1, 4);
   no(battle.move(tower, 1, 5), 'на дорогу');
   ok(battle.move(tower, 4, 4));
   eq(battle.byCell.has(4 * 20 + 1), false);
@@ -331,11 +321,11 @@ test('бой: после перехода на другую клетку защ�
 test('бой: прибавки событий меняют урон, дальность и скорость', () => {
   const battle = makeBattle(), tower = battle.place(player(), 'mechanic', 2, 4);
   const damage = tower.damage, range = tower.range, interval = tower.interval;
-  battle.setMods(tower, { damage: 1, rate: 1, range: 1, crit: 0, xp: 0, coins: 0 });
+  battle.setMods(tower, { damage: 1, rate: 1, range: 1, crit: 0, coins: 0 });
   eq(Math.round(tower.damage * 1000), Math.round(damage * 2000));
   eq(tower.range, range + 1);
   eq(Math.round(tower.interval * 1000), Math.round(interval * 500));
-  battle.setMods(tower, { damage: -5, rate: 0, range: -9, crit: 0, xp: 0, coins: 0 });
+  battle.setMods(tower, { damage: -5, rate: 0, range: -9, crit: 0, coins: 0 });
   ok(tower.damage > 0 && tower.range >= 1);
 });
 
@@ -347,28 +337,17 @@ test('бой: проклятие врагу делает мобов крепче
   eq(Math.round(cursed.spawns[0].hp * 100), Math.round(plain.spawns[0].hp * 120));
 });
 
-test('бой: уровень растёт прямо в бою и открывает способности на 10, 30 и 50', () => {
-  const battle = makeBattle(), hero = player(0);
-  const tower = battle.place(hero, 'mechanic', 2, 4);
-  eq(tower.level, 1);
-  hero.xp = xpForLevel(12);
-  battle._grant(tower, 0);
-  eq(tower.level, 12);
-  ok(battle.events.some((e) => e.kind === 'level' && e.level === 12));
-});
-
-test('бой: каждый класс без ошибок отбивает волны, бьёт и получает опыт', () => {
+test('бой: каждый класс без ошибок отбивает волны, и бьёт', () => {
   for (const cls of CLASSES) {
     const battle = makeBattle();
-    const tower = battle.place(level(100), cls.id, 3, 4);
-    battle.place(level(100), cls.id, 3, 6);
-    battle.place(level(100), 'mechanic', 4, 4);
+    const tower = battle.place(player(), cls.id, 3, 4);
+    battle.place(player(), cls.id, 3, 6);
+    battle.place(player(), 'mechanic', 4, 4);
     for (let wave = 1; wave <= 12; wave++) {
       battle.startWave(wave, 3);
       finish(battle);
       battle.endWave();
     }
-    ok(tower.run.xp > 0, cls.id);
     ok(tower.run.damage > 0, cls.id);
   }
 });
@@ -376,9 +355,9 @@ test('бой: каждый класс без ошибок отбивает во�
 test('бой: с обеими рунами каждый класс без ошибок отбивает волны', () => {
   for (const cls of CLASSES) {
     const battle = makeBattle(), runes = cls.runes.map((rune) => rune.id);
-    const tower = battle.place(level(100), cls.id, 3, 4);
+    const tower = battle.place(player(), cls.id, 3, 4);
     battle.setMods(tower, { runes });
-    battle.place(level(100), 'mechanic', 4, 4);
+    battle.place(player(), 'mechanic', 4, 4);
     for (let wave = 8; wave <= 11; wave++) {
       battle.startWave(wave, 2);
       finish(battle);
@@ -1169,7 +1148,7 @@ test('летуны встают над жерлом, котлом и родни�
 
 test('друид, стена корней: 5 клеток дороги рядом — замедляет и понемногу бьёт ядом', () => {
   const battle = makeBattle(), t = forester(battle, 10, 4, ['druid', 'roots']);
-  const cells = battle._blazeOf(t, WOOD.roots.cells).cells;
+  const cells = battle.rootsOf(t).cells;
   eq(cells.map((cell) => cell.x - 0.5), [8, 9, 10, 11, 12], 'по две клетки в стороны');
   const inside = walker(battle, 9, 1e9), out = walker(battle, 15, 1e9), ghost = walker(battle, 13, 1e9);
   ghost.undead = true;
@@ -1194,6 +1173,38 @@ test('друид, стена корней: второй друид рядом п
   inside.holdUntil = 1e9;
   runFor(battle, 1);
   ok(inside.slowUntil > battle.time, 'вторая стена работает');
+});
+
+test('друид, стена корней: у слияния — вся на общей дороге; не достаёт до неё — понемногу на каждую дорогу', () => {
+  const at = (x, y) => {
+    const battle = mapWith(), t = forester(battle, x, y, ['druid', 'roots']);
+    return battle.rootsOf(t).cells.map((cell) => [cell.x - 0.5, cell.y - 0.5].join(':')).sort();
+  };
+  eq(at(10, 6), ['10:5', '11:5', '12:5', '13:5', '14:5'], 'ближе к сердцу, до слияния не заходит');
+  const split = at(8, 4);
+  eq(split.filter((cell) => ['10:5', '11:5', '12:5'].includes(cell)).length, 3, 'после слияния');
+  ok(split.includes('9:5') && split.includes(FORK[FORK.length - 1].join(':')), 'и по клетке на обеих дорогах: ' + split);
+  eq(split.length, 5);
+  eq(at(4, 4), ['2:5', '3:5', '4:5', '5:5', '6:5'], 'далеко от слияния — как раньше');
+});
+
+test('друид, стена корней: на всех картах 5 разных клеток дороги; кто достаёт до общей дороги — весь на ней', () => {
+  for (const biome of ['grass', 'desert', 'graveyard', 'sea', 'lava']) for (let seed = 1; seed < 6; seed++) {
+    const random = seeded(seed), battle = new Battle(makeMap(random, biome), { random });
+    const { lanes } = battle.ways, all = Math.max(...lanes.values());
+    for (let i = 0; i < 25; i++) {
+      const spot = battle.randomCell(1.5);
+      if (!spot) break;
+      const t = forester(battle, spot.x, spot.y, ['druid', 'roots']);
+      if (!t) continue;
+      const cells = battle.rootsOf(t).cells.map((cell) => [cell.x - 0.5, cell.y - 0.5]);
+      eq(new Set(cells.map(String)).size, WOOD.roots.cells, biome + seed);
+      ok(cells.every((cell) => lanes.has(String(cell))), 'на дороге');
+      const touch = battle.path.findIndex(([x, y]) => Math.abs(x - t.x) <= 1 && Math.abs(y - t.y) <= 1 && lanes.get(x + ',' + y) === all);
+      if (touch >= 0 && battle.path.length - touch > 8) ok(cells.every((cell) => lanes.get(String(cell)) === all), biome + seed + ' ' + t.x + ',' + t.y);
+      battle.remove(t);
+    }
+  }
 });
 
 test('друид, стая: на третий раз три птицы становятся ястребами — сперва летучих, цели разные, бьют сильнее, наполовину ядом', () => {
@@ -1517,12 +1528,12 @@ test('одноразовые навыки — за игроком: заново 
   battle.remove(mech);
   mech = battle.place(smith, 'mechanic', 2, 6, { runes: ['turret', 'bulwark'] });
   eq(battle.steel, 1, 'в той же волне щит второй раз не ставится');
-  let angel = battle.place(saint, 'priest', 3, 6, { runes: ['angel', 'lastStand'] });
+  let angel = battle.place(saint, 'priest', 3, 6, { runes: ['angel', 'mercy'] });
   battle.lives = 0;
   ok(battle._lastStand(null));
   battle.endWave();
   battle.remove(angel);
-  angel = battle.place(saint, 'priest', 3, 6, { runes: ['angel', 'lastStand'] });
+  angel = battle.place(saint, 'priest', 3, 6, { runes: ['angel', 'mercy'] });
   ok(angel.planted, 'так и стоит с мечом в земле');
   no(battle._lastStand(null), 'второй шанс — один раз за игру');
   ok(mech && saint.assists >= HELP.save, 'спасение — очки помощи игроку');
@@ -1603,7 +1614,7 @@ test('ангел, божественная помощь: в клетке от с
 });
 
 test('ангел, второй шанс: сердце под неуязвимостью, волна света стирает волну, потом +10 жизней; ангел стоит до конца', () => {
-  const battle = makeBattle(), t = priest(battle, 2, 4, ['angel', 'lastStand']);
+  const battle = makeBattle(), t = priest(battle, 2, 4, ['angel', 'mercy']);
   battle.lives = 1;
   const biter = walker(battle, battle.length - 1, 1e9), other = walker(battle, battle.length - 3, 1e9);
   other.speed = 0;
@@ -1631,7 +1642,7 @@ test('ангел, второй шанс: сердце под неуязвимо�
 
 test('ангел, второй шанс против Диабло: волна его не ранит, но держит 10 секунд, потом он разбивает сердце', () => {
   const battle = makeBattle();
-  priest(battle, 2, 4, ['angel', 'lastStand']);
+  priest(battle, 2, 4, ['angel', 'mercy']);
   battle.random = () => 0;
   const devil = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e12 }, battle.length - 2);
   for (let i = 0; i < 400 && !battle.ward; i++) battle.step(TICK);
@@ -1891,17 +1902,6 @@ test('чародейка, концентрированный луч: босс в
   boss.dead = true;
   battle.step(TICK);
   eq(t.beam, null, 'босса нет — луча нет');
-});
-
-test('волшебница, ускоренные курсы: всем игрокам на 20% больше опыта, у двух — как ауры', () => {
-  const battle = makeBattle(), ally = battle.place(player(), 'sniper', 2, 2), before = ally.player.xp;
-  sorc(battle, 10, 4, ['courses']);
-  battle.reward(ally, 100);
-  near(ally.player.xp - before, 100 * (1 + SPELL.courses));
-  sorc(battle, 12, 4, ['courses']);
-  const mid = ally.player.xp;
-  battle.reward(ally, 100);
-  near(ally.player.xp - mid, 100 * (1 + SPELL.courses * 1.5), 'вторая — вполовину');
 });
 
 test('волшебница, катализатор: урон союзников от стихий на 15% выше, обычный — как был', () => {
@@ -2579,7 +2579,7 @@ test('менестрель, похоронный марш: 3 секунды вс
 
 test('менестрель, вдохновение и ультразвук: мощь соседу, сопротивление врагов ниже', () => {
   const battle = makeBattle(), t = sorc(battle, 5, 4, ['minstrel', 'anthem', 'ultrasound']);
-  const weak = battle.place(player(), 'mechanic', 6, 4), strong = battle.place(level(50), 'forester', 4, 3, { power: 200 });
+  const weak = battle.place(player(), 'mechanic', 6, 4), strong = battle.place(player(), 'forester', 4, 3, { power: 200 });
   const bard = sorc(battle, 6, 3, ['minstrel']);
   battle.step(TICK);
   ok(t.muse === strong, 'выбран самый сильный сосед');
@@ -3172,7 +3172,7 @@ test('Диабло: на 100-й волне выходит один, без мо�
   ok(spawn.hp > wave99, 'крепче всей 99-й волны: ' + Math.round(spawn.hp) + ' > ' + Math.round(wave99));
   ok(spawn.hp < wave99 * 2, 'но не неуязвим');
   ok(BOSSES.every((boss) => boss.id !== DIABLO.id), 'в обычные волны не попадает');
-  const fire = battle.place(level(50), 'pyro', 3, 4), devil = battle._spawn(spawn, 5);
+  const fire = battle.place(player(), 'pyro', 3, 4), devil = battle._spawn(spawn, 5);
   still(devil);
   battle._hurt(devil, 1000, fire, 'fire');
   ok(devil.hp < devil.max, 'огонь берёт');
@@ -3236,11 +3236,8 @@ test('серебряные элитные: в каждой волне от 1 д�
   eq(fireproof.hp, 100, 'огонь не берёт');
   const regen = battle._spawn({ type: 'normal', look: lookOf('zombie'), hp: 100, silver: affix('regen') }, 7);
   eq(regen.power.id, 'regen', 'свойство-навык');
-  const xp = t.player.xp;
   battle._hurt(usual, 1e9, t);
-  const plainXp = t.player.xp - xp;
   battle._hurt(swift, 1e9, t);
-  near(t.player.xp - xp - plainXp, plainXp * SILVER.xp, 'опыта втрое больше');
   const bomb = battle._spawn({ type: 'normal', look: lookOf('zombie'), hp: 10, silver: affix('burst') }, 3.6);
   battle._hurt(bomb, 1e9, t);
   ok(t.stunUntil > battle.time, 'взрывной оглушает защитников рядом');
@@ -4079,8 +4076,8 @@ test('реакции: гарантированные — лава, эпидем�
   ok(!battle.zones.includes(cloud), 'облако сгорело');
 });
 
-function earth(battle, x, y, runes, xp = 0) {
-  const t = battle.place(player(xp), 'earth', x, y);
+function earth(battle, x, y, runes) {
+  const t = battle.place(player(), 'earth', x, y);
   battle.setMods(t, { runes });
   t.critChance = 0;
   return t;
@@ -4377,6 +4374,50 @@ test('баррикада: стены хранителей в 2 клетках д
   ok(own(far), 'далёкая стоит');
 });
 
+test('баррикада: взял один хранитель — действует у всех, хоть его стена и далеко; ушёл — кончилась', () => {
+  const battle = makeBattle(), a = earth(battle, 2, 4, ['keeper']), b = earth(battle, 4, 4, ['keeper']);
+  runFor(battle, 0.2);
+  const own = (t) => battle.walls.find((wall) => wall.tower === t);
+  eq(battle._barricade(own(a)).length, 1);
+  const chief = earth(battle, 15, 4, ['keeper', 'barricade']);
+  eq(battle._barricade(own(a)).map((wall) => wall.tower), [a, b]);
+  battle.remove(chief);
+  eq(battle._barricade(own(a)).length, 1);
+});
+
+test('хранитель: ледяная стена на его месте не мешает — каменная встаёт туда же, а лёд тает', () => {
+  const battle = makeBattle(), t = earth(battle, 8, 4, ['keeper']), cryo = water(battle, 6, 4, ['cryo', 'iceWall']);
+  runFor(battle, 0.2);
+  const spot = battle.walls.find((wall) => wall.tower === t).i;
+  battle.walls = battle.walls.filter((wall) => wall.tower !== t);
+  t.wallSpent = true;
+  battle.walls.push({ tower: cryo, i: spot, r: 0, d: spot + 1, x: spot + 0.5, y: 5.5, hp: 10, max: 10, hitAt: -1e9, ice: true, until: 1e9 });
+  battle.endWave();
+  eq(battle.walls.map((wall) => [wall.tower === t, wall.i, Boolean(wall.ice)]), [[true, spot, false]]);
+});
+
+test('баррикада: рядом несколько дорог — стена встаёт на ту, где ближе другая каменная; к началу волны — тоже', () => {
+  const upper = Array.from({ length: 10 }, (_, x) => [x, 3]).concat([[10, 3], [10, 4]]);
+  const build = () => new Battle({ path: STRAIGHT, branch: upper, merge: 10, tiles: new Array(SIZE * SIZE).fill('') }, { random: seeded(7) });
+  const rowOf = (battle, t) => Math.floor(battle.walls.find((wall) => wall.tower === t).y);
+  const plain = build(), one = earth(plain, 7, 4, ['keeper']);
+  earth(plain, 4, 2, ['keeper']);
+  runFor(plain, 0.2);
+  eq(rowOf(plain, one), 5, 'без баррикады — ближе к сердцу');
+  const battle = build(), mate = earth(battle, 4, 2, ['keeper']);
+  runFor(battle, 0.2);
+  const t = earth(battle, 7, 4, ['keeper']);
+  runFor(battle, 0.2);
+  eq([rowOf(battle, mate), rowOf(battle, t)], [3, 5]);
+  battle.setMods(t, { runes: ['keeper', 'barricade'] });
+  battle.startWave(1);
+  eq(rowOf(battle, t), 3, 'к другой стене');
+  const places = battle.walls.map((wall) => wall.i).sort();
+  battle.endWave();
+  battle.startWave(2);
+  eq(battle.walls.map((wall) => wall.i).sort(), places, 'и больше не прыгает');
+});
+
 test('непригодная почва: пока маг с ней на карте, никто не закапывается — подземных видно и можно бить', () => {
   const battle = makeBattle(), gun = battle.place(player(), 'mechanic', 6, 4), mole = creature(battle, 'mole', 5);
   mole.underUntil = 1e9;
@@ -4567,7 +4608,7 @@ test('свирепые мобы: каждые 10 с на 20% быстрее, д�
 
 test('элементали: своя стихия их не берёт, остальное — как обычно', () => {
   const battle = makeBattle();
-  const pyro = battle.place(level(10), 'pyro', 3, 4), gunner = battle.place(player(), 'mechanic', 3, 6);
+  const pyro = battle.place(player(), 'pyro', 3, 4), gunner = battle.place(player(), 'mechanic', 3, 6);
   const cryo = water(battle, 5, 4, ['cryo']), witch = forester(battle, 5, 6, ['witch']);
   const thunder = battle.place(player(), 'thunder', 7, 4);
   const ember = creature(battle, 'ember'), ice = creature(battle, 'frostling'), sludge = creature(battle, 'sludge');
@@ -5032,7 +5073,7 @@ test('родники: у одной стены складываются с уб�
 
 test('второй шанс: на весь отряд не больше пяти раз за игру, новые ангелы не помогут', () => {
   const battle = makeBattle();
-  for (let i = 0; i < 7; i++) priest(battle, 1 + i * 2, 4, ['angel', 'lastStand']);
+  for (let i = 0; i < 7; i++) priest(battle, 1 + i * 2, 4, ['angel', 'mercy']);
   let saved = 0;
   for (let i = 0; i < 7; i++) {
     battle.lives = 0;

@@ -1,12 +1,12 @@
 import { Scene } from './draw.js';
-import { CLASSES, CLASS_BY_ID, describe, mightOf, skillOf, skinOf, stonesAt, styleOf } from './classes.js';
-import { coinUrl, effectUrl, emblemUrl, flagCanvas, flagUrl, heroUrl, markUrl, mightUrl, particleSprite, particleUrl,
+import { CLASSES, CLASS_BY_ID, describe, mightOf, skillOf, skinOf, STONES, styleOf } from './classes.js';
+import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, mightUrl, particleSprite, particleUrl,
   prizeUrl } from './sprites.js';
 import { OUTCOMES, SPIN_TIME, boonOf, gearColor,
   outcomeOf, rarityOf, weaponTitle } from './gacha.js';
 import { ASCEND_TIME, REROLL_PRICE } from './engine.js';
 import { effectOf } from './events.js';
-import { BIOME_RULES, LEVEL_MAX, LIVES, levelOf, resistOf } from './balance.js';
+import { BIOME_RULES, LIVES, MIGHT, resistOf } from './balance.js';
 import { BIOMES, OPEN_BIOMES, cellName } from './field.js';
 import { SFX_GAPS, play } from './sound.js';
 import { WATER } from './battle.js';
@@ -21,7 +21,7 @@ const RANGE_TIME = 30;
 const NEXT_SHOWN = 2;
 const GOLD = ['#ffcd38', '#fff2a8', '#ffe08a', '#ffffff', '#ff8fa3', '#f5b82e'];
 const ASCEND_CUES = [[0, 'summon'], [0.8, 'charge'], [2.4, 'merge'], [2.9, 'flash'], [3.3, 'flash'], [3.6, 'quake'],
-  [4.6, 'flip'], [5.1, 'drop'], [6.4, 'paragon']];
+  [5.1, 'drop'], [6.4, 'paragon']];
 const FLASHES = [[2.4, 1], [2.9, 0.7], [3.3, 0.85]];
 const BOARD_SIZE = 640;
 const BIOME_GLOW = { grass: '#4ade80', volcano: '#fb923c', swamp: '#a3e635', snow: '#bae6fd', desert: '#fbbf24',
@@ -160,7 +160,8 @@ function shortNumber(value) {
 const streamerName = (row) => typeof row.name === 'string' && row.name.toLowerCase() === row.channel ? row.name
   : row.channel.charAt(0).toUpperCase() + row.channel.slice(1);
 
-const LEGEND = { channel: 'noika__', wave: 199 };
+const DIABLO_FACE = 'images/diablo.webp';
+const LEGENDS = { noika__: { wave: 199, art: 'angels' }, sumaizu: { wave: 154, art: 'krakens' } };
 
 const PATCH_DAY = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
@@ -184,7 +185,7 @@ function weaponLine(weapon) {
 
 function paragonTag(paragon) {
   const node = el('span', 'paragon');
-  node.append(image(flagUrl(), 'flag'), el('b', '', String(paragon)));
+  node.append(image(DIABLO_FACE), el('b', '', String(paragon)));
   return node;
 }
 
@@ -444,8 +445,7 @@ export class View {
       if (event.kind === 'cleared') {
         this._cue('reward');
         const coins = plural(event.coins, 'монета', 'монеты', 'монет');
-        this.scene.say('Волна ' + event.wave + ' пройдена: всем +' + event.coins + ' ' + coins + ' и +'
-          + String(event.xp).replace('.', ',') + ' опыта', '#fde047');
+        this.scene.say('Волна ' + event.wave + ' пройдена: всем +' + event.coins + ' ' + coins, '#fde047');
       }
       if (event.kind === 'cancel') {
         const names = [event.id, event.against].map((id) => (effectOf('blessing', id) || effectOf('curse', id)).name);
@@ -468,10 +468,7 @@ export class View {
 
   _battleEvent(event) {
     const kind = event.kind;
-    if (kind === 'level') {
-      this._cue(event.level >= LEVEL_MAX ? 'win' : 'level');
-      this._names.set(event.tower.player.login, NAME_TIME);
-    } else if (kind === 'leak') {
+    if (kind === 'leak') {
       this._cue('leak');
     } else if (kind === 'shot') {
       this._sound(SHOTS[event.tower.cls.id] || 'cast');
@@ -580,15 +577,14 @@ export class View {
     const box = $('ascend');
     box.textContent = '';
     const hero = image(heroUrl(ascent.skin, 120), 'hero'), relic = image(particleSprite(17).toDataURL(), 'relic');
-    const pill = el('span', 'pill', 'ур. 100'), flash = el('div', 'flash'), flag = el('div', 'flag');
+    const flash = el('div', 'flash'), crest = el('div', 'crest');
     const older = el('b', 'old', ascent.from ? String(ascent.from) : ''), newer = el('b', 'new', String(ascent.to));
-    flag.append(flagCanvas(120, 165, 2), older, newer);
+    crest.append(image(DIABLO_FACE), older, newer);
     const who = el('div', 'who'), title = el('div', 'caption');
     who.append(image(heroUrl(ascent.skin, 56)), this._starName(ascent.name, ascent.star, ascent.color, 'nick'));
-    title.append(el('b', '', 'Парагон ' + ascent.to + '!'), el('span', '', 'уровень снова первый — путь к сотому '
-      + 'начинается заново'));
-    box.append(el('div', 'glow'), hero, pill, relic, flag, who, title, flash);
-    return { key: ascent.index + ':' + ascent.login, hero, relic, pill, flash, flag, older, newer, who, title,
+    title.append(el('b', '', 'Парагон ' + ascent.to + '!'), el('span', '', 'Диабло повержен: мощь навсегда +' + Math.round(MIGHT.paragon * 100) + '%'));
+    box.append(el('div', 'glow'), hero, relic, crest, who, title, flash);
+    return { key: ascent.index + ':' + ascent.login, hero, relic, flash, crest, older, newer, who, title,
       glow: box.firstChild, t: -1 };
   }
 
@@ -615,7 +611,8 @@ export class View {
     const charge = span(t, 0.8, 2.4), merged = t >= 2.4, heroOut = span(t, 4.9, 5.4);
     const heroScale = (0.4 + 0.6 * easeOut(span(t, 0, 0.6))) * (1 + 0.12 * Math.sin(Math.min(t, 4.6) * 9) * charge);
     view.hero.style.opacity = (1 - heroOut).toFixed(3);
-    view.hero.style.transform = 'translate(' + (center - 60) + 'px, ' + (center - 110) + 'px) scale('
+    const shake = t >= 3.6 && t < 4.9 ? Math.sin(t * 70) * 7 * span(t, 3.6, 4.9) : 0;
+    view.hero.style.transform = 'translate(' + (center - 60 + shake).toFixed(1) + 'px, ' + (center - 110) + 'px) scale('
       + heroScale.toFixed(3) + ')';
     const shine = merged ? 26 - 14 * span(t, 2.4, 4.6) : 6 + 18 * charge;
     view.hero.style.filter = 'drop-shadow(0 0 ' + shine.toFixed(1) + 'px ' + (merged ? '#ffd38a' : '#ff2e4d') + ')';
@@ -624,20 +621,12 @@ export class View {
     view.relic.style.opacity = merged ? '0' : easeOut(span(t, 0.2, 0.7)).toFixed(3);
     view.relic.style.transform = 'translate(' + (rx - 34).toFixed(1) + 'px, ' + (ry - 34).toFixed(1) + 'px) scale('
       + (1 - 0.7 * path).toFixed(3) + ') rotate(' + (t * 160).toFixed(0) + 'deg)';
-    const shake = t >= 3.6 && t < 4.6 ? span(t, 3.6, 4.6) : 0;
-    const pop = t >= 4.6 ? 1 + 0.6 * (1 - easeOut(span(t, 4.6, 5))) : 1;
-    const jitter = Math.sin(t * 70) * 7 * shake, tilt = Math.sin(t * 53) * 6 * shake;
-    view.pill.textContent = t >= 4.6 ? 'ур. 1' : 'ур. 100';
-    view.pill.classList.toggle('fresh', t >= 4.6);
-    view.pill.style.opacity = (1 - heroOut).toFixed(3);
-    view.pill.style.transform = 'translate(-50%, 0) translate(' + (center + jitter).toFixed(1) + 'px, '
-      + (center + 20) + 'px) rotate(' + tilt.toFixed(1) + 'deg) scale(' + pop.toFixed(3) + ')';
     const flashes = Math.max(0, ...FLASHES.map(([at, amp]) => amp * Math.exp(-Math.pow((t - at) / 0.13, 2))));
     view.flash.style.opacity = flashes.toFixed(3);
     view.glow.style.opacity = (0.5 + 0.5 * Math.max(charge, merged ? 1 : 0)).toFixed(3);
     const drop = easeBack(span(t, 5.0, 5.8));
-    view.flag.style.opacity = t >= 5.0 ? '1' : '0';
-    view.flag.style.transform = 'translate(' + (center - 60) + 'px, ' + (-200 + 290 * drop).toFixed(1) + 'px)';
+    view.crest.style.opacity = t >= 5.0 ? '1' : '0';
+    view.crest.style.transform = 'translate(' + (center - 90) + 'px, ' + (-200 + 282 * drop).toFixed(1) + 'px)';
     const flipOut = span(t, 6.4, 6.6), flipIn = span(t, 6.6, 6.8);
     if (ascent.from) {
       view.older.style.transform = 'rotateX(' + (90 * flipOut).toFixed(1) + 'deg)';
@@ -894,7 +883,8 @@ export class View {
     if (box.hidden) return;
     rows.forEach((row) => {
       const item = el('li', row.channel === channel ? 'own' : '');
-      item.classList.toggle('legend', row.channel === LEGEND.channel && row.wave === LEGEND.wave);
+      const legend = Object.prototype.hasOwnProperty.call(LEGENDS, row.channel) ? LEGENDS[row.channel] : null;
+      if (legend && legend.wave === row.wave) item.classList.add('legend', legend.art);
       item.title = row.channel + ': волна ' + row.wave + ', игроков ' + row.players;
       const best = el('span', 'lb-wave');
       best.append('Волна ', el('b', '', String(row.wave)));
@@ -1117,7 +1107,7 @@ export class View {
 
   _paintPlayers(game) {
     const members = Array.from(game.members.values()).sort((a, b) => Number(a.asleep) - Number(b.asleep)
-      || b.xp - a.xp || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+      || b.paragon - a.paragon || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
     const list = $('players'), rows = Math.max(1, Math.floor((list.clientHeight || 200) / ROWS.player));
     const awake = members.filter((m) => !m.asleep).length, two = members.length > rows, fit = two ? rows * 2 : rows;
     const pages = Math.max(1, Math.ceil(awake / fit));
@@ -1126,7 +1116,7 @@ export class View {
     const chunk = (k) => members.slice((k % pages) * fit, (k % pages) * fit + fit);
     const visible = pages > 1 ? [chunk(page), chunk(page + 1)] : [chunk(0)];
     const key = JSON.stringify([fit, pages, page, visible.map((group) => group.map((m) => [m.login, m.cls,
-      levelOf(m.xp), Math.floor(m.coins), m.weapon ? m.weapon.rarity : '', m.paragon, m.asleep, m.rest]))]);
+      Math.floor(m.coins), m.weapon ? m.weapon.rarity : '', m.paragon, m.asleep, m.rest]))]);
     $('players-count').textContent = members.length ? String(members.length) : '';
     this._once('players', key, () => {
       list.textContent = '';
@@ -1146,12 +1136,12 @@ export class View {
             box.append(row);
             continue;
           }
-          const row = el('li'), level = el('span', 'lvl', (two ? '' : 'ур. ') + levelOf(m.xp));
-          level.style.background = gearColor(m.weapon);
-          level.title = 'уровень';
+          const row = el('li'), gear = el('span', 'gear-mark');
+          gear.style.background = gearColor(m.weapon);
+          gear.title = 'оружие';
           row.append(image(heroUrl(skinOf(m.cls, m.skills)), 'face'), this._starName(m.name, m.star, m.color));
           if (m.paragon) row.append(paragonTag(m.paragon));
-          row.append(level, this._coins(m.coins));
+          row.append(gear, this._coins(m.coins));
           box.append(row);
         }
         if (track) track.append(box);
@@ -1272,12 +1262,12 @@ export class View {
   }
 
   _profileCard(member) {
-    const node = el('div', 'note profile'), top = el('div', 'top'), lvl = el('span', 'lvl');
+    const node = el('div', 'note profile'), top = el('div', 'top'), crest = el('span', 'crest-slot');
     const coins = this._coins(0, true), relic = coins.querySelector('.relic');
     const marks = el('div', 'marks'), kind = el('div', 'kind'), gear = el('div', 'gear-box'), weapon = el('div', 'gear-slot');
     const count = el('b'), badge = el('span', 'skill-count');
     badge.append(image(markUrl('stone')), count);
-    badge.title = 'камни навыка: взято / доступно на уровне';
+    badge.title = 'камни навыка: взято / всего можно';
     gear.append(weapon, badge);
     const mark = (kind, title) => {
       const box = el('span', 'mark'), text = el('span');
@@ -1289,14 +1279,14 @@ export class View {
     const [dealt, dealtText] = mark('burst', 'урон в этой игре');
     const [kills, killText] = mark('sword', 'добивания в этой игре');
     const [helps, helpText] = mark('shield', 'помощь в этой игре');
-    top.append(this._starName(member.name, member.star, member.color, 'nick'), lvl, spot);
+    top.append(this._starName(member.name, member.star, member.color, 'nick'), crest, spot);
     marks.append(dealt, kills, helps, coins);
     const face = image(heroUrl(skinOf(member.cls, member.skills), 64)), inner = el('div', 'inner');
     const pane = el('div', 'window');
     inner.append(face, top, marks, kind, gear);
     pane.append(inner);
     node.append(pane);
-    const state = { kind: '', gear: null };
+    const state = { kind: '', gear: null, paragon: null };
     return {
       node,
       inner,
@@ -1309,10 +1299,12 @@ export class View {
         dealtText.textContent = tower ? shortNumber(tower.run.damage) : '';
         killText.textContent = tower ? String(tower.run.kills) : '';
         helpText.textContent = tower ? String(tower.run.assists) : '';
-        const level = levelOf(m.xp);
-        lvl.textContent = '';
-        if (m.paragon) lvl.append(paragonTag(m.paragon));
-        lvl.append('ур. ' + level);
+        if (state.paragon !== m.paragon) {
+          state.paragon = m.paragon;
+          crest.textContent = '';
+          crest.hidden = !m.paragon;
+          if (m.paragon) crest.append(paragonTag(m.paragon));
+        }
         relic.hidden = !m.particle;
         coins.querySelector('.sum').textContent = String(Math.floor(m.coins));
         const skills = m.skills || [], might = mightOfMember(m), kindKey = JSON.stringify([m.cls, skills, might]);
@@ -1340,7 +1332,7 @@ export class View {
           weapon.append(weaponLine(m.weapon));
         }
         const styled = CLASS_BY_ID.get(m.cls).styles ? 1 : 0, own = skills.length - (styleOf(m.cls, skills) ? 1 : 0);
-        count.textContent = own + '/' + Math.max(0, stonesAt(level) - styled);
+        count.textContent = own + '/' + (STONES - styled);
       },
     };
   }

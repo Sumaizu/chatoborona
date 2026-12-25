@@ -33,7 +33,7 @@ export function memoryStorage() {
   };
 }
 
-export const player = (xp = 0) => ({ xp, kills: 0, assists: 0, coins: 0 });
+export const player = () => ({ kills: 0, assists: 0, coins: 0 });
 
 export function makeBattle(options = {}) {
   return new Battle(options.path || STRAIGHT, Object.assign({ random: seeded(7) }, options));

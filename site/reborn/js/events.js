@@ -4,7 +4,6 @@ export const BUFFS = [
   { id: 'eagle', name: 'Орлиный глаз', text: 'всем +0,7 к дальности', mods: { range: 0.7 } },
   { id: 'luck', name: 'Удача', text: 'всем +15% шанса крита', mods: { crit: 0.15 } },
   { id: 'gold', name: 'Жила', text: 'всем вдвое больше монет', mods: { coins: 1 } },
-  { id: 'study', name: 'Прилежание', text: 'всем +50% опыта', mods: { xp: 0.5 } },
 ];
 
 export const DEBUFFS = [

@@ -1,9 +1,9 @@
 import {sightFraction} from './graveyard.js';
 import { SIZE, inside, pathCells, reach } from './field.js';
 import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
-  SILVER, SLIMES, STAT, TERRAIN, WAVE, crowdFactor, eliteCount, familyPool, levelOf, lookOf, resistOf, silverChance, waveHp,
+  SILVER, SLIMES, STAT, TERRAIN, WAVE, crowdFactor, eliteCount, familyPool, lookOf, resistOf, silverChance, waveHp,
   waveSpawns } from './balance.js';
-import { CLASS_BY_ID, PERKS, RUNE_CAPS, baseOf, mastery, mightOf, scaled } from './classes.js';
+import { CLASS_BY_ID, RUNE_CAPS, baseOf, mastery, mightOf, scaled } from './classes.js';
 import { FARM } from './gacha.js';
 
 const rooted = (t) => t.cls.id === 'mechanic' && t.runes.has('turret') && t.runes.has('giant');
@@ -19,8 +19,8 @@ const BOSS_SLOW = 0.7;
 const ELITE_PUSH = 0.5;
 const PUSH_LIMIT = 5;
 const HOLD_GAP = 1;
-const NO_MODS = { damage: 0, rate: 0, range: 0, crit: 0, xp: 0, coins: 0, stats: null, runes: null, paragon: 0 };
-const NO_EARN = { xp: 1, coins: 1 };
+const NO_MODS = { damage: 0, rate: 0, range: 0, crit: 0, coins: 0, stats: null, runes: null, paragon: 0 };
+const NO_EARN = { coins: 1 };
 const FLOOR = 0.1;
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const SPREAD = 0.35;
@@ -109,7 +109,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
   enchantress: { reach: 4, interval: 1.45, mul: 3.8, wind: 0.3, speed: 9, curve: 1.15 },
   shamaness: { reach: 2, interval: 1.8, mul: 1.6 }, resonance: { reach: 5, mul: 1.5 },
-  totem: { radius: 3, slow: 0.1, power: 0.1, hold: 0.3, spot: [0.5, 0.35], own: [[0.15, 0.3], [0.85, 0.3], [0.5, 0.1]] }, courses: 0.2, catalyst: 0.15, unbind: 3, circle: 0.5 };
+  totem: { radius: 3, slow: 0.1, power: 0.1, hold: 0.3, spot: [0.5, 0.35], own: [[0.15, 0.3], [0.85, 0.3], [0.5, 0.1]] }, catalyst: 0.15, unbind: 3, circle: 0.5 };
 export const ARCANE = { control: { count: 3, mul: 1.25, spread: 0.6 }, splash: 1, cloud: 0.6, holy: 2, stun: 0.6,
   elements: ['fire', 'poison', 'holy', 'earth', 'lightning'],
   rain: { every: 8, count: 6, radius: 3, gap: 0.15, drop: 0.7, fall: 0.5, meteor: 1.6, heavy: 3 },
@@ -143,6 +143,7 @@ export const WATER = { drop: 9,
   home: 0.25, tide: 0.1, rain: { chance: 0.01, radius: 0.6, time: 3, slow: 0.3, rods: 2 },
   snow: { slow: [0.1, 0.15, 0.2, 0.25, 0.4], from: 3, freeze: 0.01, hold: 4, max: 5 } };
 export const ARM_SPOTS = [[0.5, 0.5], [0.22, 0.22], [0.78, 0.22], [0.22, 0.78], [0.78, 0.78]];
+const WALL_CHOICE = 0.5;
 export const ARM_REACH = 4;
 export const SONG = { every: 15, time: 3, choir: 2, back: 1, dirge: 0.5, anthem: 0.3, ultrasound: 0.2 };
 export const TOTEMS = { totemSlow: 'slow', totemPurge: 'purge', totemPower: 'power' };
@@ -258,8 +259,6 @@ const concealed = (mob, now) => veiled(mob, now) || underground(mob, now);
 const hidden = (mob, now) => !mob.revealed && concealed(mob, now);
 const grounded = (mob, now) => !mob.flying && !underground(mob, now) && !ghostly(mob, now);
 
-const open = (t, i) => (t.mods.perks ? t.mods.perks.includes(i) : t.level >= PERKS[i]);
-
 export class Battle {
   constructor(map, { random = Math.random, lives = LIVES, quiet = false, tempo = 1 } = {}) {
     const plan = Array.isArray(map) ? { path: map } : map;
@@ -295,6 +294,7 @@ export class Battle {
     this.frozen = false;
     this.ponds = new Set();
     this.cooled = false;
+    this.slayers = null;
     this.liquid = null;
     this.rain = null;
     this.snow = 0;
@@ -563,7 +563,7 @@ export class Battle {
 
   _tower(player, classId, x, y, mods) {
     return {
-      player, cls: CLASS_BY_ID.get(classId), x, y, cx: x + 0.5, cy: y + 0.5, level: 0, mods, s: [], runes: new Set(),
+      player, cls: CLASS_BY_ID.get(classId), x, y, cx: x + 0.5, cy: y + 0.5, mods, s: [], runes: new Set(),
       might: MIGHT.base, damage: 0, skill: 0, interval: 1, range: 0, baseRange: 0, critChance: 0,
       critMul: STAT.critBase, reach: 0, cone: 0, power: 1, luck: 1, haste: 1, cooldown: 0, busy: 0, napUntil: 0,
       stunUntil: 0, webUntil: 0,
@@ -574,7 +574,7 @@ export class Battle {
       wardUntil: 0, lift: 1,
       ownRange: 0, boost: { rate: 0, range: 0, damage: 0, might: 0, reload: 0 },
       boostBy: new Set(), torch: null, torches: [],
-      run: { damage: 0, kills: 0, assists: 0, xp: 0, coins: 0 },
+      run: { damage: 0, kills: 0, assists: 0, coins: 0 },
     };
   }
 
@@ -601,7 +601,7 @@ export class Battle {
     this.byCell.set(y * SIZE + x, tower);
     this.towers.push(tower);
     if (old) this.adopt(old, tower);
-    this._level(tower);
+    this._stats(tower);
     if (this.stood.has(player) && tower.style === 'angel') tower.planted = true;
     return tower;
   }
@@ -731,8 +731,7 @@ export class Battle {
   }
 
   refresh(tower) {
-    tower.level = 0;
-    this._level(tower);
+    this._stats(tower);
   }
 
   setMods(tower, mods) {
@@ -1005,6 +1004,7 @@ export class Battle {
       });
     }
     this.lastSpawn = this.spawns.length ? this.spawns[this.spawns.length - 1].at : start;
+    this._gatherWalls();
     for (const wall of this.walls) {
       if (wall.ice) continue;
       const max = this._wallMax(wall.tower);
@@ -1471,15 +1471,6 @@ export class Battle {
     mob.y = a[1] + (b[1] - a[1]) * f;
   }
 
-  _level(tower) {
-    const level = levelOf(tower.player.xp);
-    if (level === tower.level) return;
-    const raised = tower.level > 0;
-    tower.level = level;
-    this._stats(tower);
-    if (raised) this._event({ kind: 'level', tower, level });
-  }
-
   _stats(tower) {
     const cls = tower.cls, mods = tower.mods, b = cls.base, base = baseOf(cls);
     const skill = mastery(), haste = skill.haste * (1 + (mods.haste || 0));
@@ -1502,8 +1493,7 @@ export class Battle {
     tower.knack = 1 + SHOT.knack * grow;
     tower.chant = 1 + HOLY.mantra.rise * grow;
     tower.mantraReach = HOLY.mantra.radius + HOLY.mantra.grow * grow;
-    tower.react = cls.react && (cls.react.skill.startsWith('perk') ? open(tower, Number(cls.react.skill.slice(4)))
-      : tower.runes.has(cls.react.skill)) ? cls.react.element : null;
+    tower.react = cls.react && tower.runes.has(cls.react.skill) ? cls.react.element : null;
     const boost = Math.max(FLOOR, 1 + (mods.damage || 0)) * (1 + (tower.might / MIGHT.base - 1) * MIGHT.damage)
       * (DAMAGE_UP[cls.id] || 1);
     tower.damage = base.damage * boost;
@@ -2360,6 +2350,7 @@ export class Battle {
   }
 
   _barricade(wall) {
+    if (!this.barricaded) return [wall];
     const stone = this.walls.filter((w) => !w.ice), group = [wall];
     for (let k = 0; k < group.length; k++) {
       const from = group[k];
@@ -2368,7 +2359,7 @@ export class Battle {
         if (Math.hypot(w.x - from.x, w.y - from.y) <= EARTH.barricade.reach + 1e-9) group.push(w);
       }
     }
-    return group.some((w) => w.tower.runes.has('barricade')) ? group : [wall];
+    return group;
   }
 
   _melt(wall, now) {
@@ -2507,8 +2498,8 @@ export class Battle {
     }
   }
 
-  _blazeOf(t, size = 3) {
-    const key = t.x + ':' + t.y + ':' + size;
+  _blazeOf(t) {
+    const key = t.x + ':' + t.y, size = 3;
     if (t.blaze && t.blaze.key === key) return t.blaze;
     const trunk = (i) => i < this.path.length && i >= Math.max(0, Math.min(...this.branches.map((fork) => fork.merge)));
     let best = 0, low = Infinity;
@@ -2527,27 +2518,82 @@ export class Battle {
     return t.blaze;
   }
 
+  get ways() {
+    if (this._ways) return this._ways;
+    const lines = [this.path].concat(this.branches.map((fork) => fork.cells.concat(this.path.slice(fork.merge))));
+    const lanes = new Map();
+    for (const line of lines) for (const key of new Set(line.map(String))) lanes.set(key, (lanes.get(key) || 0) + 1);
+    this._ways = { lines, lanes };
+    return this._ways;
+  }
+
+  _rootSpot(t, size) {
+    const { lines, lanes } = this.ways, share = (line, k) => lanes.get(String(line[k]));
+    let line = null, k = 0, low = Infinity;
+    for (const way of lines) {
+      way.forEach(([x, y], i) => {
+        const far = (x - t.x) ** 2 + (y - t.y) ** 2, close = Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) <= 1;
+        const rank = close ? far - share(way, i) * 10 : 1000 + far;
+        if (rank < low) [line, k, low] = [way, i, rank];
+      });
+    }
+    const last = Math.max(0, line.length - size), from = Math.max(0, Math.min(k - Math.floor(size / 2), last));
+    let join = 0;
+    for (let i = from + 1; i < Math.min(line.length, from + size); i++) if (share(line, i) > share(line, i - 1)) join = i;
+    if (!join) return { line, from, join: 0 };
+    return join <= k && join <= last ? { line, from: join, join: 0 } : { line, from, join };
+  }
+
+  _rootFork(line, join, size) {
+    const arms = new Map(), target = String(line[join]);
+    for (const way of this.ways.lines) {
+      const at = way.findIndex((cell) => String(cell) === target);
+      if (at > 0 && !arms.has(String(way[at - 1]))) arms.set(String(way[at - 1]), { line: way, at, size: 0 });
+    }
+    const list = Array.from(arms.values()), trunk = Math.min(line.length - join, Math.max(1, size - list.length));
+    for (let left = size - trunk, grown = true; left > 0 && grown;) {
+      grown = false;
+      for (const arm of list) {
+        if (!left || arm.size >= arm.at) continue;
+        arm.size += 1;
+        left -= 1;
+        grown = true;
+      }
+    }
+    const spans = list.filter((arm) => arm.size).map((arm) => ({ line: arm.line, from: arm.at - arm.size, size: arm.size + 1 }));
+    const main = spans.find((span) => span.line === line);
+    if (main) main.size += trunk - 1;
+    else spans.push({ line, from: join, size: trunk });
+    return spans;
+  }
+
   _rootPlan() {
     const druids = this.towers.filter((t) => t.style === 'druid' && t.runes.has('roots')), size = WOOD.roots.cells;
     const key = druids.map((t) => t.x + ':' + t.y).join(';');
-    if (this._roots && this._roots.key === key) return this._roots;
-    const own = new Map(), used = new Set(), spans = [];
+    if (this._roots && this._roots.key === key && druids.every((t) => this._roots.own.has(t))) return this._roots;
+    const own = new Map(), used = new Set(), spans = [], { lanes } = this.ways;
+    const cellsOf = (list) => {
+      const cells = new Map();
+      for (const { line, from, size: count } of list) for (const cell of line.slice(from, from + count)) cells.set(String(cell), cell);
+      return cells;
+    };
     for (const t of druids) {
-      const { line, from: start } = this._blazeOf(t, size), cell = (k) => line[k][0] + ':' + line[k][1];
-      let from = start, low = Infinity;
-      for (let f = 0; f <= Math.max(0, line.length - size); f++) {
-        let clash = 0;
-        for (let k = f; k < Math.min(line.length, f + size); k++) if (used.has(cell(k))) clash += 1;
-        const score = clash * 1000 + Math.abs(f - start);
-        if (score < low) {
-          low = score;
-          from = f;
+      const spot = this._rootSpot(t, size), { line } = spot;
+      let mine = spot.join ? this._rootFork(line, spot.join, size) : [{ line, from: spot.from, size: Math.min(size, line.length) }];
+      if (Array.from(cellsOf(mine).keys()).some((cell) => used.has(cell))) {
+        const start = spot.join || spot.from, most = lanes.get(String(line[start]));
+        let from = start, low = Infinity;
+        for (let f = Math.max(0, line.length - size); f >= 0; f--) {
+          let score = Math.abs(f - start);
+          for (const cell of line.slice(f, f + size)) score += (used.has(String(cell)) ? 1000 : 0) + (lanes.get(String(cell)) < most ? 50 : 0);
+          if (score < low) [from, low] = [f, score];
         }
+        mine = [{ line, from, size: Math.min(size, line.length) }];
       }
-      const end = Math.min(line.length, from + size);
-      for (let k = from; k < end; k++) used.add(cell(k));
-      own.set(t, { line, from, size: end - from, cells: line.slice(from, end).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) });
-      spans.push({ line, from, size: end - from });
+      const cells = cellsOf(mine);
+      for (const cell of cells.keys()) used.add(cell);
+      own.set(t, { cells: Array.from(cells.values()).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 })) });
+      spans.push(...mine);
     }
     for (let merged = true; merged;) {
       merged = false;
@@ -2566,7 +2612,7 @@ export class Battle {
   }
 
   rootsOf(t) {
-    return this._rootPlan().own.get(t) || this._blazeOf(t, WOOD.roots.cells);
+    return this._rootPlan().own.get(t);
   }
 
   rootWalls() {
@@ -2817,20 +2863,30 @@ export class Battle {
     this._event({ kind: 'charge', tower: t, charge: kind, time, mob: target });
   }
 
+  get barricaded() {
+    return this.towers.some((t) => t.style === 'keeper' && t.runes.has('barricade'));
+  }
+
   _wallSpot(t) {
-    const taken = new Set(this.walls.map((w) => w.i));
-    let best = null, gap = Infinity, rest = Infinity;
+    const others = this.walls.filter((w) => !w.ice && w.tower !== t), taken = new Set(others.map((w) => w.i)), spots = [];
     this.road.forEach(([x, y], i) => {
       const { r, d } = this._spot(i);
       if (taken.has(i) || d < WALL_MARGIN || !r && d > this.length - HEART_GAP - WALL_MARGIN) return;
       const far = (x + 0.5 - t.cx) ** 2 + (y + 0.5 - t.cy) ** 2, left = this.length - (d + this.shifts[r]);
-      if (far < gap || far === gap && left < rest) {
-        gap = far;
-        rest = left;
-        best = i;
-      }
+      spots.push({ i, far: Math.sqrt(far), left, mate: Math.min(...others.map((w) => Math.hypot(w.x - x - 0.5, w.y - y - 0.5))) });
     });
-    return best;
+    if (!spots.length) return null;
+    const nearest = Math.min(...spots.map((spot) => spot.far)), drawn = this.barricaded && others.length > 0;
+    const pool = spots.filter((spot) => spot.far <= nearest + (drawn ? WALL_CHOICE : 1e-9));
+    return pool.sort((a, b) => (drawn ? a.mate - b.mate : 0) || a.far - b.far || a.left - b.left)[0].i;
+  }
+
+  _gatherWalls() {
+    if (!this.barricaded) return;
+    for (const t of this.towers) {
+      const wall = t.style === 'keeper' && this.walls.find((w) => w.tower === t);
+      if (wall && this._wallSpot(t) !== wall.i) this._resetWall(t);
+    }
   }
 
   _wallUnit() {
@@ -2852,6 +2908,7 @@ export class Battle {
     t.nextWall = now + 1;
     const i = this._wallSpot(t);
     if (i === null) return;
+    for (const ice of this.walls.filter((w) => w.ice && w.i === i)) this._melt(ice, now);
     const [x, y] = this.road[i], hp = this._wallMax(t), { r, d } = this._spot(i);
     this.walls.push({ tower: t, i, r, d, x: x + 0.5, y: y + 0.5, hp, max: hp, hitAt: -1e9,
       steel: t.runes.has('steelWall') });
@@ -3067,7 +3124,8 @@ export class Battle {
       this._event({ kind: 'kill', mob, by: killer });
       return;
     }
-    const prize = mob.silver ? SILVER.xp : 1, purse = mob.silver ? SILVER.coins : 1;
+    if (mob.fatal) this.slayers = this.towers.slice();
+    const purse = mob.silver ? SILVER.coins : 1;
     const killers = new Set(mob.party || [killer]);
     const trophy = fade(this.towers.filter((h) => h.cls.id === 'forester' && h.style === 'hunter'
       && h.runes.has('trophy') && near(mob, h.cx, h.cy, WOOD.trophy.radius)).map((h) => WOOD.trophy.bonus * h.knack))
@@ -3077,7 +3135,6 @@ export class Battle {
     for (const t of mob.helpers) {
       const earn = t.cls.earn || NO_EARN, profile = earnOf(t), big = mob.info.elite || mob.info.boss ? profile.big || 1 : 1;
       const extra = FARM.damage * (mob.dealt.get(t) || 0) / total + (killers.has(t) ? FARM.killer : 0);
-      this._grant(t, mob.info.xp * earn.xp * prize * (FARM.part + extra) * big);
       this._earn(t, FARM.coins * (FARM.squad + extra) * big * mob.info.coins * earn.coins * (profile.coins || 1) * purse
         * Math.max(0, 1 + (t.mods.coins || 0)) * (1 + trophy));
       if (t === killer) {
@@ -3167,7 +3224,6 @@ export class Battle {
     if (!paid || !points) return;
     const pay = points * (earnOf(t).help || 1);
     this._earn(t, pay * FARM.helpCoins * Math.max(0, 1 + (t.mods.coins || 0)));
-    this._grant(t, pay * FARM.helpXp);
   }
 
   _earn(t, coins) {
@@ -3254,7 +3310,7 @@ export class Battle {
 
   _lastStand(diablo) {
     if (!this.lastStands) return false;
-    const angel = this.towers.find((t) => t.style === 'angel' && t.runes.has('lastStand') && !t.planted
+    const angel = this.towers.find((t) => t.style === 'angel' && t.runes.has('mercy') && !t.planted
       && !this.stood.has(t.player));
     if (!angel) return false;
     this.stood.add(angel.player);
@@ -3286,17 +3342,6 @@ export class Battle {
     this.births = this.rules.rise ? this.births.filter(b => b.risen) : [];
     for (const mob of wiped) this._graveRise(mob);
     this._event({ kind: 'judgement', tower: ward.tower, wiped });
-  }
-
-  reward(t, xp) {
-    this._grant(t, xp);
-  }
-
-  _grant(t, xp) {
-    const amount = xp * Math.max(0, 1 + (t.mods.xp || 0)) * (1 + this._sorcery('courses', SPELL.courses));
-    t.player.xp += amount;
-    t.run.xp += amount;
-    if (this.towers.includes(t)) this._level(t);
   }
 
   _nearest(x, y, range, skip, filter = null) {

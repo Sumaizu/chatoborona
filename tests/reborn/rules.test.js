@@ -5,10 +5,10 @@ import {
 } from '../../site/reborn/js/stats.js';
 import { seeded } from './fixtures.js';
 import { BIOMES, SIZE, cellName, coverage, makeMap, parseCell } from '../../site/reborn/js/field.js';
-import { LEVEL_MAX, MIGHT, MOBS, STAT, TEMPO, WAVE, crowdFactor, eliteCount, levelOf, rollTempo, waveHp, waveReward,
-  waveSpawns, xpForLevel } from '../../site/reborn/js/balance.js';
-import { CLASSES, CLASS_BY_ID, PERKS, STONES, STONE_CHANCE, choiceOf, describe, mastery, mightOf, poolOf, scaled,
-  skinOf, stonesAt, styleOf }
+import { MIGHT, MOBS, STAT, TEMPO, WAVE, crowdFactor, eliteCount, rollTempo, waveHp, waveReward,
+  waveSpawns } from '../../site/reborn/js/balance.js';
+import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, describe, mastery, mightOf, poolOf, scaled,
+  skinOf, styleOf }
   from '../../site/reborn/js/classes.js';
 import { ASCEND_AT, BOONS, DIVINE, OUTCOMES, RARITIES, TIER_STEPS, boonMods, boonOf, makeWeapon, spin, upgrade,
   weaponPower, weaponTitle } from '../../site/reborn/js/gacha.js';
@@ -248,16 +248,6 @@ test('охват клетки: сколько клеток дороги в ра�
   eq(score[6 * SIZE + 6], 0);
 });
 
-test('уровни: каждый следующий дороже, до сотого', () => {
-  eq(levelOf(0), 1);
-  eq(levelOf(1e9), LEVEL_MAX);
-  for (let level = 2; level <= LEVEL_MAX; level++) {
-    eq(levelOf(xpForLevel(level)), level);
-    eq(levelOf(xpForLevel(level) - 0.01), level - 1);
-    if (level > 2) ok(xpForLevel(level) - xpForLevel(level - 1) > xpForLevel(level - 1) - xpForLevel(level - 2));
-  }
-});
-
 test('волны: босс на десятой, мобов больше со временем, элитные — случайно и чем дальше, тем чаще', () => {
   ok(waveSpawns(10).some((s) => s.type === 'boss'));
   no(waveSpawns(5).some((s) => s.type === 'elite'), 'элитные в плане волны больше не стоят');
@@ -274,7 +264,7 @@ test('волны: босс на десятой, мобов больше со в�
   eq(average(1).mean, 0, 'на первых волнах элитных нет');
   ok(average(5).mean > 0.1 && average(5).mean < average(40).mean, 'с каждой волной чаще');
   ok(average(40).many > 0.1, 'бывает и по двое-трое');
-  ok(waveReward(20).coins > waveReward(1).coins && waveReward(20).xp > waveReward(1).xp, 'награда за волну растёт');
+  ok(waveReward(20).coins > waveReward(1).coins, 'награда за волну растёт');
   no(waveSpawns(1).some((s) => s.type === 'boss' || s.type === 'elite'));
   ok(waveSpawns(41).length > waveSpawns(1).length);
   for (const s of waveSpawns(7)) ok(MOBS[s.type], s.type);
@@ -322,14 +312,13 @@ test('с 91-й волны мобы крепчают спокойно — на 10
 test('классы: девять, у каждого свой склад и набор навыков; у стрелков — по плану Реборна', () => {
   eq(CLASSES.length, 9);
   eq(new Set(CLASSES.map((c) => c.id)).size, 9);
-  eq(PERKS, [10, 30, 50]);
   const runes = CLASSES.flatMap((cls) => cls.runes.map((rune) => rune.id));
   eq(new Set(runes).size, runes.length, 'руны не повторяются');
   for (const cls of CLASSES) {
     ok(cls.name && ['str', 'agi', 'int'].includes(cls.primary), cls.id);
     for (const stat of ['str', 'agi', 'int']) ok(STAT.grades[cls.stats[stat]], cls.id + ' ' + stat);
     if (!cls.styles) ok(cls.skills.length >= 3 && cls.runes.length >= 2, cls.id);
-    ok(cls.earn.xp > 0 && cls.earn.coins > 0, cls.id);
+    ok(cls.earn.coins > 0, cls.id);
     const pool = poolOf(cls.id);
     ok(pool.every(Boolean), cls.id + ': все навыки набора есть');
     eq(new Set(pool.map((skill) => skill.id)).size, pool.length, cls.id + ': без повторов');
@@ -421,7 +410,7 @@ test('гача: горстка — остальное, мешок 10%, сунд�
   no(OUTCOMES.some((item) => item.id === 'void'), 'пустоты нет');
   const color = (id) => OUTCOMES.find((item) => item.id === id).color;
   eq([color('handful'), color('bag'), color('chest'), color('particle')], ['#ffffff', '#60a5fa', '#facc15', '#ff2e4d']);
-  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('particle')], [0.1, 0.03, 0.005]);
+  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('particle')], [0.1, 0.03, 0.003]);
 });
 
 const chanceOf = (id) => OUTCOMES.find((item) => item.id === id).chance;
@@ -482,9 +471,9 @@ test('свойство оранжевого: одно из пяти, случа�
   for (const rarity of RARITIES.slice(0, -1)) no(makeWeapon(random, 'sniper', rarity).boon, rarity.id);
 });
 
-test('гача: частица бога — 0,5%, у кого она есть, тому не выпадает', () => {
+test('гача: частица бога — 0,3%, у кого она есть, тому не выпадает', () => {
   const particle = OUTCOMES.find((outcome) => outcome.id === 'particle');
-  eq(particle.chance, 0.005);
+  eq(particle.chance, 0.003);
   const total = OUTCOMES.reduce((sum, item) => sum + item.chance, 0);
   let seen = 0;
   for (let i = 0; i < 2000; i++) {
@@ -494,15 +483,6 @@ test('гача: частица бога — 0,5%, у кого она есть, �
     no(spin(() => at, 'sniper', { particle: true }).kind === 'particle', 'уже есть — не выпадает');
   }
   eq(seen, 2000);
-});
-
-test('гача: на сотом уровне частица бога выпадает вдвое чаще — за счёт горстки', () => {
-  const count = (options) => {
-    let seen = 0;
-    for (let i = 0; i < 20000; i++) if (spin(() => (i + 0.5) / 20000, 'sniper', options).kind === 'particle') seen += 1;
-    return seen;
-  };
-  eq([count({}), count({ grown: true }), count({ grown: true, particle: true })], [100, 200, 0]);
 });
 
 test('гача: камень класса 30%, первый после стиля 20%, следующие 10% — вместо части горстки, только тому, кому положен', () => {
@@ -522,11 +502,6 @@ test('гача: камень класса 30%, первый после стил�
   eq([first.kind, first.first], ['stone', true], 'первый камень — камень класса');
   eq(OUTCOMES.find((outcome) => outcome.id === 'stone').first, 'Камень класса');
   no(spin(() => 0.99, 'sniper').kind === 'stone', 'не положен — не выпадает');
-});
-
-test('камни навыков: первый — с 1 уровня, дальше на 10, 20, 30, 50, 75 и 100', () => {
-  eq(STONES, [1, 10, 20, 30, 50, 75, 100]);
-  eq([1, 9, 10, 19, 20, 29, 30, 50, 74, 75, 99, 100].map(stonesAt), [1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7]);
 });
 
 test('маг огня: первый камень — только стиль; дальше — усиления своего стиля и способности; скин по стилю', () => {
