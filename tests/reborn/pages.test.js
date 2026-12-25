@@ -753,6 +753,14 @@ test('страницы: в отряде перед монетами — меч �
   anya.weapon = makeWeapon(Math.random, anya.cls, RARITIES.find((rarity) => rarity.id === 'legendary'));
   await until(() => icon().dataset.rarity === 'legendary', 'легендарное оружие');
   ok(icon().src !== plain, 'меч другого цвета');
+  const coin = () => w.document.querySelector('#players .coin').src;
+  eq(coin(), coinUrl(), 'монетка золотая');
+  anya.particle = true;
+  await until(() => coin() === coinUrl(true), 'с частицей бога — красная');
+  game.feed('Аня', 'профиль', { login: 'аня' });
+  await until(() => w.document.querySelector('#cards .coin') && w.document.querySelector('#cards .coin').src === coinUrl(true), 'и в профиле');
+  anya.particle = false;
+  await until(() => coin() === coinUrl() && w.document.querySelector('#cards .coin').src === coinUrl(), 'сгорела — снова золотая');
   frame.remove();
 });
 

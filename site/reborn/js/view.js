@@ -178,7 +178,6 @@ const stacked = (skill, count) => skill.name + (skill.max ? ' ' + count + '/' + 
 function weaponIcon(weapon) {
   const { id } = rarityOf(weapon ? weapon.rarity : ''), icon = image(weaponUrl(id), 'weapon-icon');
   icon.dataset.rarity = id;
-  icon.style.setProperty('--tone', WEAPON_TONES[id]);
   icon.title = 'оружие';
   return icon;
 }
@@ -804,10 +803,10 @@ export class View {
     return node;
   }
 
-  _coins(amount, relic = false) {
+  _coins(amount, { relic = false, red = false } = {}) {
     const box = el('span', 'coins');
     if (relic) box.append(image(particleUrl(), 'relic'));
-    box.append(image(coinUrl()), el('span', 'sum', String(Math.floor(amount))));
+    box.append(image(coinUrl(red), 'coin'), el('span', 'sum', String(Math.floor(amount))));
     return box;
   }
 
@@ -1129,7 +1128,7 @@ export class View {
     const chunk = (k) => members.slice((k % pages) * fit, (k % pages) * fit + fit);
     const visible = pages > 1 ? [chunk(page), chunk(page + 1)] : [chunk(0)];
     const key = JSON.stringify([fit, pages, page, visible.map((group) => group.map((m) => [m.login, m.cls,
-      Math.floor(m.coins), m.weapon ? m.weapon.rarity : '', m.paragon, m.asleep, m.rest]))]);
+      Math.floor(m.coins), m.weapon ? m.weapon.rarity : '', m.paragon, m.particle, m.asleep, m.rest]))]);
     $('players-count').textContent = members.length ? String(members.length) : '';
     this._once('players', key, () => {
       list.textContent = '';
@@ -1152,7 +1151,7 @@ export class View {
           const row = el('li');
           row.append(image(heroUrl(skinOf(m.cls, m.skills)), 'face'), this._starName(m.name, m.star, m.color));
           if (m.paragon) row.append(paragonTag(m.paragon));
-          row.append(weaponIcon(m.weapon), this._coins(m.coins));
+          row.append(weaponIcon(m.weapon), this._coins(m.coins, { red: m.particle }));
           box.append(row);
         }
         if (track) track.append(box);
@@ -1274,7 +1273,7 @@ export class View {
 
   _profileCard(member) {
     const node = el('div', 'note profile'), top = el('div', 'top'), crest = el('span', 'crest-slot');
-    const coins = this._coins(0, true), relic = coins.querySelector('.relic');
+    const coins = this._coins(0, { relic: true }), relic = coins.querySelector('.relic'), coin = coins.querySelector('.coin');
     const marks = el('div', 'marks'), kind = el('div', 'kind'), gear = el('div', 'gear-box'), weapon = el('div', 'gear-slot');
     const count = el('b'), badge = el('span', 'skill-count');
     badge.append(image(markUrl('stone')), count);
@@ -1317,6 +1316,8 @@ export class View {
           if (m.paragon) crest.append(paragonTag(m.paragon));
         }
         relic.hidden = !m.particle;
+        const money = coinUrl(Boolean(m.particle));
+        if (coin.src !== money) coin.src = money;
         coins.querySelector('.sum').textContent = String(Math.floor(m.coins));
         const skills = m.skills || [], might = mightOfMember(m), kindKey = JSON.stringify([m.cls, skills, might]);
         if (state.kind !== kindKey) {

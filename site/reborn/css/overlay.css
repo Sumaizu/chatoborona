@@ -502,7 +502,7 @@ body {
   column-gap: 10px; align-content: start; overflow: hidden; }
 .players ol li.empty { grid-column: 1 / -1; }
 .players li .face { flex: none; width: 20px; height: 20px; image-rendering: pixelated; }
-.weapon-icon { flex: none; width: 18px; height: 18px; filter: drop-shadow(0 0 2px var(--tone)); }
+.weapon-icon { flex: none; width: 18px; height: 18px; }
 .players li { gap: 5px; }
 .players .weapon-icon { width: 14px; height: 14px; }
 .players li .coins { min-width: 40px; justify-content: flex-end; font-size: 11.5px; }

@@ -501,6 +501,13 @@ export const coinSprite = () => remember('coin', () => {
   return p.outline('#5a3a06').canvas();
 });
 
+const redCoinSprite = () => {
+  const p = new Pix(7, 7);
+  p.disc(3.5, 3.5, 3.4, '#ff2040', '#c00a28', '#ff9aa8');
+  p.rect(3, 2, 1, 3, '#7d0418');
+  return p.outline('#40020e').canvas();
+};
+
 export function heroUrl(id, size = 48) {
   return remember('heroUrl:' + id + ':' + size, () => {
     return fitted(heroSprite(id), size).toDataURL();
@@ -510,12 +517,12 @@ export function heroUrl(id, size = 48) {
 export const prizeUrl = (kind, color, size = 40) => remember('prizeUrl:' + kind + ':' + color + ':' + size,
   () => prizeIcon(kind, color, size).toDataURL());
 
-export const coinUrl = () => remember('coinUrl', () => {
+export const coinUrl = (red = false) => remember('coinUrl:' + red, () => {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 14;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(coinSprite(), 0, 0, 14, 14);
+  ctx.drawImage(red ? redCoinSprite() : coinSprite(), 0, 0, 14, 14);
   return canvas.toDataURL();
 });
 
