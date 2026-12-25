@@ -1744,6 +1744,38 @@ test('парагон: Диабло пал, а у игрока божествен
   eq([game.state, best.paragon], ['over', 3], 'второй раз не даётся');
 });
 
+test('Диабло пал: всем, кто на карте, — ещё один навык; за второго — ещё; в новой игре снова пять', () => {
+  const { game } = makeGame();
+  game.open();
+  const vera = hero(game, 'Вера', { particle: false }), idle = hero(game, 'Егор', { particle: false });
+  const full = (extra) => Object.assign(vera, { cls: 'thunder', skills: ['thor'].concat(Array(STONES - 1 + extra).fill('mark')) });
+  const slay = (wave) => {
+    const devil = finale(game);
+    game.wave = wave;
+    game.battle._hurt(devil, 1e9, vera.tower);
+    game.step(TICK);
+  };
+  full(0);
+  eq(game._stoneDue(vera), 0, 'пять взято — больше нельзя');
+  toWave(game);
+  game._sleep(idle);
+  slay(SUMMIT_EVERY);
+  eq([vera.extra, idle.extra], [1, 0], 'спящему — нет');
+  ok(game._stoneDue(vera) > 0, 'открылся шестой');
+  full(1);
+  eq(game._stoneDue(vera), 0);
+  const late = hero(game, 'Зоя');
+  eq(late.extra, 0, 'пришёл после — пять');
+  game._unlock([vera.tower]);
+  eq(vera.extra, 1, 'за одного Диабло — один раз');
+  game.wave = SUMMIT_EVERY * 2;
+  game._unlock([vera.tower, late.tower]);
+  eq([vera.extra, late.extra], [2, 1], 'за второго — ещё');
+  ok(game._stoneDue(vera) > 0, 'открылся седьмой');
+  game._lobby();
+  eq(hero(game, 'Вера').extra, 0, 'новая игра — заново');
+});
+
 test('парагон: без победы над Диабло его нет, частица остаётся', () => {
   const { game } = makeGame();
   game.open();

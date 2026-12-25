@@ -332,6 +332,7 @@ export class Game {
       paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
       quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, wishes: [], seat: null, held: null, left: null,
+      extra: 0, unlocked: 0,
     };
     member.weapon = makeWeapon(this.random, member.cls);
     this.members.set(login, member);
@@ -753,6 +754,14 @@ export class Game {
     this._emit('over', { passed, record });
   }
 
+  _unlock(slayers) {
+    for (const member of this.members.values()) {
+      if (!slayers.includes(member.tower) || member.unlocked === this.wave) continue;
+      member.unlocked = this.wave;
+      member.extra += 1;
+    }
+  }
+
   _crown(slayers) {
     for (const member of this.members.values()) {
       const weapon = member.weapon;
@@ -795,6 +804,7 @@ export class Game {
     if (this.battle && this.state !== 'over' && this.state !== 'ascend') {
       this.battle.step(dt);
       if (this.battle.slayers) {
+        this._unlock(this.battle.slayers);
         this._crown(this.battle.slayers);
         this.battle.slayers = null;
       }
@@ -938,7 +948,7 @@ export class Game {
   _stoneDue(member) {
     if (this.choices.some((c) => c.login === member.login && c.kind === 'reroll')) return 0;
     const ahead = this._stonesAhead(member), taken = member.skills.length + ahead;
-    if (taken >= STONES) return 0;
+    if (taken >= STONES + member.extra) return 0;
     const open = this.optionsOf({ login: member.login, cls: member.cls }).filter((option) => option.state === 'open');
     const room = open.reduce((sum, { skill, count }) => sum + (skill.kind === 'style' ? Infinity : (skill.max || 1) - count), 0);
     if (room <= ahead) return 0;

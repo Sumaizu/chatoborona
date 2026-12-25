@@ -103,7 +103,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
   inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT },
   smite: { every: 5, mul: 11, below: 0.3, boss: 0.1, cap: 0.6 },
   mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10, most: 5 },
-  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, sword: { every: 8, radius: 1.5, mul: 6, flight: 0.6 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
+  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, sword: { every: 8, smiting: 16, radius: 1.5, mul: 6, flight: 0.6 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
   mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
   repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, beacon: { radius: 4, clarity: 0.1 } };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
@@ -4090,11 +4090,13 @@ function smite(b, t, target) {
 }
 
 function throwSword(b, t, now) {
-  const prey = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y) && b.lit(mob.x, mob.y)
-    && !immune(mob, t.element) && (!t.sandstorm || near(mob, t.cx, t.cy, SIZE / 2))).sort((p, q) => q.hp - p.hp)[0];
-  if (!prey) return;
   const s = HOLY.sword, smiting = t.runes.has('smite');
-  t.nextSword = now + s.every;
+  const pool = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y) && b.lit(mob.x, mob.y)
+    && !immune(mob, t.element) && (!t.sandstorm || near(mob, t.cx, t.cy, SIZE / 2)));
+  const weak = smiting ? pool.filter((mob) => doomed(t, mob)).sort((p, q) => q.max - p.max)[0] : null;
+  const prey = weak || pool.sort((p, q) => q.hp - p.hp)[0];
+  if (!prey) return;
+  t.nextSword = now + (smiting ? s.smiting : s.every);
   t.swordBack = now + s.flight;
   b._event({ kind: 'swordThrow', tower: t, mob: prey, x: prey.x, y: prey.y, time: s.flight });
   b._later(s.flight, () => {

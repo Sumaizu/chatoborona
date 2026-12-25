@@ -1696,7 +1696,9 @@ test('ангел, бросок меча с карой: раненых добив
   const t = battle.towers[0], strong = walker(battle, 14, 1e12), weak = walker(battle, 14.5, 1e11);
   still(strong, weak);
   weak.hp = weak.max * 0.25;
-  runFor(battle, HOLY.sword.flight + TICK * 2);
+  battle.step(TICK);
+  near(t.nextSword - battle.time, 16, 'с Карой — раз в 16 с, вдвое реже');
+  runFor(battle, HOLY.sword.flight + TICK);
   ok(weak.dead, 'раненого добил');
   near(hit(strong), t.damage * HOLY.smite.mul, 'здоровому — урон Кары');
   const diablo = put(battle, battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e15 }, 0), 14);
@@ -1705,6 +1707,22 @@ test('ангел, бросок меча с карой: раненых добив
   t.nextSword = 0;
   runFor(battle, HOLY.sword.flight + TICK * 2);
   ok(hit(diablo) > 0 && !diablo.dead, 'Диабло ранит, но не добивает');
+});
+
+test('ангел, бросок меча с карой: сперва в того, кого добьёт, из них — в самого крепкого; без кары — в самого крепкого', () => {
+  const aim = (runes, wounded) => {
+    const battle = makeBattle();
+    priest(battle, 2, 4, ['angel', 'lightSword'].concat(runes));
+    const mobs = { strong: walker(battle, 14, 1e12), small: walker(battle, 17, 1e8), big: walker(battle, 10, 1e10) };
+    still(mobs.strong, mobs.small, mobs.big);
+    if (wounded) for (const mob of [mobs.small, mobs.big]) mob.hp = mob.max * 0.2;
+    battle.step(TICK);
+    const target = battle.events.find((e) => e.kind === 'swordThrow').mob;
+    return Object.keys(mobs).find((name) => mobs[name] === target);
+  };
+  eq(aim(['smite'], true), 'big', 'добивает раненого, хотя рядом есть крепче');
+  eq(aim(['smite'], false), 'strong', 'добить некого — в самого крепкого');
+  eq(aim([], true), 'strong', 'без Кары раненых не ищет');
 });
 
 test('жрец-монах: пять шаров кружат, летят в случайных врагов в 5 клетках и возвращаются', () => {

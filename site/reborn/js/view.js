@@ -4,7 +4,7 @@ import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, weaponUrl, mightUrl, p
   prizeUrl } from './sprites.js';
 import { OUTCOMES, SPIN_TIME, boonOf,
   outcomeOf, rarityOf } from './gacha.js';
-import { ASCEND_TIME, REROLL_PRICE } from './engine.js';
+import { ASCEND_TIME, REROLL_PRICE, SUMMIT_EVERY } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LIVES, MIGHT, resistOf } from './balance.js';
 import { BIOMES, OPEN_BIOMES, cellName } from './field.js';
@@ -456,7 +456,8 @@ export class View {
       if (event.kind === 'cleared') {
         this._cue('reward');
         const coins = plural(event.coins, 'монета', 'монеты', 'монет');
-        this.scene.say('Волна ' + event.wave + ' пройдена: всем +' + event.coins + ' ' + coins, '#fde047');
+        const slot = event.wave % SUMMIT_EVERY === 0 ? ' и ещё один навык сверх прежних' : '';
+        this.scene.say('Волна ' + event.wave + ' пройдена: всем +' + event.coins + ' ' + coins + slot, '#fde047');
       }
       if (event.kind === 'cancel') {
         const names = [event.id, event.against].map((id) => (effectOf('blessing', id) || effectOf('curse', id)).name);
@@ -1341,7 +1342,7 @@ export class View {
           weapon.append(weaponLine(m.weapon));
         }
         const styled = CLASS_BY_ID.get(m.cls).styles ? 1 : 0, own = skills.length - (styleOf(m.cls, skills) ? 1 : 0);
-        count.textContent = own + '/' + (STONES - styled);
+        count.textContent = own + '/' + (STONES + m.extra - styled);
       },
     };
   }
