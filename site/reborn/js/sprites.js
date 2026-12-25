@@ -567,6 +567,26 @@ export const markUrl = (kind) => remember('mark:' + kind, () => {
   return canvas.toDataURL();
 });
 
+function shade(color, share) {
+  const target = share > 0 ? 255 : 0, k = Math.abs(share);
+  return 'rgb(' + [1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - k) + target * k)).join() + ')';
+}
+
+export const weaponUrl = (color) => remember('weapon:' + color, () => 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs>'
+  + '<linearGradient id="a" x2="0" y2="1"><stop stop-color="' + shade(color, 0.4) + '"/><stop offset="1" stop-color="' + color + '"/></linearGradient>'
+  + '<linearGradient id="b" x2="0" y2="1"><stop stop-color="' + color + '"/><stop offset="1" stop-color="' + shade(color, -0.35) + '"/></linearGradient>'
+  + '<linearGradient id="g" x2="0" y2="1"><stop stop-color="#fff0b0"/><stop offset=".5" stop-color="#e2ab35"/><stop offset="1" stop-color="#8a5a12"/></linearGradient>'
+  + '</defs><g transform="rotate(45 32 32)" stroke-linejoin="round" stroke-linecap="round">'
+  + '<path d="M32-10 43 3 41 41 23 41 21 3ZM14 38Q32 47 50 38L51 45Q32 53 13 45ZM28 48H36V64H28Z" fill="#141024" stroke="#141024" stroke-width="6"/>'
+  + '<circle cx="32" cy="67" r="8" fill="#141024"/>'
+  + '<path d="M32-10 21 3 23 42H32Z" fill="url(#a)"/><path d="M32-10 43 3 41 42H32Z" fill="url(#b)"/>'
+  + '<path d="M32 3V36" stroke="#fff" stroke-opacity=".7" stroke-width="1.8"/>'
+  + '<path d="M28.5 47H35.5V63H28.5Z" fill="#6d3d20"/><path d="M28.5 53 35.5 50M28.5 58 35.5 55M28.5 63 35.5 60" stroke="#c98a4a" stroke-width="1.8"/>'
+  + '<path d="M14 38Q32 46 50 38L51 45Q32 53 13 45Z" fill="url(#g)"/>'
+  + '<circle cx="32" cy="67" r="5.5" fill="url(#g)"/><circle cx="32" cy="46" r="4" fill="' + color + '" stroke="#5c3a0c" stroke-width="1.2"/>'
+  + '<circle cx="31" cy="45" r="1.3" fill="#fff"/></g></svg>'));
+
 function shape(p, inside, color, dark, light) {
   for (let y = 0; y < p.h; y++) {
     for (let x = 0; x < p.w; x++) {

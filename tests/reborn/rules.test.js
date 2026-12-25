@@ -11,7 +11,7 @@ import { CLASSES, CLASS_BY_ID, STONE_CHANCE, choiceOf, describe, mastery, mightO
   skinOf, styleOf }
   from '../../site/reborn/js/classes.js';
 import { ASCEND_AT, BOONS, DIVINE, OUTCOMES, RARITIES, TIER_STEPS, boonMods, boonOf, makeWeapon, spin, upgrade,
-  weaponPower, weaponTitle } from '../../site/reborn/js/gacha.js';
+  weaponPower } from '../../site/reborn/js/gacha.js';
 import { clean, fromQuery, toQuery, DEFAULTS } from '../../site/reborn/js/config.js';
 
 test('клетка: буква и число в любом порядке, английская раскладка и лишние знаки в конце', () => {
@@ -433,9 +433,7 @@ test('оружие: у всех с начала белое; 5 улучшений
     }
   }
   eq([weapon.rarity, weapon.power, weapon.plus], ['legendary', power, 0], 'оранжевое после 25 улучшений, счёт с нуля');
-  eq(weaponTitle(weapon), 'Оружие');
   upgrade(weapon);
-  eq(weaponTitle(weapon), 'Оружие +1');
   ok(boonOf(weapon.boon), 'оранжевое даёт свойство');
   eq(makeWeapon(seeded(1), 'frost', RARITIES[3]).power, 5 + 10 + 15, 'готовое фиолетовое — как после 15 улучшений');
 });

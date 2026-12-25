@@ -108,10 +108,4 @@ export function spin(random, cls, { particle = false, stone = 0, first = false }
 export const rarityOf = (id) => (id === DIVINE.id ? DIVINE : RARITIES.find((rarity) => rarity.id === id)
   || RARITIES[0]);
 
-export const WEAPON = 'Оружие';
-
-export const weaponTitle = (weapon) => WEAPON + (weapon.plus ? ' +' + weapon.plus : '');
-
-export const gearColor = (weapon) => (weapon ? rarityOf(weapon.rarity).color : '#ffffff');
-
 export const outcomeOf = (id) => OUTCOMES.find((outcome) => outcome.id === id) || null;

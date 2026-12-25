@@ -1,9 +1,9 @@
 import { Scene } from './draw.js';
 import { CLASSES, CLASS_BY_ID, describe, mightOf, skillOf, skinOf, STONES, styleOf } from './classes.js';
-import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, mightUrl, particleSprite, particleUrl,
+import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, weaponUrl, mightUrl, particleSprite, particleUrl,
   prizeUrl } from './sprites.js';
-import { OUTCOMES, SPIN_TIME, boonOf, gearColor,
-  outcomeOf, rarityOf, weaponTitle } from './gacha.js';
+import { OUTCOMES, SPIN_TIME, boonOf,
+  outcomeOf, rarityOf } from './gacha.js';
 import { ASCEND_TIME, REROLL_PRICE } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LIVES, MIGHT, resistOf } from './balance.js';
@@ -42,7 +42,7 @@ const SOUND_PRIORITY = ['over', 'divine', 'relic', 'win', 'boss', 'wave', 'jackp
 const SFX_PER_FRAME = 4;
 const SHOTS = { sniper: 'crack', mechanic: 'gun', forester: 'bolt',
   priest: 'holy', sorceress: 'cast', thunder: 'zap', frost: 'splash', earth: 'rock' };
-const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build', claw: 'hit', hammer: 'leap', rod: 'build', conjure: 'cast', strike: 'hit', staffStrike: 'leap', wall: 'build', crumble: 'crumble',
+const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build', claw: 'hit', hammer: 'leap', rod: 'build', conjure: 'cast', strike: 'hit', swordThrow: 'leap', staffStrike: 'leap', wall: 'build', crumble: 'crumble',
   bite: 'chomp', icicle: 'ice', tentacle: 'splash', splash: 'splash', arrow: 'bolt', pop: 'boom', drown: 'splash', ink: 'splash', slap: 'splash', iceBurst: 'freeze',
   vortex: 'wind', spring: 'build', bubble: 'splash',
   mound: 'build', thorns: 'rock', clink: 'clink', treasure: 'treasure', rattle: 'rattle', rise: 'rise',
@@ -175,11 +175,22 @@ function fitName(name) {
 
 const stacked = (skill, count) => skill.name + (skill.max ? ' ' + count + '/' + skill.max : '');
 
+function weaponIcon(weapon) {
+  const { id, color } = rarityOf(weapon ? weapon.rarity : ''), icon = image(weaponUrl(color), 'weapon-icon');
+  icon.dataset.rarity = id;
+  icon.title = 'оружие';
+  return icon;
+}
+
 function weaponLine(weapon) {
-  const line = el('div', 'gear-line'), name = el('b', '', weaponTitle(weapon)), boon = boonOf(weapon.boon);
-  name.style.color = rarityOf(weapon.rarity).color;
-  line.append(name);
-  if (boon) line.append(' · ' + boon.text);
+  const line = el('div', 'gear-line'), boon = boonOf(weapon.boon);
+  line.append(weaponIcon(weapon));
+  if (weapon.plus) {
+    const plus = el('b', '', '+' + weapon.plus);
+    plus.style.color = rarityOf(weapon.rarity).color;
+    line.append(plus);
+  }
+  if (boon) line.append(el('span', '', boon.text));
   return line;
 }
 
@@ -1136,12 +1147,10 @@ export class View {
             box.append(row);
             continue;
           }
-          const row = el('li'), gear = el('span', 'gear-mark');
-          gear.style.background = gearColor(m.weapon);
-          gear.title = 'оружие';
+          const row = el('li');
           row.append(image(heroUrl(skinOf(m.cls, m.skills)), 'face'), this._starName(m.name, m.star, m.color));
           if (m.paragon) row.append(paragonTag(m.paragon));
-          row.append(gear, this._coins(m.coins));
+          row.append(weaponIcon(m.weapon), this._coins(m.coins));
           box.append(row);
         }
         if (track) track.append(box);

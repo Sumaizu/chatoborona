@@ -35,7 +35,7 @@ const FAR_REACH = SIZE * 1.5;
 const COOLDOWNS = ['nextActive', 'nextBlaze',
   'nextFar', 'nextInferno', 'nextLight', 'nextPhoenix', 'nextPool',
   'nextEmp', 'nextNuke', 'nextStorm', 'nextTsunami',
-  'nextWall', 'nextWave', 'nextHail', 'nextHoly', 'nextBeam', 'nextRain', 'nextSiren', 'nextDirge',
+  'nextWall', 'nextWave', 'nextHail', 'nextHoly', 'nextSword', 'nextBeam', 'nextRain', 'nextSiren', 'nextDirge',
   'nextGlobe', 'nextTempest', 'nextMeteor', 'nextQuake', 'nextStones', 'nextBubble', 'nextVortex', 'nextInk',
   'nextRoar', 'nextIceWall', 'nextSpark'];
 const WARD_AURA = 0.25;
@@ -103,7 +103,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
   inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT },
   smite: { every: 5, mul: 11, below: 0.3, boss: 0.1, cap: 0.6 },
   mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10, most: 5 },
-  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
+  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, sword: { every: 8, radius: 1.5, mul: 6, flight: 0.6 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
   mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
   repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, beacon: { radius: 4, clarity: 0.1 } };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
@@ -4072,13 +4072,39 @@ function witchThrow(b, t, mob) {
   }, t);
 }
 
+function doomed(t, mob) {
+  const s = HOLY.smite;
+  return !mob.fatal && mob.hp <= mob.max * Math.min(s.cap, (mob.info.boss ? s.boss : s.below) * t.knack);
+}
+
+function punish(b, t, mob) {
+  b._hurt(mob, doomed(t, mob) ? mob.hp * 1e3 + 1e6 : t.damage * HOLY.smite.mul, t, 'holy', false, SHIELDS, true);
+}
+
 function smite(b, t, target) {
-  const s = HOLY.smite, edge = (mob) => Math.min(s.cap, (mob.info.boss ? s.boss : s.below) * t.knack);
-  const weak = b.mobs.filter((mob) => !mob.fatal && mob.hp <= mob.max * edge(mob) && b._targetable(t, mob))
+  const weak = b.mobs.filter((mob) => doomed(t, mob) && b._targetable(t, mob))
     .sort((p, q) => q.max - p.max)[0], prey = weak || target;
   b._event({ kind: 'strike', tower: t, x: prey.x, y: prey.y, crit: true, mob: prey, smite: true });
-  b._hurt(prey, weak ? prey.hp * 1e3 + 1e6 : t.damage * s.mul, t, 'holy', false, SHIELDS, true);
+  punish(b, t, prey);
   return true;
+}
+
+function throwSword(b, t, now) {
+  const prey = b.mobs.filter((mob) => !mob.dead && !hidden(mob, now) && !b.covered(mob.x, mob.y) && b.lit(mob.x, mob.y)
+    && !immune(mob, t.element) && (!t.sandstorm || near(mob, t.cx, t.cy, SIZE / 2))).sort((p, q) => q.hp - p.hp)[0];
+  if (!prey) return;
+  const s = HOLY.sword, smiting = t.runes.has('smite');
+  t.nextSword = now + s.every;
+  t.swordBack = now + s.flight;
+  b._event({ kind: 'swordThrow', tower: t, mob: prey, x: prey.x, y: prey.y, time: s.flight });
+  b._later(s.flight, () => {
+    const x = prey.x, y = prey.y, crit = !smiting && rollCrit(b, t);
+    b._event({ kind: 'holyRing', tower: t, x, y, radius: s.radius });
+    for (const mob of b._around(x, y, s.radius)) {
+      if (smiting) punish(b, t, mob);
+      else b._hurt(mob, t.damage * s.mul * (crit ? t.critMul : 1), t);
+    }
+  }, t);
 }
 
 function holyGround(b, t, now) {
@@ -5027,7 +5053,7 @@ const SKILLS = {
   },
   priest: {
     fire(b, t) {
-      const target = t.planted || t.style === 'monk' ? null : b._target(t);
+      const target = t.planted || t.style === 'monk' || t.swordBack > b.time ? null : b._target(t);
       if (!target) return false;
       if (t.style === 'inquisitor') return holyThrow(b, t, target);
       if (t.style === 'angel' && t.runes.has('smite')) return smite(b, t, target);
@@ -5045,6 +5071,9 @@ const SKILLS = {
       }
       if (t.style === 'angel' && t.runes.has('holyGround') && !t.planted && alive && now >= (t.nextHoly || 0)) {
         holyGround(b, t, now);
+      }
+      if (t.style === 'angel' && t.runes.has('lightSword') && !t.planted && alive && now >= (t.nextSword || 0)) {
+        throwSword(b, t, now);
       }
     },
   },

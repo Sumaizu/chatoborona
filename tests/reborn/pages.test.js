@@ -394,7 +394,7 @@ test('страницы: спящий в отряде — ник серый, вм
   await until(() => w.document.querySelector('#players li.asleep'), 'спящий в списке');
   const row = w.document.querySelector('#players li.asleep');
   ok(row.textContent.includes('Боря') && row.textContent.includes('Zzz'));
-  no(row.querySelector('.gear-mark') || row.querySelector('.coins'), 'без метки оружия и монет');
+  no(row.querySelector('.weapon-icon') || row.querySelector('.coins'), 'без метки оружия и монет');
   game.feed('Боря', 'гача', { login: 'боря' });
   await until(() => !w.document.querySelector('#players li.asleep'), 'проснулся');
   frame.remove();
@@ -538,7 +538,8 @@ test('страницы: божественное оружие — плашка �
   game.feed('Аня', 'профиль', { login: 'аня' });
   await until(() => w.document.querySelector('#cards .profile'), 'профиль');
   await until(() => !w.document.querySelector('#cards .profile .relic').hidden, 'частица слева от монет');
-  ok(text(w, 'cards').includes('Оружие'));
+  eq(w.document.querySelector('#cards .weapon-icon').dataset.rarity, 'divine', 'в профиле — меч цвета редкости');
+  no(text(w, 'cards').includes('Оружие'));
   await until(() => w.document.querySelector('#players .snow'), 'снежный ник higashi_vo');
   await until(() => w.document.querySelector('#players .glare'), 'ник Renozis с бликом');
   eq(w.getComputedStyle(w.document.querySelector('#players .glare')).animationName, 'glare');
@@ -573,7 +574,8 @@ test('страницы: в карточке игрока — убийства, �
   eq(card.querySelectorAll('.marks .mark').length, 3, 'урон, добивания, помощь');
   ok(!card.querySelector('.top').textContent.includes('ур. ') && card.querySelector('.top .mark'), 'клетка у ника, уровня нет');
   ok(card.querySelector('.kind').textContent.startsWith(anya.cls === 'pyro' ? 'Маг огня' : ''), 'класс');
-  eq(card.querySelector('.gear-line').textContent, 'Оружие');
+  eq(card.querySelector('.gear-line').textContent, '', 'вместо слова «Оружие» — меч');
+  ok(card.querySelector('.gear-line .weapon-icon'));
   const might = () => card.querySelector('.kind .power').textContent;
   const kin = 1 + game.battle._kin(anya.tower);
   eq(might(), 'мощь ' + Math.round(100 * kin), 'белое оружие без улучшений — мощь 100 (с бонусом карты)');
@@ -736,18 +738,21 @@ test('страницы: парагон — Диабло пал — церемо�
   fresh();
 });
 
-test('страницы: метка в отряде — цвета оружия, у белого белая', async () => {
+test('страницы: в отряде перед монетами — меч цвета редкости оружия', async () => {
   fresh();
   const frame = await overlay('lobby=10&first_wave=5');
   const w = frame.contentWindow, game = w.chatoborona.game;
   await until(() => game.state === 'lobby', 'набор');
   join(game, 'Аня');
-  const pill = () => w.getComputedStyle(w.document.querySelector('#players .gear-mark')).backgroundColor;
-  await until(() => w.document.querySelector('#players .gear-mark'), 'Аня в отряде');
-  eq(pill(), 'rgb(255, 255, 255)');
+  const icon = () => w.document.querySelector('#players .weapon-icon');
+  await until(icon, 'Аня в отряде');
+  eq(icon().dataset.rarity, 'plain');
+  ok(icon().nextElementSibling.classList.contains('coins'), 'сразу перед монетами');
+  const plain = icon().src;
   const anya = game.members.get('аня');
   anya.weapon = makeWeapon(Math.random, anya.cls, RARITIES.find((rarity) => rarity.id === 'legendary'));
-  await until(() => pill() === 'rgb(249, 115, 22)', 'легендарное оружие — оранжевая метка');
+  await until(() => icon().dataset.rarity === 'legendary', 'легендарное оружие');
+  ok(icon().src !== plain, 'меч другого цвета');
   frame.remove();
 });
 

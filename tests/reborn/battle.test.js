@@ -1673,6 +1673,40 @@ test('ангел, святая земля: шар света в случайно
   eq(hit(far), 0, 'дальше 4 клеток — нет');
 });
 
+test('ангел, бросок меча: раз в 8 секунд — в самого крепкого на карте, урон по площади, пока летит — не рубит', () => {
+  const battle = makeBattle(), t = priest(battle, 2, 4, ['angel', 'lightSword']);
+  const strong = walker(battle, 14, 1e9), beside = walker(battle, 15, 1e8), far = walker(battle, 17, 1e8), close = walker(battle, 2.5, 1e8);
+  still(strong, beside, far, close);
+  battle.step(TICK);
+  const start = battle.time;
+  ok(battle.events.some((e) => e.kind === 'swordThrow' && e.mob === strong), 'в самого крепкого, хоть он и далеко');
+  no(battle._fire(t), 'меча в руке нет');
+  eq(hit(strong), 0);
+  runFor(battle, HOLY.sword.flight + TICK);
+  ok(hit(strong) >= t.damage * HOLY.sword.mul * 0.99, 'сильный урон');
+  ok(hit(beside) > 0, 'задело соседа');
+  eq(hit(far), 0, 'дальше 1,5 клетки — нет');
+  ok(battle._fire(t), 'меч снова в руке');
+  ok(t.nextSword - start >= HOLY.sword.every - TICK * 2 && t.nextSword - start <= HOLY.sword.every, 'раз в 8 с');
+});
+
+test('ангел, бросок меча с карой: раненых добивает, остальным — огромный урон, Диабло не добивает', () => {
+  const battle = makeBattle();
+  priest(battle, 2, 4, ['angel', 'lightSword', 'smite']);
+  const t = battle.towers[0], strong = walker(battle, 14, 1e12), weak = walker(battle, 14.5, 1e11);
+  still(strong, weak);
+  weak.hp = weak.max * 0.25;
+  runFor(battle, HOLY.sword.flight + TICK * 2);
+  ok(weak.dead, 'раненого добил');
+  near(hit(strong), t.damage * HOLY.smite.mul, 'здоровому — урон Кары');
+  const diablo = put(battle, battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e15 }, 0), 14);
+  still(diablo);
+  diablo.hp = diablo.max * 0.01;
+  t.nextSword = 0;
+  runFor(battle, HOLY.sword.flight + TICK * 2);
+  ok(hit(diablo) > 0 && !diablo.dead, 'Диабло ранит, но не добивает');
+});
+
 test('жрец-монах: пять шаров кружат, летят в случайных врагов в 5 клетках и возвращаются', () => {
   const battle = makeBattle(), t = priest(battle, 10, 4, ['monk']);
   ok(t.range >= 5 && t.range < 6, 'на 5 клеток');

@@ -6,7 +6,7 @@ import { COMMANDS, HELPER, SQUAD, REROLL_PRICE, TWIN_QUEUE, ASCEND_TIME, CARD_LO
 import { DIABLO, FAMILY_BY_ID, crowdFactor, MIGHT, REWARD, SLEEP_AFTER, SLEEP_IDLE, TEMPO, TICK, waveReward }
   from '../../site/reborn/js/balance.js';
 import { ASCEND_AT, PRICE, QUEUE_CAP, RARITIES, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, TIER_STEPS, ascend,
-  makeWeapon, WEAPON } from '../../site/reborn/js/gacha.js';
+  makeWeapon } from '../../site/reborn/js/gacha.js';
 import { CLASSES, CLASS_BY_ID, STONES, STONE_CHANCE, poolOf, roleOf } from '../../site/reborn/js/classes.js';
 import { ODDS, effectOf, rollEvent } from '../../site/reborn/js/events.js';
 import { BIOMES, OPEN_BIOMES, SIZE, cellName } from '../../site/reborn/js/field.js';
@@ -366,7 +366,6 @@ test('гача: команда без восклицательного знак�
   eq(slot.login, 'нина');
   ok(['handful', 'bag', 'chest', 'particle', 'stone'].includes(slot.outcome.kind), slot.outcome.kind);
   eq(member.weapon.cls, member.cls, 'своё оружие — под класс игрока');
-  eq(WEAPON, 'Оружие', 'у оружия нет названий — только «Оружие» цветом редкости');
 });
 
 test('гача: «!гача» тоже работает, старых команд больше нет', () => {

@@ -12,7 +12,6 @@ import { FIREBALL_FRAMES, LAVA_POOL_FRAMES, PHOENIX_FRAMES, ORB_FRAMES, PUDDLE_F
   rocketSprite, shellSprite, splitSprite, starSprite, tintSprite, ventSprite, wallSprite } from './sprites.js';
 import { BREWS, SOILS, drawRootWall } from './props.js';
 import { castCenter, castPoint, ANGEL_BODY, MORTAR, FINE_HEROES, HERO, HERO_IDS, KRAKEN_REACH, MUZZLES, RELOAD_FRAMES, SEA_ARM, sizeOf } from './models.js';
-import { gearColor } from './gacha.js';
 
 export const BOARD = EDGE * 2 + CELL * SIZE;
 const FIELD = 640;
@@ -281,7 +280,7 @@ const STAFF_ROD = { rear: [21.4, 18.6], wide: 1.4, cap: 3.2, reach: 0.4, back: 0
 const HOLY_BLADE = ['#8a6410', '#e0b43a', '#fffbe6', '#f5d77a', '#8a6410'];
 const RED_BLADE = ['#7f1d1d', '#dc2626', '#fecaca', '#ef4444', '#7f1d1d'];
 const SWORD = { hand: [21, 12.8], blade: 14.6, grip: 3, wide: 2.6, guard: 3.2, ring: 2.3, life: 0.36, wind: 0.25,
-  cut: 0.55, back: 0.9, sweep: 1.3, drift: [0.05, 0.04] };
+  cut: 0.55, back: 0.9, sweep: 1.3, drift: [0.05, 0.04], thrown: 1.7, arc: 14, form: 0.35 };
 const JUDGEMENT = { life: 1.6, reach: 30, band: 1.4 };
 const HOLY_RING = { life: 0.9, band: 0.7 };
 const AEGIS_SHOW = 0.6;
@@ -289,7 +288,6 @@ const STAFF_HIT = { life: 0.3, lift: 16, line: 0.45 };
 const MONK_ORB = { ring: 15, spin: 1.3, size: 3.45 };
 const FLAME_HOLD = 0.3;
 const FLAME_BITS = 34;
-const BADGE_HALF = 16;
 const OUTLINE = [[-2, 0], [2, 0], [0, -2], [0, 2]];
 const SPLIT_LIFE = 0.35;
 const SPLIT_APART = 9;
@@ -1005,7 +1003,7 @@ function votiveWings(c,x,y,r,a){
 
 export const CROWD = 20;
 const CROWD_EVERY = 1;
-const ATTACKS = new Set(['shot', 'chains', 'staffStrike', 'strike', 'chord', 'drum', 'conjure', 'holyOrb', 'holyRing', 'monkOrb',
+const ATTACKS = new Set(['shot', 'chains', 'staffStrike', 'strike', 'swordThrow', 'chord', 'drum', 'conjure', 'holyOrb', 'holyRing', 'monkOrb',
   'launch', 'shell', 'rocket', 'shard', 'mortar', 'arrow', 'slap', 'splash', 'pop', 'tentacle', 'icicle', 'iceBurst', 'chain',
   'jolt', 'globe', 'claw', 'hammer', 'skybolt', 'surge', 'links', 'boom', 'flame', 'thunderbolt', 'thunderclap', 'thunderquake',
   'hail', 'blob', 'peck', 'grenade', 'emp', 'ignite', 'ink', 'thorns', 'vortex', 'quake', 'bubble']);
@@ -4030,9 +4028,8 @@ export class Scene {
 
   _sword(ctx, t, x, y, facing) {
     const [hx, hy] = this._hand(t, x, y, facing), { turn, k } = this._swingOf(t), smite = t.runes.has('smite');
-    const b = facing + turn, fx = Math.sin(b), fy = -Math.cos(b), sx = -fy, sy = fx, u = MODEL_UNIT;
-    const long = SWORD.blade * u, wide = SWORD.wide * u / 2, gx = hx + fx * 1.2 * u, gy = hy + fy * 1.2 * u;
-    const tipX = gx + fx * long, tipY = gy + fy * long;
+    const b = facing + turn, fx = Math.sin(b), fy = -Math.cos(b), u = MODEL_UNIT, long = SWORD.blade * u;
+    const gx = hx + fx * 1.2 * u, gy = hy + fy * 1.2 * u;
     if(k>.21&&k<.86){
       ctx.save();ctx.translate(hx,hy);ctx.rotate(b-Math.PI/2);
       ctx.globalAlpha=.72*Math.sin((k-.21)*Math.PI/.65);
@@ -4058,6 +4055,14 @@ export class Scene {
       ctx.closePath();
       ctx.fill();
     }
+    this._blade(ctx, t, gx, gy, fx, fy);
+    ctx.restore();
+  }
+
+  _blade(ctx, t, gx, gy, fx, fy) {
+    const smite = t.runes.has('smite'), sx = -fy, sy = fx, u = MODEL_UNIT;
+    const long = SWORD.blade * u, wide = SWORD.wide * u / 2, tipX = gx + fx * long, tipY = gy + fy * long;
+    ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const shine = 0.5 + 0.5 * Math.sin(this.clock * 3 + t.x), tones = smite ? HOLY_BLADE : RED_BLADE;
     for (let i = 1; i <= 4; i++) {
@@ -4108,6 +4113,37 @@ export class Scene {
     ctx.arc(px, py, 1.2, 0, Math.PI * 2);
     ctx.fill();
     if (smite) this._holyFlame(ctx, gx, gy, fx, fy, long, t);
+    ctx.restore();
+  }
+
+  _thrownSword(ctx, e, share) {
+    const spot = e.mob && !e.mob.dead ? this.shown.get(e.mob.id) || e.mob : null;
+    if (spot) Object.assign(e, { x2: spot.x, y2: spot.y });
+    const on = (k) => [at(e.x1 + (e.x2 - e.x1) * k), at(e.y1 + (e.y2 - e.y1) * k) - Math.sin(k * Math.PI) * SWORD.arc];
+    const k = share * share * (1.6 - 0.6 * share), [x, y] = on(k), [bx, by] = on(Math.max(0, k - 0.05)), [nx, ny] = on(k + 0.02);
+    const a = Math.atan2(ny - by, nx - bx), fx = Math.cos(a), fy = Math.sin(a), long = SWORD.blade * MODEL_UNIT * SWORD.thrown;
+    const tail = Math.min(CELL * 3, Math.hypot(x - at(e.x1), y - at(e.y1)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    for (const [wide, alpha] of [[9, 0.3], [4, 0.75]]) {
+      const trail = ctx.createLinearGradient(-tail - long, 0, 0, 0);
+      trail.addColorStop(0, HOLY_LIGHT.ray + '0)');
+      trail.addColorStop(1, HOLY_LIGHT.ray + alpha + ')');
+      ctx.fillStyle = trail;
+      ctx.beginPath();
+      ctx.moveTo(-tail - long, 0);
+      ctx.quadraticCurveTo(-long, -wide, 0, 0);
+      ctx.quadraticCurveTo(-long, wide, -tail - long, 0);
+      ctx.fill();
+    }
+    ctx.restore();
+    glow(ctx, x - fx * long / 2, y - fy * long / 2, 20, HOLY_LIGHT.warm, 0.6);
+    ctx.save();
+    ctx.translate(x - fx * long, y - fy * long);
+    ctx.scale(SWORD.thrown, SWORD.thrown);
+    this._blade(ctx, e.tower, 0, 0, fx, fy);
     ctx.restore();
   }
 
@@ -5152,7 +5188,16 @@ export class Scene {
           smooth(ctx, bed, x, y, 0, ZOOM);
           smooth(ctx, tube, x, y + pivot * ZOOM / body.fine, facing, ZOOM);
         } else smooth(ctx, body, mx, my + lift, facing, ZOOM);
-        if (t.style === 'angel' && !t.planted) this._sword(ctx, t, x, y + lift, facing);
+        if (t.style === 'angel' && !t.planted && !(t.swordBack > now)) {
+          const formed = t.swordBack ? Math.min(1, (now - t.swordBack) / SWORD.form) : 1;
+          ctx.globalAlpha = formed;
+          this._sword(ctx, t, x, y + lift, facing);
+          ctx.globalAlpha = 1;
+          if (formed < 1) {
+            const [hx, hy] = this._hand(t, x, y + lift, facing);
+            glow(ctx, hx, hy, 14, HOLY_LIGHT.core, 1 - formed);
+          }
+        }
         if (t.style === 'monk') this._monkOrbs(ctx, t, x, y + lift, battle.time);
         if (t.style === 'raiju') this._furSparks(ctx, t, x, y + lift, facing);
         if (t.style === 'cryo') this._iceRing(ctx, t, x, y + lift);
@@ -5191,7 +5236,6 @@ export class Scene {
         ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
         ctx.fillText('z', x + 9, y - 10 - (this.clock * 6 % 4));
       }
-      this._stamp(ctx, this._badge(t), x - BADGE_HALF, y + (raised ? 19 : 8));
       if (t.player.pendingMove) this._pending(ctx, t, x, y);
     }
   }
@@ -5259,18 +5303,6 @@ export class Scene {
   say(text, color) {
     this.effects = this.effects.filter((e) => e.kind !== 'banner');
     this.effects.push({ kind: 'banner', t: 0, life: 4, text, color });
-  }
-
-  _badge(t) {
-    const fill = gearColor(t.player.weapon);
-    return this._label('gear:' + fill, BADGE_HALF * 2, 12, (g) => {
-      g.fillStyle = DARK;
-      roundRect(g, BADGE_HALF - 6.5, 3, 13, 5, 2.5);
-      g.fill();
-      g.fillStyle = fill;
-      roundRect(g, BADGE_HALF - 5.5, 4, 11, 3, 1.5);
-      g.fill();
-    });
   }
 
   _names(ctx, battle, names, highlight, choosing) {
@@ -5590,6 +5622,10 @@ export class Scene {
     } else if (event.kind === 'conjure') {
       this._face(t, event.x, event.y, event.mob, event.time + SPELLS.act);
       this._pose(t).act = { frame: 'draw', cast: this.clock + event.time, until: this.clock + event.time + SPELLS.act };
+    } else if (event.kind === 'swordThrow') {
+      const pose = this._pose(t);
+      this._face(t, event.x, event.y, event.mob, event.time);
+      add({ kind: 'swordThrow', life: event.time, x1: pose.x, y1: pose.y, x2: event.x, y2: event.y, mob: event.mob, tower: t });
     } else if (event.kind === 'holyOrb') {
       const tip = this._bladeTip(t);
       add({ kind: 'holyOrb', life: event.time, x1: tip.x, y1: tip.y, x2: event.x, y2: event.y, mob: event.mob });
@@ -6273,6 +6309,10 @@ export class Scene {
       }
       if (e.kind === 'vigil') {
         this._vigil(ctx, e, share);
+        continue;
+      }
+      if (e.kind === 'swordThrow') {
+        this._thrownSword(ctx, e, share);
         continue;
       }
       if (e.kind === 'holyOrb') {
