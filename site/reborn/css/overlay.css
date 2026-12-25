@@ -502,7 +502,7 @@ body {
   column-gap: 10px; align-content: start; overflow: hidden; }
 .players ol li.empty { grid-column: 1 / -1; }
 .players li .face { flex: none; width: 20px; height: 20px; image-rendering: pixelated; }
-.weapon-icon { flex: none; width: 18px; height: 18px; }
+.weapon-icon { flex: none; width: 18px; height: 18px; filter: drop-shadow(0 0 2px var(--tone)); }
 .players li { gap: 5px; }
 .players .weapon-icon { width: 14px; height: 14px; }
 .players li .coins { min-width: 40px; justify-content: flex-end; font-size: 11.5px; }
@@ -514,7 +514,7 @@ body {
 .players ol.two li .zzz { min-width: 0; font-size: 10.5px; }
 .players ol.two li { gap: 2px; font-size: 11.5px; }
 .players ol.two .face { width: 16px; height: 16px; }
-.players ol.two .weapon-icon { width: 10px; height: 10px; }
+.players ol.two .weapon-icon { width: 11px; height: 11px; }
 .players ol.two .coins { min-width: 0; justify-content: flex-start; gap: 1px; font-size: 9px; }
 .players ol.two .coins img { width: 7px; height: 7px; }
 .players .hint { flex: none; margin: 4px 0 0; font-size: 12px; line-height: 15px; color: var(--muted); }

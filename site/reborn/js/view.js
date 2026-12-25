@@ -1,6 +1,6 @@
 import { Scene } from './draw.js';
 import { CLASSES, CLASS_BY_ID, describe, mightOf, skillOf, skinOf, STONES, styleOf } from './classes.js';
-import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, weaponUrl, mightUrl, particleSprite, particleUrl,
+import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, weaponUrl, WEAPON_TONES, mightUrl, particleSprite, particleUrl,
   prizeUrl } from './sprites.js';
 import { OUTCOMES, SPIN_TIME, boonOf,
   outcomeOf, rarityOf } from './gacha.js';
@@ -176,8 +176,9 @@ function fitName(name) {
 const stacked = (skill, count) => skill.name + (skill.max ? ' ' + count + '/' + skill.max : '');
 
 function weaponIcon(weapon) {
-  const { id, color } = rarityOf(weapon ? weapon.rarity : ''), icon = image(weaponUrl(color), 'weapon-icon');
+  const { id } = rarityOf(weapon ? weapon.rarity : ''), icon = image(weaponUrl(id), 'weapon-icon');
   icon.dataset.rarity = id;
+  icon.style.setProperty('--tone', WEAPON_TONES[id]);
   icon.title = 'оружие';
   return icon;
 }
@@ -187,7 +188,7 @@ function weaponLine(weapon) {
   line.append(weaponIcon(weapon));
   if (weapon.plus) {
     const plus = el('b', '', '+' + weapon.plus);
-    plus.style.color = rarityOf(weapon.rarity).color;
+    plus.style.color = WEAPON_TONES[rarityOf(weapon.rarity).id];
     line.append(plus);
   }
   if (boon) line.append(el('span', '', boon.text));
