@@ -122,8 +122,10 @@ body {
   font-weight: 900; color: #fff; -webkit-text-stroke: 3px #14060a; paint-order: stroke fill;
   font-variant-numeric: tabular-nums; letter-spacing: -.3px;
 }
-.players ol.two .paragon { width: 17px; height: 17px; }
-.players ol.two .paragon b { font-size: 10.5px; line-height: 10.5px; }
+.players .paragon { width: 15px; height: 15px; }
+.players .paragon b { font-size: 9.5px; line-height: 9.5px; -webkit-text-stroke-width: 2.5px; }
+.players ol.two .paragon { width: 12px; height: 12px; }
+.players ol.two .paragon b { left: -2px; right: -2px; font-size: 8px; line-height: 8px; -webkit-text-stroke-width: 2px; }
 .profile .paragon { width: 26px; height: 26px; margin: -3px 0; }
 .profile .paragon b { font-size: 15px; line-height: 15px; }
 .coins .relic {
@@ -501,17 +503,20 @@ body {
 .players ol li.empty { grid-column: 1 / -1; }
 .players li .face { flex: none; width: 20px; height: 20px; image-rendering: pixelated; }
 .weapon-icon { flex: none; width: 18px; height: 18px; }
-.players li .coins { min-width: 48px; justify-content: flex-end; }
+.players li { gap: 5px; }
+.players .weapon-icon { width: 14px; height: 14px; }
+.players li .coins { min-width: 40px; justify-content: flex-end; font-size: 11.5px; }
+.players li .coins img { width: 10px; height: 10px; }
 .players li.asleep .face { opacity: .4; filter: grayscale(1); }
 .players li.asleep .name { color: #6f6b86; }
 .players li .zzz { flex: none; min-width: 48px; text-align: right; font-size: 12px; font-weight: 900;
   font-style: italic; letter-spacing: .1em; color: #8a86a6; }
 .players ol.two li .zzz { min-width: 0; font-size: 10.5px; }
-.players ol.two li { gap: 3px; font-size: 11.5px; }
+.players ol.two li { gap: 2px; font-size: 11.5px; }
 .players ol.two .face { width: 16px; height: 16px; }
-.players ol.two .weapon-icon { width: 15px; height: 15px; }
-.players ol.two .coins { min-width: 0; justify-content: flex-start; gap: 2px; font-size: 10.5px; }
-.players ol.two .coins img { width: 10px; height: 10px; }
+.players ol.two .weapon-icon { width: 10px; height: 10px; }
+.players ol.two .coins { min-width: 0; justify-content: flex-start; gap: 1px; font-size: 9px; }
+.players ol.two .coins img { width: 7px; height: 7px; }
 .players .hint { flex: none; margin: 4px 0 0; font-size: 12px; line-height: 15px; color: var(--muted); }
 .players .hint b { color: var(--ink); }
 .players .hint .group { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
