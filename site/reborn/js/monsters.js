@@ -995,51 +995,100 @@ const MOBS = {
     });
   }],
   diablo: [60, (m, f) => {
-    const c = 30, sway = f ? 1.8 : -1.8, horn = '#eadfc4', spike = '#e2d6b8';
-    const tail = [[c, 41, 5], [c + sway, 47, 4.4], [c - sway * 0.6, 52, 3.8], [c + sway * 1.4, 56.5, 3.4]];
-    for (let i = 0; i + 1 < tail.length; i++) {
-      const [x0, y0, z0] = tail[i], [x1, y1, z1] = tail[i + 1];
-      m.limb(x0, y0, z0, x1, y1, z1, 2.6 - i * 0.6, '#7f1d1d', 0.2, 2 - i * 0.55);
-      m.limb(x0, y0 + 1, z0 + 2, x0, y0 + 2.6, z0 + 3.4, 0.9, spike, 0.3, 0.15);
+    const c = 30, step = f ? 1 : -1, horn = '#eadfc4', claw = '#e2d6b8', skin = '#a81a1a';
+    const coat = '#b5161f', fold = '#7f0f17', fur = '#fbf7ee', shade = '#ddd8cf';
+    const tuft = (x, y, z, r, k) => m.ball(x + Math.sin(k * 2.7) * 0.5, y + Math.cos(k * 3.9) * 0.5, z,
+      r * (0.88 + 0.16 * Math.sin(k * 5.3)), k % 3 ? fur : shade);
+    const tail = [[c, 43, 4], [c - step * 1.8, 48, 3.6], [c + step, 52.5, 3.2], [c - step * 2.4, 56.5, 3]];
+    for (let i = 0; i < 3; i++) m.limb(...tail[i], ...tail[i + 1], 2.1 - i * 0.5, '#7f1d1d', 0.2, 1.6 - i * 0.5);
+    const [tx, ty] = tail[3];
+    for (const side of [-1, 1]) m.limb(tx, ty + 2.4, 3.4, tx + side * 2.2, ty + 0.2, 3.4, 0.9, '#7f1d1d', 0.3, 0.3);
+    for (const side of [-1, 1]) {
+      m.limb(c + side * 5, 40, 3, c + side * 5.6, 44.6 + side * step * 1.8, 3, 3.6, '#1f1b1d', 0.6, 3);
     }
-    const [tx, ty] = tail[tail.length - 1];
-    m.limb(tx, ty, 3.6, tx - sway * 0.6, ty + 3, 3.6, 1.3, spike, 0.4, 0.15);
-    walker(m, f, {
-      s: 1.75, legs: '#5b0f0f', body: '#8f1414', skin: '#b91c1c', shoulderColor: '#7f1d1d', headColor: '#a51d1d',
-      wide: 8.4, reach: 7.4, spread: 8.2, head: 4.2, arm: 2, wrist: 1.6, hand: 2,
-      chest: (cx, y, s) => {
-        for (const side of [-1, 1]) {
-          m.egg(cx + side * 3.4 * s, y + 1.2 * s, 13.6, 3.3, 2.5, 1, '#b42318');
-          m.limb(cx + side * 1.6 * s, y + 0.4 * s, 14.8, cx + side * 4.6 * s, y + 2 * s, 14.8, 0.45, '#ff7a1f', 1);
-          m.limb(cx + side * 3.6 * s, y - 0.2 * s, 14.8, cx + side * 3 * s, y + 2.6 * s, 14.8, 0.4, '#ffb020', 1);
-          m.limb(cx + side * 6.6 * s, y + 0.4 * s, 15, cx + side * 10.4 * s, y + 3.6 * s, 20, 1.8, spike, 0.3, 0.15);
-          m.limb(cx + side * 5 * s, y - 0.4 * s, 15, cx + side * 7.6 * s, y + 3 * s, 18.6, 1.3, spike, 0.3, 0.15);
-        }
-        for (let k = 0; k < 4; k++) {
-          for (const side of [-1, 1]) {
-            const x = cx + side * (1.5 - k * 0.15) * s, y0 = y + (2.6 + 2.2 * k) * s;
-            m.limb(x, y0, 14.6 - k, x + side * 0.5 * s, y0 + 1.1 * s, 17.4 - k, 1.2 - k * 0.12, spike, 0.3, 0.12);
-          }
-        }
-      },
-      hands: (hands) => {
-        for (const [hx, hy] of hands) {
-          for (const k of [-1, 0, 1]) {
-            m.limb(hx + k * 1.4, hy - 1, 16, hx + k * 2, hy - 4.6, 16.4, 0.65, spike, 0.3, 0.15);
-          }
-        }
-      },
-      face: (cx, y, s) => {
-        for (const side of [-1, 1]) {
-          m.limb(cx + side * 2.8 * s, y - 3.4 * s, 23, cx + side * 7.4 * s, y - 4.6 * s, 25, 1.9, horn, 0.6, 1.2);
-          m.limb(cx + side * 7.4 * s, y - 4.6 * s, 25, cx + side * 8.8 * s, y - 9.4 * s, 26, 1.2, horn, 0.6, 0.25);
-          m.limb(cx + side * 1.2 * s, y - 1.4 * s, 19, cx + side * 1.6 * s, y + 1.2 * s, 21, 0.8, spike, 0.3, 0.15);
-          m.dot(cx + side * 2 * s, y - 5 * s, '#fde047', 80);
-        }
-        m.egg(cx, y - 5.4 * s, 17.2, 2.4, 0.8, 0.5, '#450a0a');
-        m.limb(cx - 1.4 * s, y - 6 * s, 17.8, cx + 1.4 * s, y - 6 * s, 17.8, 0.35, spike, 0.3);
-      },
-    });
+
+    for (const side of [-1, 1]) {
+      m.limb(c + side * 8.4, 29, 10, c + side * 6, 41, 8, 5.8, coat, 0, 5.4);
+      m.limb(c + side * 2.6, 31, 13.4, c + side * 2.8, 41.6, 11.4, 4, coat, 0, 4);
+      m.limb(c + side * 5.6, 35, 15.2, c + side * 7.4, 43, 12.2, 0.9, fold, 0, 0.6);
+      m.limb(c + side * 9.6, 32, 14, c + side * 10, 38, 11.4, 0.8, fold, 0, 0.4);
+    }
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 6 - 1;
+      tuft(c + t * 11.6, 46 - t * t * 3.4, 10.6 - t * t * 3, 2.1, k);
+    }
+    for (let k = 0; k <= 5; k++) tuft(c, 34 + k * 2.2, 15.6 - k * 0.5, 1.7, k + 20);
+
+    const arm = (side, elbow, wrist, hand) => {
+      m.limb(c + side * 10.4, 28.6, 12, ...elbow, 4.2, coat, 0, 3.5);
+      m.limb(...elbow, ...wrist, 3.5, coat, 0, 2.9);
+      m.limb(elbow[0] - side * 1.4, elbow[1] - 0.6, elbow[2] + 3.2, elbow[0] + side * 1.2, elbow[1] + 0.8,
+        elbow[2] + 3, 0.6, fold, 0, 0.3);
+      const a = Math.atan2(hand[1] - wrist[1], hand[0] - wrist[0]) + Math.PI / 2;
+      for (let k = -2; k <= 2; k++) {
+        tuft(wrist[0] + Math.cos(a) * k * 1.5, wrist[1] + Math.sin(a) * k * 1.5, wrist[2] + 2.6 - Math.abs(k) * 0.7,
+          1.6, k + 9);
+      }
+      m.ball(...hand, 2.9, skin, 0.2);
+      return hand;
+    };
+    const [lx, ly, lz] = arm(-1, [c - 18.4, 29 - step, 13], [c - 20.6, 22.6 - step * 1.8, 15],
+      [c - 21.4, 19 - step * 2, 15.6]);
+    for (const k of [-1, 0, 1]) m.limb(lx + k * 1.8, ly - 1.4, lz + 1.6, lx + k * 2.5, ly - 6, lz + 2, 0.95, claw, 0.4, 0.2);
+
+    const sx = c + 18.4, sy = 38.6 + step * 0.7;
+    m.egg(sx, sy + 1.4, 8, 7.6, 7.4, 6, '#9a6a3a');
+    m.egg(sx - 3, sy + 3.6, 8.4, 5, 5, 5.4, '#8c5d31');
+    m.egg(sx + 2.8, sy - 0.6, 9, 4.8, 5.4, 5.2, '#a87643');
+    m.limb(sx - 0.4, sy - 4, 11, sx - 0.6, sy - 9, 14, 3.6, '#9a6a3a', 0, 1.7);
+    for (const [dx, dy] of [[-4, 3], [-1.4, 5.4], [2.4, 4.4], [4.8, 1]]) {
+      m.limb(sx + dx * 0.2, sy - 5, 14.6, sx + dx, sy + dy, 13.4, 0.55, '#75491f', 0, 0.3);
+    }
+    const [rx, ry, rz] = arm(1, [c + 18, 25.6 + step * 0.5, 13.4], [sx - 0.4, sy - 10.6, 16], [sx - 0.6, sy - 7.6, 16.6]);
+    for (const k of [-1, 0, 1]) m.limb(rx + k * 1.6, ry + 1, rz + 2, rx + k * 1.8, ry + 4, rz + 1, 0.85, claw, 0.4, 0.25);
+
+    m.egg(c, 22.6, 17, 8, 8, 6, skin, 0.1);
+    for (const side of [-1, 1]) {
+      m.limb(c + side * 6, 22.4, 20, c + side * 12.4, 21, 23, 2.9, horn, 0.5, 2.4);
+      m.limb(c + side * 12.4, 21.4, 24, c + side * 15.4, 15.6, 26, 2.4, horn, 0.5, 1.5);
+      m.limb(c + side * 15.4, 15.6, 26, c + side * 14, 10.6, 27, 1.5, horn, 0.5, 0.3);
+      for (const [x, y] of [[9.2, 21.8], [12.2, 20.6], [14.2, 17.8]]) {
+        m.limb(c + side * x, y - 1.6, 26.4, c + side * (x + 0.8), y + 1.4, 26.4, 0.45, '#b8a783', 0, 0.3);
+      }
+      m.egg(c + side * 3.4, 17.8, 22, 2.4, 1.5, 0.8, '#3b0808');
+      m.egg(c + side * 3.3, 17.6, 23, 1.7, 1, 0.5, '#fde047', 1);
+      m.limb(c + side * 6, 19.4, 23.6, c + side * 1.6, 18.8, 24, 0.8, '#4a0b0b', 0, 0.6);
+    }
+    for (let k = -4; k <= 4; k++) {
+      const t = k / 4, len = 8 - t * t * 3 + (k % 2 ? 0 : 1.4), x = c + t * 6.8, y = 13.4 + t * t * 3.4;
+      const bend = Math.sin(k * 2.3) * 1.2;
+      m.limb(x, y, 17.4, x + bend * 0.4, y - len * 0.6, 16.6, 2, k % 2 ? '#cfcad0' : fur, 0, 1.5);
+      m.limb(x + bend * 0.4, y - len * 0.6, 16.6, x * 0.86 + c * 0.14 + bend, y - len, 15.6, 1.5,
+        k % 2 ? '#cfcad0' : fur, 0, 0.3);
+    }
+    for (const side of [-1, 1]) {
+      m.limb(c + side * 0.8, 13.6, 21.4, c + side * 5, 13, 21, 1.6, '#ffffff', 0, 1.1);
+      m.limb(c + side * 5, 13, 21, c + side * 7.8, 10.6, 20, 1.1, '#ffffff', 0, 0.3);
+    }
+    m.ball(c, 15.4, 22, 1.6, '#d42a2a', 0.6);
+
+    const hat = [[c + 0.6, 30.4, 22.6, 6.6], [c - 4.4, 35.4, 23, 4.6], [c - 10, 36.8, 21.6, 3],
+      [c - 14.6 - step * 0.6, 34.6 + step * 0.6, 20.4, 1.8]];
+    for (let k = 0; k < 24; k++) {
+      const a = k * Math.PI / 12;
+      tuft(c + Math.cos(a) * 9, 28.4 + Math.sin(a) * 7.4, 22.4, 2.1, k + 40);
+    }
+    m.egg(c, 28.4, 22.4, 8, 6.8, 7, '#ee2c37', 0.1);
+    for (let i = 0; i + 1 < hat.length; i++) {
+      const [x0, y0, z0, r0] = hat[i], [x1, y1, z1, r1] = hat[i + 1];
+      m.limb(x0, y0, z0, x1, y1, z1, r0, '#ee2c37', 0.1, r1);
+    }
+    m.limb(c + 4.6, 27, 27.4, c + 2.6, 34, 27.4, 0.8, '#b8141f', 0, 0.4);
+    m.limb(c - 4.8, 27.4, 27, c - 4.2, 31.6, 27.6, 0.7, '#b8141f', 0, 0.3);
+    m.limb(c - 3.6, 38, 26, c - 9, 38, 24, 0.7, '#b8141f', 0, 0.3);
+    const [px, py] = hat[3];
+    for (let k = 0; k < 7; k++) tuft(px - 1.6 + Math.cos(k * 0.9) * 1.7, py - 1 + Math.sin(k * 0.9) * 1.7, 22.4, 2.2, k + 60);
+    m.ball(px - 1.6, py - 1, 23.4, 2.7, fur);
   }],
   lich: [50, (m, f) => walker(m, f, {
     s: 1.45, legs: '#2e1065', body: '#6b21a8', skin: '#ebe5d6', handColor: '#ebe5d6', shoulderColor: '#4c1d95',
