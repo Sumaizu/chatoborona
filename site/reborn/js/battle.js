@@ -490,6 +490,19 @@ export class Battle {
       && (over === true || !this.occupied(x, y));
   }
 
+  room(x, y, over = false) {
+    return this.free(x, y, over) || this.minis.some((mini) => mini.x === x && mini.y === y)
+      && !this.byCell.has(y * SIZE + x);
+  }
+
+  _yield(x, y) {
+    for (const mini of this.minis.filter((item) => item.x === x && item.y === y)) {
+      const spot = this._closest(x, y);
+      if (spot) Object.assign(mini, { x: spot.x, y: spot.y, cx: spot.x + 0.5, cy: spot.y + 0.5 });
+      else this.minis.splice(this.minis.indexOf(mini), 1);
+    }
+  }
+
   _ashore(before) {
     const sunk = (item) => this.rough.has(item.y * SIZE + item.x) && !before.has(item.y * SIZE + item.x);
     const move = (item, open) => {
@@ -598,9 +611,10 @@ export class Battle {
   }
 
   place(player, classId, x, y, mods = NO_MODS, old = null) {
-    if (!this.free(x, y, flier(mods.runes))) return null;
+    if (!this.room(x, y, flier(mods.runes))) return null;
     const tower = this._tower(player, classId, x, y, mods);
     this.byCell.set(y * SIZE + x, tower);
+    this._yield(x, y);
     this.towers.push(tower);
     if (old) this.adopt(old, tower);
     this._stats(tower);
@@ -700,7 +714,7 @@ export class Battle {
   }
 
   move(tower, x, y) {
-    if (!this.free(x, y, flier(tower.runes))) return false;
+    if (!this.room(x, y, flier(tower.runes))) return false;
     this._relocate(tower, x, y);
     tower.busy = this.time + MOVE_PAUSE;
     return true;
@@ -709,7 +723,7 @@ export class Battle {
   swap(a, b) {
     const spots = [[a, b.x, b.y], [b, a.x, a.y]];
     for (const t of [a, b]) this.byCell.delete(t.y * SIZE + t.x);
-    const fits = spots.every(([t, x, y]) => this.free(x, y, flier(t.runes)));
+    const fits = spots.every(([t, x, y]) => this.room(x, y, flier(t.runes)));
     for (const t of [a, b]) this.byCell.set(t.y * SIZE + t.x, t);
     if (!fits) return false;
     for (const [t, x, y] of spots) {
@@ -717,12 +731,14 @@ export class Battle {
       t.busy = this.time + MOVE_PAUSE;
     }
     for (const t of [a, b]) this.byCell.set(t.y * SIZE + t.x, t);
+    for (const t of [a, b]) this._yield(t.x, t.y);
     return true;
   }
 
   _relocate(tower, x, y) {
     this.byCell.delete(tower.y * SIZE + tower.x);
     this.byCell.set(y * SIZE + x, tower);
+    this._yield(x, y);
     tower.x = x;
     tower.y = y;
     tower.cx = x + 0.5;
@@ -749,12 +765,17 @@ export class Battle {
       && !(over === 'lava' && this.molten(tower.x, tower.y))) this._land(tower);
   }
 
-  _land(tower) {
+  _closest(cx, cy) {
     let best = null;
     for (let at = 0; at < SIZE * SIZE; at++) {
-      const x = at % SIZE, y = (at - x) / SIZE, gap = (x - tower.x) ** 2 + (y - tower.y) ** 2;
-      if (this.free(x, y) && (!best || gap < best.gap)) best = { x, y, gap };
+      const x = at % SIZE, y = (at - x) / SIZE, gap = (x - cx) ** 2 + (y - cy) ** 2;
+      if ((!best || gap < best.gap) && this.free(x, y)) best = { x, y, gap };
     }
+    return best;
+  }
+
+  _land(tower) {
+    const best = this._closest(tower.x, tower.y);
     if (best) this._relocate(tower, best.x, best.y);
   }
 
@@ -2324,16 +2345,18 @@ export class Battle {
   _minis(now) {
     const s = MECH.miniTurret, lead = this.packLead ? 1 + WOLF.pack.boost : 1;
     this.minis = this.minis.filter((mini) => this.towers.includes(mini.tower)
-      && Math.max(Math.abs(mini.x - mini.tower.x), Math.abs(mini.y - mini.tower.y)) === 1
+      && mini.home === mini.tower.y * SIZE + mini.tower.x
       && mini.n < (mini.tower.style === 'turret' ? mini.tower.stacks.get('miniTurret') || 0 : 0));
     for (const t of this.towers) {
       if (t.style !== 'turret') continue;
       const want = t.stacks.get('miniTurret') || 0;
       for (let n = 0; n < want; n++) {
         if (this.minis.some((mini) => mini.tower === t && mini.n === n)) continue;
-        const cell = AROUND.map(([dx, dy]) => [t.x + dx, t.y + dy]).find(([x, y]) => this.free(x, y));
+        const cell = AROUND.map(([dx, dy]) => ({ x: t.x + dx, y: t.y + dy })).find(({ x, y }) => this.free(x, y))
+          || this._closest(t.x, t.y);
         if (!cell) break;
-        this.minis.push({ tower: t, n, x: cell[0], y: cell[1], cx: cell[0] + 0.5, cy: cell[1] + 0.5, next: now, angle: 0 });
+        this.minis.push({ tower: t, n, home: t.y * SIZE + t.x, x: cell.x, y: cell.y, cx: cell.x + 0.5, cy: cell.y + 0.5,
+          next: now, angle: 0 });
       }
     }
     for (const mini of this.minis) {

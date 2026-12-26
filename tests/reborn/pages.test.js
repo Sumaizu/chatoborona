@@ -400,6 +400,27 @@ test('страницы: спящий в отряде — ник серый, вм
   frame.remove();
 });
 
+test('страницы: частица бога не мелькает в гаче у того, у кого она уже есть', async () => {
+  fresh();
+  const frame = await overlay('lobby=10&first_wave=5');
+  const w = frame.contentWindow, { game, view } = w.chatoborona;
+  await until(() => game.state === 'lobby', 'набор');
+  join(game, 'Аня');
+  const anya = game.members.get('аня'), relic = prizeUrl('particle', '#ff2e4d');
+  const shown = (from) => {
+    let count = 0;
+    for (let id = from; id < from + 30; id++) {
+      const { box } = view._slotView(0, { id, login: 'аня', outcome: { kind: 'handful' } }, game);
+      count += Array.from(box.querySelectorAll('.strip img')).filter((img) => img.src === relic).length;
+    }
+    return count;
+  };
+  ok(shown(9000) > 0, 'без частицы — мелькает');
+  anya.particle = true;
+  eq(shown(9100), 0);
+  frame.remove();
+});
+
 test('страницы: в отряде больше двадцати — эффекты атак только у лучшего по урону в каждом классе', async () => {
   const { CROWD, leadersOf } = await import('../../site/reborn/js/draw.js');
   const tower = (id, damage) => ({ cls: { id }, run: { damage } });

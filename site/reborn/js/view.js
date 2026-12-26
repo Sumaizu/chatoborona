@@ -947,9 +947,9 @@ export class View {
     box.className = 'slot busy';
     box.textContent = '';
     const who = el('div', 'who'), reel = el('div', 'reel'), strip = el('div', 'strip'), result = el('div', 'result');
-    const cells = [];
+    const cells = [], prizes = PRIZES.filter((prize) => !(member && member.particle && prize.id === 'particle'));
     for (let i = 0; i < REEL.cells; i++) {
-      const cell = prizeCell(i === REEL.result ? prizeOf(slot.outcome) : pick(PRIZES));
+      const cell = prizeCell(i === REEL.result ? prizeOf(slot.outcome) : pick(prizes));
       strip.append(cell);
       cells.push(cell);
     }

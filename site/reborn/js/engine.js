@@ -338,7 +338,7 @@ export class Game {
     member.weapon = makeWeapon(this.random, member.cls);
     this.members.set(login, member);
     this.profiles.update(member);
-    if (this.battle) this._place(member, cell && this.movable && this.battle.free(cell.x, cell.y) ? cell : null);
+    if (this.battle) this._place(member, cell && this.movable && this.battle.room(cell.x, cell.y) ? cell : null);
     this._emit('join', { login, name });
     return member;
   }
@@ -646,7 +646,7 @@ export class Game {
   }
 
   _place(member, cell = null) {
-    if (cell && !this.battle.free(cell.x, cell.y, flier(member.skills))) return null;
+    if (cell && !this.battle.room(cell.x, cell.y, flier(member.skills))) return null;
     const spot = cell || this.battle.randomCell(NEAR_PATH);
     if (!spot) return null;
     member.tower = this.battle.place(member, member.cls, spot.x, spot.y, this.modsOf(member), member.left);
@@ -1076,7 +1076,7 @@ export class Game {
     member.activeAt = this.clock();
     if (!member.asleep || !this.battle || member.rest > 0) return;
     member.asleep = false;
-    const free = (spot) => (spot && this.battle.free(spot.x, spot.y, flier(member.skills)) ? spot : null);
+    const free = (spot) => (spot && this.battle.room(spot.x, spot.y, flier(member.skills)) ? spot : null);
     this._place(member, anchored(member) ? free(member.seat) || this._besideSeat(member, free) : free(cell)
       || free(member.seat));
     if (member.tower && member.held) Object.assign(member.tower.run, member.held);

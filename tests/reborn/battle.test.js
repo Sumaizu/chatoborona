@@ -1024,6 +1024,37 @@ test('механик-турельщик: камикадзе — пикируют
   eq(battle.drones.length, 0, 'ушёл — и дроны с ним');
 });
 
+test('маленькая турель: рядом занято — встаёт на ближайшую свободную клетку и там остаётся', () => {
+  const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'miniTurret']);
+  for (let y = 3; y <= 5; y++) for (let x = 9; x <= 11; x++) if (battle.free(x, y)) battle.place(player('Г' + x + y), 'sniper', x, y);
+  battle.step(TICK);
+  eq(battle.minis.length, 1, 'турель стоит');
+  const [mini] = battle.minis, gap = (x, y) => Math.hypot(x - t.x, y - t.y);
+  ok(gap(mini.x, mini.y) >= 2, 'не вплотную');
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (battle.free(x, y)) ok(gap(x, y) >= gap(mini.x, mini.y), 'ближе свободных нет');
+  runFor(battle, 1);
+  ok(battle.minis.length === 1 && battle.minis[0] === mini, 'не собирается заново');
+});
+
+test('маленькая турель уступает клетку игроку и переезжает на ближайшую свободную', () => {
+  const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'miniTurret']), guest = battle.place(player('Гость'), 'sniper', 2, 4);
+  battle.step(TICK);
+  const [mini] = battle.minis, { x, y } = mini;
+  ok(battle.room(x, y) && !battle.free(x, y), 'игроку место есть, для случайной расстановки занято');
+  ok(battle.move(guest, x, y), 'встал на клетку турели');
+  eq([guest.x, guest.y, battle.towerAt(x, y) === guest], [x, y, true]);
+  ok(battle.minis[0] === mini && Math.hypot(mini.x - x, mini.y - y) < 2 && !battle.towerAt(mini.x, mini.y), 'турель рядом, на своей клетке');
+  eq([mini.cx, mini.cy], [mini.x + 0.5, mini.y + 0.5]);
+  battle.step(TICK);
+  ok(battle.minis[0] === mini, 'та же турель');
+  const spot = { x: mini.x, y: mini.y }, late = battle.place(player('Поздний'), 'sniper', spot.x, spot.y);
+  ok(late && (mini.x !== spot.x || mini.y !== spot.y), 'новый игрок тоже может встать');
+  no(battle.move(guest, late.x, late.y), 'на игрока — нельзя');
+  ok(battle.swap(t, guest), 'поменяться местами можно');
+  battle.step(TICK);
+  ok(battle.minis.length === 1 && !battle.towerAt(battle.minis[0].x, battle.minis[0].y), 'турель собралась на свободной клетке');
+});
+
 test('механик-турельщик: маленькие турели — на соседних клетках, бьют ту же цель', () => {
   const battle = makeBattle(), t = mechanic(battle, 10, 4, ['turret', 'miniTurret', 'miniTurret', 'miniTurret']);
   battle.step(TICK);
