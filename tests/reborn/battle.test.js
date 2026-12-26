@@ -7,6 +7,8 @@ import { SIZE, makeMap } from '../../site/reborn/js/field.js';
 import { AFFIXES, BOSSES, DIABLO, ELITES, FAMILIES, FAMILY_BY_ID, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
   SILVER, TERRAIN, TICK, familyPool, resistOf, silverChance, waveHp, waveSpawns }
   from '../../site/reborn/js/balance.js';
+import { CELL, EDGE } from '../../site/reborn/js/terrain.js';
+import { paintVolcano } from '../../site/reborn/js/volcano.js';
 import { FARM } from '../../site/reborn/js/gacha.js';
 import { CLASSES, CLASS_BY_ID, RUNE_CAPS, baseOf, choiceOf, describe } from '../../site/reborn/js/classes.js';
 
@@ -5632,6 +5634,31 @@ test('вулкан: камни убивают мобов, у Диабло отн
   battle.sanctifier = t;
   battle._rockfall([spot]);
   no(t.rockStun, 'Благодать защищает');
+});
+
+test('вулкан: на клетках, где можно стоять, лавы — только край', () => {
+  const battle = new Battle(makeMap(seeded(2), 'volcano'), { random: seeded(7) }), canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE * CELL;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(-EDGE, -EDGE);
+  paintVolcano(ctx, battle);
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const hot = (cell) => {
+    let count = 0;
+    for (let y = 0; y < CELL; y++) {
+      for (let x = 0; x < CELL; x++) {
+        const at = ((Math.floor(cell / SIZE) * CELL + y) * canvas.width + cell % SIZE * CELL + x) * 4;
+        if (data[at] > 170 && data[at] - data[at + 2] > 90) count += 1;
+      }
+    }
+    return count / CELL ** 2;
+  };
+  const lava = [];
+  battle.tiles.forEach((tile, cell) => {
+    if (tile === 'lake' || tile === 'river') lava.push(hot(cell));
+    else if (battle.free(cell % SIZE, Math.floor(cell / SIZE))) ok(hot(cell) < 0.25, 'клетка ' + cell + ': лавы ' + hot(cell));
+  });
+  ok(lava.reduce((sum, part) => sum + part, 0) / lava.length > 0.2, 'сама лава видна');
 });
 
 test('вулкан: камней 4–8, не вплотную и не в пещеры', () => {

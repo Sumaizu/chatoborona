@@ -1197,6 +1197,21 @@ test('реролл: за ' + REROLL_PRICE + ' монет — выбор из т�
   eq(lisa.coins, REROLL_PRICE);
 });
 
+test('«Благодать» жреца — одна на отряд, для жрецов любого стиля', () => {
+  const { game } = makeGame();
+  game.open();
+  for (const name of ['Аня', 'Боря']) say(game, name, 'привет');
+  ok(until(game, () => game.state === 'placing'));
+  const anya = game.members.get('аня'), borya = game.members.get('боря');
+  Object.assign(anya, { cls: 'priest', skills: ['monk'] });
+  Object.assign(borya, { cls: 'priest', skills: ['inquisitor'] });
+  const choice = { id: 902, login: 'боря', cls: 'priest', left: PICK_TIME, span: PICK_TIME };
+  const state = () => game.optionsOf(choice).find((option) => option.skill.id === 'sanctity').state;
+  eq(state(), 'open');
+  anya.skills.push('sanctity');
+  eq(state(), 'taken');
+});
+
 test('навык «один на отряд»: взял один — у остальных он отмечен взятым, выбрать нельзя', () => {
   const { game } = makeGame();
   game.open();
@@ -1204,7 +1219,7 @@ test('навык «один на отряд»: взял один — у оста
   ok(until(game, () => game.state === 'placing'));
   const anya = game.members.get('аня'), borya = game.members.get('боря');
   eq(Array.from(CLASSES.flatMap((cls) => cls.abilities.concat(cls.upgrades)).filter((skill) => skill.shared)
-    .map((skill) => skill.id)).sort(), ['barricade', 'pack', 'solid']);
+    .map((skill) => skill.id)).sort(), ['barricade', 'pack', 'sanctity', 'solid']);
   for (const m of [anya, borya]) Object.assign(m, { cls: 'thunder', skills: ['raiju'] });
   game.choices.push({ id: 901, login: 'боря', cls: 'thunder', left: PICK_TIME, span: PICK_TIME });
   const at = game.optionsOf(game.choice).findIndex((option) => option.skill.id === 'pack');

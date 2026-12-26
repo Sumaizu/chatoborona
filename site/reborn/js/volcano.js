@@ -6,7 +6,6 @@ const span=()=>SIZE*CELL;
 const {sin,cos,PI,abs,sqrt,min,max,floor}=Math;
 const clamp=x=>min(1,max(0,x));
 const smooth=x=>{const u=clamp(x);return u*u*(3-2*u)};
-const xy=i=>[(i%SIZE+.5)*CELL,(floor(i/SIZE)+.5)*CELL];
 const LAVA_RATE=20;
 const cache=new WeakMap();
 function ink(c,col,...v){
@@ -66,14 +65,12 @@ function roadField(b){
  return road;
 }
 export function paintVolcano(c,b){
- const N=span(),{center,seed,flows}=b.volcano,r=randomOf(seed),[cx,cy]=center.map(i=>i*CELL+15);
+ const N=span(),{center,seed}=b.volcano,r=randomOf(seed),[cx,cy]=center.map(i=>i*CELL+15);
  const n=max(1536,Math.ceil(N*c.getTransform().a));
  const liquid=new Uint32Array(n*n),phase=new Uint32Array(n*n),hot=[],roads=roadField(b),lava=new Float32Array(N*N);
  let count=0;
- const sources=new Set();
- b.tiles.forEach((v,i)=>{if(v==='lake'||v==='river')sources.add(i)});
- for(const i of sources){
-  const [x,y]=xy(i);
+ for(const [col,row] of b.volcano.sources){
+  const x=(col+.5)*CELL,y=(row+.5)*CELL;
   for(let v=max(0,y-49);v<min(N,y+50);v++)for(let u=max(0,x-49);u<min(N,x+50);u++)
    lava[v*N+u]+=Math.exp(-((v-y)**2+(u-x)**2)/470);
  }
@@ -91,7 +88,8 @@ export function paintVolcano(c,b){
   let R=58+light,G=54+light,B=64+light;
   const dist=sample(roads);
   const shore=dist-19+(m-.5)*5+(f-.5)*3+(fine-.5)*1.9;
-  const depth=max(min(shore*.14,sample(lava)+(m-.5)*.42+(f-.5)*.27+(fine-.5)*.12-.72-2.4*cone),(126-d)/11);
+  const heat=sample(lava);
+  const depth=max(min(shore*.14,heat+(m-.5)*.42+(f-.5)*.27+(fine-.5)*.12-.83-2.4*cone),(126-d)/11);
   const glow=smooth((depth+.6)/.62),molten=smooth((depth+.025)/.055);
   R+=glow*148;G+=glow*27;B-=glow*12;
   const edge=dist+(f-.5)*3+(m-.5)*4+(fine-.5)*1.9;
@@ -102,7 +100,7 @@ export function paintVolcano(c,b){
   const warmth=glow*21;
   R+=(72+base+warmth-R)*bank;G+=(57+base-G)*bank;B+=(60+base-B)*bank;
   R+=(146+base+warmth-R)*road;G+=(120+base-G)*road;B+=(107+base-B)*road;
-  const shelf=smooth((sample(lava)-.035)/.43)*smooth((dist-7)/8)*smooth((3-shore)/4)*(1-cone);
+  const shelf=smooth((heat-.035)/.43)*smooth((dist-7)/8)*smooth((3-shore)/4)*(1-cone);
   const bounce=smooth((shore+5)/6),slate=light*.74+detail*.45+18*sin(f*6+m*4)-32*smooth((.06-crack)/.06);
   R+=(54+slate+bounce*146-R)*shelf;
   G+=(44+slate+bounce*32-G)*shelf;
@@ -123,10 +121,10 @@ export function paintVolcano(c,b){
   if(molten>0){
    const crust=noise(x/16+1.44*m+.22*f+.04*fine,y/15+m*.92+f*.22,seed+4);
    const vein=abs(crust-.5+.08*(fine-.5));
-   const heat=clamp(.19+.44*m+.23*f+.45*smooth((.11-vein)/.09)-.54*smooth((vein-.14)/.16));
-   R+=(52+heat*264+detail-R)*molten;G+=(14+heat**2*196+detail*.67-G)*molten;B+=(12+heat**4*54-B)*molten;
+   const fire=clamp(.19+.44*m+.23*f+.45*smooth((.11-vein)/.09)-.54*smooth((vein-.14)/.16));
+   R+=(52+fire*264+detail-R)*molten;G+=(14+fire**2*196+detail*.67-G)*molten;B+=(12+fire**4*54-B)*molten;
    liquid[count]=k;
-   phase[count++]=((floor((d*.13+crust*7+m*4)*163)&1023)|((floor((a*6+crust*11+f)*163)&1023)<<10)|(floor(heat*255)<<20));
+   phase[count++]=((floor((d*.13+crust*7+m*4)*163)&1023)|((floor((a*6+crust*11+f)*163)&1023)<<10)|(floor(fire*255)<<20));
    if(i%9===0&&j%9===0&&r()<.18)hot.push([x,y,r()*6]);
   }
   im.data[k++]=R;im.data[k++]=G;im.data[k++]=B;im.data[k++]=255;

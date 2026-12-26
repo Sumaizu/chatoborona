@@ -1,4 +1,5 @@
 import { swapLayout, trimJunk } from './typing.js';
+import { noise } from './sea.js';
 
 export const SIZE = 20;
 export const LETTERS = 'АБВГДЕЖЗИКЛМНОПРСТУФ';
@@ -931,5 +932,25 @@ function volcanoPlan(r){
   if(lake.length<6||pools.some(([u,v])=>Math.hypot(x-u,y-v)<5))continue;
   pools.push([x,y]);for(const p of lake)tiles[id(p)]='lake';
  }
- return {path,branch,merge,branches:[{cells:branch,merge}],tiles,biome:'volcano',rivers:[],volcano:{center:turn([.5,.5]),flows,seed:pick(1,999999)}};
+ const sources=[],trail=[],seed=pick(1,999999),center=turn([.5,.5]);
+ tiles.forEach((tile,i)=>{if(tile==='lake'||tile==='river')sources.push([i%20,Math.floor(i/20)])});
+ for(const cells of [path,branch])cells.forEach(([x,y],i)=>{
+  const [u,v]=cells[i+1]||[x,y];trail.push([x,y],[(x+u)/2,(y+v)/2]);
+ });
+ const molten=(x,y,springs,bends)=>{
+  const px=x*30+15,py=y*30+15,m=noise(px/15,py/13,seed+7)-.5,f=noise(px/4,py/4,seed+9)-.5;
+  if(bends.some(([u,v])=>Math.hypot(u-x,v-y)*30<19-m*5-f*3))return false;
+  const slope=Math.min(1,Math.max(0,(214-Math.hypot(x-center[0],y-center[1])*30)/52));
+  const heat=springs.reduce((sum,[u,v])=>sum+Math.exp(-((u-x)**2+(v-y)**2)*900/470),0);
+  return heat+m*.42+f*.27-2.4*slope*slope*(3-2*slope)>.72;
+ };
+ tiles.forEach((tile,i)=>{
+  if(tile||road.has(i))return;
+  const x=i%20,y=Math.floor(i/20),close=([u,v])=>Math.max(Math.abs(u-x),Math.abs(v-y))<=2;
+  const springs=sources.filter(close),bends=trail.filter(close);
+  let wet=0;
+  if(springs.length)for(let k=0;k<100;k++)if(molten(x-.45+k%10*.1,y-.45+Math.floor(k/10)*.1,springs,bends))wet++;
+  if(wet>=10)tiles[i]='lake';
+ });
+ return {path,branch,merge,branches:[{cells:branch,merge}],tiles,biome:'volcano',rivers:[],volcano:{center,sources,seed}};
 }
