@@ -757,6 +757,58 @@ test('механик: ЭМИ-граната — навесом в моба, ог
   no(far.muteUntil > battle.time, 'дальше 2 клеток — нет');
 });
 
+test('механик: с огромной мощью перегрузка — те же 5 секунд, ЭМИ-граната — не дольше 6', () => {
+  const battle = makeBattle(), t = mechanic(battle, 10, 4, ['overload', 'emp']);
+  const target = walker(battle, 13.5, 1e9);
+  still(target);
+  target.power = null;
+  t.knack = 4;
+  battle.step(TICK);
+  near(t.overUntil, battle.time + MECH.overload.time, 'перегрузка от мощи не растёт');
+  const thrown = battle.events.find((e) => e.kind === 'grenade' && e.grenade === 'emp');
+  runFor(battle, thrown.time + 0.05);
+  ok(target.muteUntil > battle.time + MECH.emp.mute, 'дольше обычного');
+  ok(target.muteUntil <= battle.time + MECH.emp.most, 'способности отключены не дольше 6 секунд');
+  ok(target.holdUntil <= battle.time + MECH.emp.most, 'и оглушение тоже');
+});
+
+test('огромная мощь: прицельный выстрел не сбивает обычную стрельбу, кольца — до 5 клеток, сеть — до 4 секунд', () => {
+  const shotsOf = (runes) => {
+    const battle = makeBattle(), t = mechanic(battle, 10, 4, runes), fired = firedBy(battle, 'rocket');
+    battle.setMods(t, { runes, power: 9900 });
+    t.cooldown = 0;
+    const close = walker(battle, 11, 1e15), lead = walker(battle, 18, 1e15);
+    still(close, lead);
+    close.power = lead.power = null;
+    runFor(battle, 30);
+    return { count: fired().length, far: fired().some((e) => e.mob === lead) };
+  };
+  const plain = shotsOf(['demo']), aimed = shotsOf(['demo', 'aimed']);
+  ok(plain.count > 5, 'стреляет');
+  eq(aimed.count, plain.count, 'выстрелов столько же');
+  no(aimed.far, 'пока есть цель рядом, через всю карту не бьёт');
+  const battle = makeBattle(), power = 9900;
+  const cryo = battle.place(player(), 'frost', 5, 4), pyro = battle.place(player(), 'pyro', 7, 4);
+  battle.setMods(cryo, { runes: ['cryo', 'frostRing'], power });
+  battle.setMods(pyro, { runes: ['ignite', 'flameRing'], power });
+  eq(cryo.frost, WATER.frostRing.most);
+  eq(pyro.ring, FIRE.ring.most);
+  battle.setMods(cryo, { runes: ['cryo', 'frostRing'], power: 100 });
+  near(cryo.frost, WATER.frostRing.radius + WATER.frostRing.grow, 'до предела растёт как раньше');
+  const wood = makeBattle(), hunter = wood.place(player(), 'forester', 10, 4), prey = walker(wood, 11, 1e15);
+  wood.setMods(hunter, { runes: ['hunter', 'catcher'], power: 1e6 });
+  still(prey);
+  prey.power = null;
+  wood.random = () => WOOD.catcher.often;
+  wood._fire(hunter);
+  runFor(wood, 0.5);
+  no(prey.stuck, 'шанс не выше половины');
+  wood.random = () => WOOD.catcher.often - 0.01;
+  hunter.reloadUntil = 0;
+  wood._fire(hunter);
+  ok(prey.stuck && prey.stuck.until <= wood.time + WOOD.catcher.most + 1e-9, 'держит не дольше 4 секунд');
+});
+
 test('механик-подрывник: снаряд наводится на цель — догоняет её, куда бы она ни ушла', () => {
   const battle = makeBattle(), t = mechanic(battle, 10, 4, ['demo']);
   const target = walker(battle, 13, 1e9), shells = firedBy(battle, 'rocket');
@@ -2722,7 +2774,7 @@ test('лесник: мощь усиливает навыки — дольше п
   nets._fire(b);
   ok([one, two].some((mob) => mob.stuck && mob.stuck.kind === 'net'), 'с мощью — сеть');
   const caught = [one, two].find((mob) => mob.stuck);
-  near(caught.stuck.until - nets.time, WOOD.catcher.time * b.knack, 'и дольше');
+  near(caught.stuck.until - nets.time, Math.min(WOOD.catcher.most, WOOD.catcher.time * b.knack), 'и дольше');
   const [graces, g, h] = pair(['grace']);
   graces.step(TICK);
   ok(h.boost.rate > g.boost.rate, 'ловкость сильнее');
@@ -3937,7 +3989,7 @@ test('криомант, стужа: радиус растёт на клетку 
   battle.setMods(t, { runes: ['cryo', 'frostRing'], power: 100 });
   near(t.frost, WATER.frostRing.radius + WATER.frostRing.grow, 'радиус растёт с мощью');
   battle.setMods(t, { runes: ['cryo', 'frostRing'], power: 500 });
-  near(t.frost, WATER.frostRing.radius + WATER.frostRing.grow * 5, 'без предела');
+  eq(t.frost, WATER.frostRing.most, 'не больше 5 клеток');
 });
 
 test('криомант, заморозка: большая сосулька с шансом 25% морозит только цель — 3 секунды, элитных 2, боссов 1', () => {
@@ -5795,7 +5847,7 @@ test('маг огня, возгорание: кольцо пламени жжё�
   battle.setMods(t, { runes: ['ignite', 'flameRing'], power: 100 });
   near(t.ring, FIRE.ring.radius + FIRE.ring.grow, 'радиус растёт с мощью');
   battle.setMods(t, { runes: ['ignite', 'flameRing'], power: 500 });
-  near(t.ring, FIRE.ring.radius + FIRE.ring.grow * 5, 'без предела');
+  eq(t.ring, FIRE.ring.most, 'не больше 5 клеток');
   battle.setMods(t, { runes: ['fireball', 'flameRing'] });
   eq(t.ring, 0, 'только у стиля «Возгорание»');
 });
