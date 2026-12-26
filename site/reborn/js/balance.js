@@ -32,8 +32,9 @@ const weaker = share(TERRAIN.cut), more = share(1 + TERRAIN.more), slower = shar
 
 export const BIOME_RULES = {
   grass: { name: 'Луг', text: 'обычная карта' },
-  volcano: { name: 'Огненные недры', text: 'четверть карты в лаве; ледяные и водные приёмы и урон на ' + weaker
-    + ' слабее; чаще идут демоны', weak: ['ice', 'water'], dry: true, lava: true, favor: 'demons' },
+  volcano: { name: 'Вулкан', text: 'вода и лёд −30%, огонь +20%, чаще демоны. Каждую волну независимо: 25% на камни и 25% на бурю '
+    + '(−20% скорости атаки на 10–15 с). Камни убивают мобов, кроме Диабло, и оглушают защитников до конца волны. '
+    + 'Дождь и снег недоступны', weak: ['ice', 'water'], cut: 0.7, fireBonus: 1.2, dry: true, lava: true, calm: true, favor: 'demons' },
   swamp: { name: 'Болото', text: 'четверть карты в болотах; мобов на ' + more + ' больше, но все на ' + slower
     + ' медленнее; чаще идут слизни', ground: TERRAIN.slow, air: TERRAIN.slow, more: 'all', favor: 'slimes' },
   snow: { name: 'Арктика', text: 'всегда идёт снег в 3 слоя, как у криомантов; огненные приёмы и урон на ' + weaker

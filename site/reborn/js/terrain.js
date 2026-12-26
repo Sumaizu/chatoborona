@@ -142,7 +142,6 @@ const LIQUIDS = {
   ice: { shore: '#9fb0c6', deep: '#7fb2d8', shallow: '#c4e3f6', shine: '#ffffff', mark: '#eaf6ff', wet: '#8597ae' },
   oasis: { shore: '#d2b27a', deep: '#17606e', shallow: '#3fb6b0', shine: '#d6fff6', wet: '#8a6a40' },
   tar: { shore: '#3a3542', deep: '#050408', shallow: '#17131e', shine: '#8b5cf6', wet: '#15131a' },
-  basalt: { shore: '#2b2426', deep: '#3a3234', shallow: '#5a4f52', shine: '#8d8186', mark: '#5c2a20', wet: '#1a1416' },
   sea: { shore: '#2a7fb0', deep: '#0b3a66', shallow: '#2585bf', shine: '#e8f8ff', wet: '#2a7fb0' },
 };
 
@@ -1376,6 +1375,7 @@ export function paintRoadMask(g, battle) {
 }
 
 export function paintGround(ctx, battle, architecture=ctx) {
+  if(battle.volcano)return paintVolcano(ctx,battle);
   if (battle.sand) return paintDesert(ctx,battle);
   if (battle.cemetery) return paintCemetery(ctx,battle,architecture);
   const look = lookOf(battle.biome);
@@ -1451,7 +1451,7 @@ function paintWatches(ctx, battle) {
 }
 
 export function paintPeaks(ctx, battle) {
-  if (battle.cemetery || battle.sand) return;
+  if (battle.cemetery || battle.volcano || battle.sand) return;
   if (!battle.tiles) return;
   ctx.drawImage(reliefOf(battle, ctx).high, EDGE, EDGE, SIDE, SIDE);
   if (battle.biome !== 'sea') for (const mouth of mouthsOf(battle)) {
@@ -1565,7 +1565,7 @@ function arch(ctx, mouth, style) {
 }
 
 export function paintRoof(ctx, battle) {
-  if (battle.cemetery || battle.sand) return;
+  if (battle.cemetery || battle.volcano || battle.sand) return;
   if (!battle.tiles) return;
   const image = reliefOf(battle, ctx).high, style = lookOf(battle.biome).rock, sea = battle.biome === 'sea';
   ctx.save();
@@ -1593,3 +1593,4 @@ export function paintRoof(ctx, battle) {
   }
   if (sea) paintSeaRoof(ctx, battle);
 }
+import {paintVolcano} from './volcano.js';

@@ -1319,8 +1319,9 @@ export class Scene {
     this._onField(ctx, () => this._fireflies(ctx, battle));
     this._onField(ctx, () => {
       this._effects(ctx, step);
-      if(battle.sand)sandstorm(ctx,battle,this.clock);else this._ambient(ctx, battle);
+      if(battle.volcano)ash(ctx,battle,this.clock);else if(battle.sand)sandstorm(ctx,battle,this.clock);else this._ambient(ctx, battle);
       this._weather(ctx, battle);
+      if(battle.eruption)eruptionFX(ctx,battle);
     });
     if (names) this._names(ctx, battle, names, highlight, choosing);
     this._wallBars(ctx, battle);
@@ -1477,6 +1478,7 @@ export class Scene {
   }
 
   _glints(ctx, battle) {
+    if(battle.volcano)return magma(ctx,battle,this.clock);
     if (battle.sand) return desertLife(ctx,battle,this.clock);
     if (battle.cemetery) return paintAir(ctx,battle);
     if (battle.biome === 'grass' && battle.tiles) return paintMeadowWind(ctx, battle, this.clock);
@@ -1646,7 +1648,7 @@ export class Scene {
   }
 
   _gates(ctx, battle) {
-    if (battle.biome === 'sea' || battle.biome === 'grass' || battle.sand || battle.cemetery) return;
+    if (battle.biome === 'sea' || battle.biome === 'grass' || battle.sand || battle.volcano || battle.cemetery) return;
     for (const mouth of mouthsOf(battle)) if (mouth.spawn) this._portal(ctx, mouth);
   }
 
@@ -4684,14 +4686,14 @@ export class Scene {
       let spot = this.shown.get(mob.id);
       if (!spot) {
         spot = { x: mob.x, y: mob.y, dx: 0, dy: -1, walk: mob.id * 1.7, trail: 0, angle: 0, image: null, lift: 0 };
-        if (!still && (battle.biome === 'sea' || battle.biome === 'grass' || battle.sand || battle.cemetery)) {
+        if (!still && (battle.biome === 'sea' || battle.biome === 'grass' || battle.sand || battle.volcano || battle.cemetery)) {
           const lane = mob.r || 0, start = battle.starts[lane], route = battle.routes[lane];
           const i = Math.floor(start);
           if (i >= 1 && route[i + 1] && mob.d <= start + 0.38) {
             const [x, y] = route[i], [u, v] = route[i + 1];
             spot.dx = u - x;
             spot.dy = v - y;
-            const offset = (battle.biome === 'grass' || battle.sand || battle.cemetery) ? -.16 : .46;
+            const offset = (battle.biome === 'grass' || battle.sand || battle.volcano || battle.cemetery) ? -.16 : .46;
             spot.x = x - offset * spot.dx;
             spot.y = y - offset * spot.dy;
             spot.exit = { x: spot.x, y: spot.y, time: now };
@@ -4748,7 +4750,7 @@ export class Scene {
           this._sparks(mob.wall.x, mob.wall.y, ['#9a8f80', '#c4b8a6', '#6b6258'], 2, 1.4, 0.3);
         }
       }
-      const emerging = (battle.biome === 'grass' || battle.sand || battle.cemetery) && spot.exit;
+      const emerging = (battle.biome === 'grass' || battle.sand || battle.volcano || battle.cemetery) && spot.exit;
       const progress = emerging ? Math.min(1,(now-spot.exit.time)/.38) : 1;
       if (emerging) {
         ctx.save();
@@ -5170,7 +5172,7 @@ export class Scene {
         ctx.fill();
       }
       if (lit) glow(ctx, x, y, 22, 'rgba(255, 255, 255, .9)', 0.5);
-      ctx.globalAlpha = t.busy > now && look === t.look ? 0.5 : 1;
+      ctx.globalAlpha = (t.rockStun || t.busy > now) && look === t.look ? 0.5 : 1;
       const lift = !isCaster(t) && pose.kick > 0 ? Math.round(pose.kick / KICK * 2) : 0;
       const reload = t.reloadUntil > now && look === t.look ? Math.floor(this.clock * 5) % RELOAD_FRAMES : -1;
       if (FINE_HEROES.test(look) && !heavyGun(t)) {
@@ -5230,7 +5232,7 @@ export class Scene {
       ctx.globalAlpha = 1;
       if (t.style === 'druid') this._leafGlow(ctx, t);
       if (t.webUntil > now) this._webOn(ctx, x, y);
-      if (t.stunUntil > now) stars(ctx, x, y - 16, 9, this.clock * 5);
+      if (t.rockStun || t.stunUntil > now) stars(ctx, x, y - 16, 9, this.clock * 5);
       else if (t.napUntil > now) {
         ctx.fillStyle = '#c4b5fd';
         ctx.font = '900 9px "Segoe UI", system-ui, sans-serif';
@@ -6563,3 +6565,4 @@ export class Scene {
 }
 
 import {paintHaunt} from './spirits.js';
+import {ash,magma,eruptionFX} from './volcano.js';

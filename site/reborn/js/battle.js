@@ -145,6 +145,8 @@ export const WATER = { drop: 9,
 export const ARM_SPOTS = [[0.5, 0.5], [0.22, 0.22], [0.78, 0.22], [0.22, 0.78], [0.78, 0.78]];
 const WALL_CHOICE = 0.5;
 export const ARM_REACH = 4;
+export const ERUPTION = { rocks: 0.25, storm: 0.25, warn: 1, impact: 4, time: [10, 15], haste: 0.8, count: [4, 8], gap: 2.5,
+  radius: 1.25, diablo: 0.05 };
 export const SONG = { every: 15, time: 3, choir: 2, back: 1, dirge: 0.5, anthem: 0.3, ultrasound: 0.2 };
 export const TOTEMS = { totemSlow: 'slow', totemPurge: 'purge', totemPower: 'power' };
 export const HELP = { assist: 1, control: 1, react: 2, heart: 10, heal: 10, save: 50 };
@@ -271,6 +273,7 @@ export class Battle {
     this.biome = plan.biome || 'grass';
     this.rules = BIOME_RULES[this.biome];
     this.lines = [this.path].concat(this.branches.map((fork) => fork.cells.concat([this.path[fork.merge]])));
+    this.volcano = plan.volcano;
     this.sand = plan.sand;
     this.cemetery = plan.cemetery;
     this.road = this.path.concat(...this.branches.map(fork => fork.link ? fork.cells.slice(0,fork.link.at) : fork.cells));
@@ -293,7 +296,6 @@ export class Battle {
     this.armOrder = 0;
     this.frozen = false;
     this.ponds = new Set();
-    this.cooled = false;
     this.slayers = null;
     this.liquid = null;
     this.rain = null;
@@ -383,7 +385,7 @@ export class Battle {
   }
 
   _terrain() {
-    const firm = this.rules.ice || this.frozen || this.cooled, open = this.biome === 'sea';
+    const firm = this.rules.ice || this.frozen, open = this.biome === 'sea';
     this.ponds = open ? this._pondsOf() : new Set();
     const icy = (at) => firm && (!open || this.ponds.has(at));
     this.rough = new Set();
@@ -395,7 +397,7 @@ export class Battle {
     this.armKey = '';
     this.arms = [];
     if (!this.rules.ice && (!this.rules.dry || this.rules.swim) && (!this.frozen || open)) this._seas(icy);
-    this.liquid = this.cooled ? 'basalt' : this.frozen ? 'ice' : null;
+    this.liquid = this.frozen ? 'ice' : null;
   }
 
   _pondsOf() {
@@ -452,7 +454,7 @@ export class Battle {
   }
 
   molten(x, y) {
-    return Boolean(this.rules.lava && !this.cooled && this.tiles && inside(x, y) && SEAS.has(this.tiles[y * SIZE + x]));
+    return Boolean(this.rules.lava && this.tiles && inside(x, y) && SEAS.has(this.tiles[y * SIZE + x]));
   }
 
   bathes(t) {
@@ -566,7 +568,7 @@ export class Battle {
       player, cls: CLASS_BY_ID.get(classId), x, y, cx: x + 0.5, cy: y + 0.5, mods, s: [], runes: new Set(),
       might: MIGHT.base, damage: 0, skill: 0, interval: 1, range: 0, baseRange: 0, critChance: 0,
       critMul: STAT.critBase, reach: 0, cone: 0, power: 1, luck: 1, haste: 1, cooldown: 0, busy: 0, napUntil: 0,
-      stunUntil: 0, webUntil: 0,
+      stunUntil: 0, webUntil: 0, rockStun: false,
       web: 1,
       reloadUntil: 0, angle: this._homeAngle(x, y), aimMob: null, aimHold: 0,
       charge: null,
@@ -690,7 +692,7 @@ export class Battle {
   }
 
   _weak(element) {
-    return element && this.rules.weak && this.rules.weak.includes(element) ? TERRAIN.cut : 1;
+    return element && this.rules.weak && this.rules.weak.includes(element) ? this.rules.cut || TERRAIN.cut : 1;
   }
 
   towerAt(x, y) {
@@ -930,6 +932,13 @@ export class Battle {
 
   startWave(wave, players = this.towers.length) {
     this.wave = wave;
+    this._calmVolcano();
+    if (this.volcano && wave > 0) {
+      const rocks = this.random() < ERUPTION.rocks, storm = this.random() < ERUPTION.storm, [least, most] = ERUPTION.time;
+      const impact = this.time + ERUPTION.impact;
+      if (rocks || storm) this.eruption = { rocks, storm, warn: this.time + ERUPTION.warn, impact,
+        end: impact + (storm ? least + this.random() * (most - least) : 1) };
+    }
     this.between = false;
     for (const t of this.towers) t.godThrows = 0;
     this.players = players;
@@ -1040,6 +1049,7 @@ export class Battle {
   }
 
   endWave() {
+    this._calmVolcano();
     this.between = true;
     for (const t of this.towers) if (t.style === 'keeper') this._resetWall(t);
     this.patches = [];
@@ -1060,6 +1070,51 @@ export class Battle {
       this.lives += heal;
       for (const t of menders) this._help(t, heal / menders.length * HELP.heal);
       this._event({ kind: 'heal', tower: menders[0], lives: heal });
+    }
+  }
+
+  _calmVolcano() {
+    this.eruption = null;
+    this.ashStorm = false;
+    for (const t of this.towers) t.rockStun = false;
+  }
+
+  _volcanoStep(now) {
+    const e = this.eruption;
+    if (e.rocks && !e.targets && now >= e.warn) e.targets = this._rockSpots();
+    if (e.rocks && !e.hit && now >= e.impact) {
+      e.hit = true;
+      this._rockfall(e.targets);
+    }
+    this.ashStorm = e.storm && now >= e.impact && now < e.end;
+    if (now >= e.end) this.eruption = null;
+  }
+
+  _rockSpots() {
+    const choose = (list) => list[Math.floor(this.random() * list.length)], [least, most] = ERUPTION.count, spots = [];
+    const count = least + Math.floor(this.random() * (most - least + 1));
+    for (let i = 0; i < count; i++) {
+      for (let tries = 0; tries < 30; tries++) {
+        const tower = i % 3 === 0 && this.towers.length ? choose(this.towers) : null;
+        const [x, y] = tower ? [tower.cx, tower.cy] : choose(this.road).map((v) => v + 0.5);
+        if (spots.some((spot) => near(spot, x, y, ERUPTION.gap))
+          || this.tiles[Math.floor(y) * SIZE + Math.floor(x)] === 'tunnel') continue;
+        spots.push({ x, y, angle: this.random() * Math.PI * 2 });
+        break;
+      }
+    }
+    return spots;
+  }
+
+  _rockfall(targets) {
+    const struck = (x, y) => targets.some((spot) => near(spot, x, y, ERUPTION.radius));
+    for (const t of this.towers) {
+      if (struck(t.cx, t.cy) && !(t.wardUntil > this.time) && !this.sanctifier) t.rockStun = true;
+    }
+    for (const mob of this.mobs.slice()) {
+      if (mob.dead || !struck(mob.x, mob.y)) continue;
+      mob.hp = mob.fatal ? mob.hp - mob.max * ERUPTION.diablo : 0;
+      if (mob.hp <= 0) this._kill(mob);
     }
   }
 
@@ -1085,6 +1140,7 @@ export class Battle {
     }
     this._walk(dt, now);
     this._buffs(now);
+    if (this.eruption) this._volcanoStep(now);
     this._shoot(dt, now);
     this._leftovers(now);
     this._storms(now);
@@ -1480,8 +1536,9 @@ export class Battle {
     tower.s = cls.skills.map((item) => scaled(item, { power: skill.power, luck: skill.luck, haste }));
     tower.runes = new Set(mods.runes || []);
     tower.sandstorm=!!this.rules.sandstorm;
-    if(tower.sandstorm && tower.cls.id==='frost'){
-      tower.runes.delete('rain');tower.runes.delete('snow');
+    if (this.rules.calm && cls.id === 'frost') {
+      tower.runes.delete('rain');
+      tower.runes.delete('snow');
     }
     tower.stacks = new Map();
     for (const id of mods.runes || []) tower.stacks.set(id, (tower.stacks.get(id) || 0) + 1);
@@ -1673,10 +1730,8 @@ export class Battle {
     this.snow = stacks;
     this.rain = !stacks && rainers.length ? rainers : null;
     this.weather = stacks || Math.min(s.max, rainers.length);
-    const cooled = this.cooled || Boolean(this.rules.lava && (stacks || this.rain));
     const frozen = stacks > 0 && !this.rules.ice && !this.rules.dry;
-    if (this.tiles && (cooled !== this.cooled || frozen !== this.frozen)) {
-      this.cooled = cooled;
+    if (this.tiles && frozen !== this.frozen) {
       this.frozen = frozen;
       const before = this.rough;
       this._terrain();
@@ -2385,7 +2440,7 @@ export class Battle {
   }
 
   _haste(t, now) {
-    return (1 + t.boost.rate) * (t.frenzyUntil > now ? STORM.frenzy.haste : 1)
+    return (this.ashStorm ? ERUPTION.haste : 1) * (1 + t.boost.rate) * (t.frenzyUntil > now ? STORM.frenzy.haste : 1)
       * (t.overUntil > now ? MECH.overload.haste : 1) * (t.style === 'raiju' ? this._wolfRate(t) : 1)
       * (1 + godHaste(t));
   }
@@ -2784,7 +2839,7 @@ export class Battle {
     if (t.cls.id !== 'sniper' || target.dead) return;
     for (const u of this.towers) {
       if (u === t || u.cls.id !== 'sniper' || u.style !== 'assault' || !u.runes.has('support')
-        || u.busy > this.time || u.reloadUntil > this.time || !canShoot(this, u, target)) continue;
+        || u.rockStun || u.busy > this.time || u.reloadUntil > this.time || !canShoot(this, u, target)) continue;
       shoot(this, u, target, { relay: true });
       if (target.dead) return;
     }
@@ -2823,7 +2878,7 @@ export class Battle {
       if (t.boost.clarity) {
         for (const key of COOLDOWNS) if (t[key] > now) t[key] -= dt * t.boost.clarity;
       }
-      if (t.busy > now) continue;
+      if (t.rockStun || t.busy > now) continue;
       const skill = SKILLS[t.cls.id];
       if (skill.every) skill.every(this, t, now, alive);
       const aligned = this._turn(t, dt, now);
@@ -3029,7 +3084,7 @@ export class Battle {
     const plague = element === 'poison' && t.runes.has('plague');
     if (element === 'poison' && mob.undead && !plague) return;
     if (plague && !mob.undead) amount *= 1 + WOOD.plague;
-    amount *= this._weak(element);
+    amount *= this._weak(element) * (element === 'fire' && this.rules.fireBonus || 1);
     if (element) amount *= 1 + this.catalyst;
     if (t.style === 'inquisitor' && t.runes.has('repose') && wicked(mob)) amount *= HOLY.repose;
     if (immune(mob, element)) {
@@ -4697,7 +4752,7 @@ function hydra(b, t, now) {
     t.heads.key = key;
   }
   for (const head of t.heads) {
-    if (now < head.next || now < t.busy) continue;
+    if (now < head.next || t.rockStun || now < t.busy) continue;
     let prey = null, best = -Infinity;
     for (const mob of b.mobs) {
       if (mob.dead || hidden(mob, now) || b.covered(mob.x, mob.y) || immune(mob, 'fire') && immune(mob, 'earth')

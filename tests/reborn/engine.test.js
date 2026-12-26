@@ -218,7 +218,7 @@ test('игра: в наборе стример пишет номер карты 
   say(game, 'streamer', '13');
   say(game, 'streamer', '0');
   eq(game.state, 'lobby', 'нет такой карты');
-  say(game, 'streamer', '2');
+  say(game, 'streamer', '3');
   eq(game.state, 'lobby', 'закрытая карта не выбирается');
   say(game, 'streamer', '11');
   eq(game.state, 'placing', 'сразу началась');
@@ -241,8 +241,8 @@ test('игра: карту номером выбирает и модератор
   eq([game.state, game.battle.biome], ['placing', BIOMES[10]]);
 });
 
-test('игра: пока открыты только Луг, Пустыня, Кладбище и Море — случайная карта всегда одна из них', () => {
-  eq(OPEN_BIOMES, ['grass', 'graveyard', 'sea', 'desert']);
+test('игра: пока открыты только Луг, Вулкан, Пустыня, Кладбище и Море — случайная карта всегда одна из них', () => {
+  eq(OPEN_BIOMES, ['grass', 'graveyard', 'sea', 'desert', 'volcano']);
   const seen = new Set();
   for (let seed = 1; seed <= 24; seed++) {
     const { game } = makeGame({ seed });
@@ -251,10 +251,10 @@ test('игра: пока открыты только Луг, Пустыня, К�
     ok(OPEN_BIOMES.includes(game.battle.biome));
     seen.add(game.battle.biome);
   }
-  eq(seen.size, 4, 'выпадают все четыре');
+  eq(seen.size, OPEN_BIOMES.length, 'выпадают все открытые');
 });
 
-test('игра: в пустыне магу воды не предлагают Дождь и Снег, на лугу — предлагают', () => {
+test('игра: в пустыне и на вулкане магу воды не предлагают Дождь и Снег, на лугу — предлагают', () => {
   const offered = (biome, style) => {
     const { game } = makeGame();
     game.open();
@@ -266,7 +266,7 @@ test('игра: в пустыне магу воды не предлагают Д
     return game.optionsOf(member).map((option) => option.skill.id).filter((id) => id === 'rain' || id === 'snow');
   };
   eq([offered('grass', 'hydro'), offered('grass', 'cryo')], [['rain'], ['snow']]);
-  eq([offered('desert', 'hydro'), offered('desert', 'cryo')], [[], []]);
+  for (const biome of ['desert', 'volcano']) eq([offered(biome, 'hydro'), offered(biome, 'cryo')], [[], []], biome);
 });
 
 test('камни навыков: без вебки и при очереди больше 3 человек выбирают сразу двое, у каждого свой отсчёт', () => {

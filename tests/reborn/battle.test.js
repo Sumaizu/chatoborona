@@ -1,6 +1,6 @@
 import { test, eq, ok, no } from './harness.js';
 import { STRAIGHT, makeBattle, player, runFor, seeded } from './fixtures.js';
-import { AIM, ARCANE, ARM_REACH, BITE_TIME, Battle, EARN, EARTH, RAGE, WOLF, flier, godStage, hammerAt, HELP, HOLY, SONG, SPELL, STORM, WATER, WOOD, GRENADE, MECH, MOVE_PAUSE, OVERTIME, FIRE,
+import { AIM, ARCANE, ARM_REACH, BITE_TIME, Battle, EARN, EARTH, ERUPTION, RAGE, WOLF, flier, godStage, hammerAt, HELP, HOLY, SONG, SPELL, STORM, WATER, WOOD, GRENADE, MECH, MOVE_PAUSE, OVERTIME, FIRE,
   PULSE, REACTIONS, REACT_GAP, ROT, SHOT, SPLIT_TIME }
   from '../../site/reborn/js/battle.js';
 import { SIZE, makeMap } from '../../site/reborn/js/field.js';
@@ -4238,7 +4238,7 @@ test('маг земли: лавовый змей — половина урона
   near(geo.damage / plain.damage, EARTH.geo.mul);
 });
 
-test('лавовый змей встаёт в озеро или реку лавы; остыла лава — стоит на камне, без лавы', () => {
+test('лавовый змей встаёт в озеро или реку лавы', () => {
   const battle = mapWith({ lake: [[6, 3], [7, 3]], river: [[12, 2]] }, 'volcano');
   eq(flier(['serpent']), 'lava');
   no(battle.place(player(), 'earth', 7, 3, { runes: ['geo'] }), 'в лаву — только змей');
@@ -4248,9 +4248,6 @@ test('лавовый змей встаёт в озеро или реку лав�
   ok(battle.move(snake, 12, 2), 'и в реку лавы');
   const cold = mapWith({ lake: [[6, 3]] }, 'grass');
   no(cold.place(player(), 'earth', 6, 3, { runes: ['serpent'] }), 'в обычную воду — нет');
-  battle.cooled = true;
-  battle._terrain();
-  no(battle.bathes(snake), 'лава остыла');
 });
 
 test('хранитель: стена на ближайшей клетке дороги, из равных — ближе к сердцу; держит мобов; летучих не держит', () => {
@@ -5278,13 +5275,14 @@ test('снег замораживает озёра и реки — по льду
 
   const hot = mapWith({ lake: [[6, 2], [7, 2]] }, 'volcano');
   eq(hot.place(player(), 'frost', 6, 2, { runes: ['kraken'] }), null, 'лава — не вода, кракену туда нельзя');
-  const rainer = water(hot, 3, 2, ['hydro', 'rain']);
-  runFor(hot, PULSE + 0.05);
-  ok(hot.cooled && hot.liquid === 'basalt', 'лава остыла');
-  ok(hot.free(6, 2), 'на камне можно стоять');
-  hot.remove(rainer);
-  runFor(hot, PULSE + 0.05);
-  ok(hot.cooled, 'камень остаётся');
+  for (const runes of [['hydro', 'rain'], ['cryo', 'snow']]) {
+    const mage = water(hot, 3, 2, runes);
+    no(mage.runes.has(runes[1]), 'навык не действует');
+    runFor(hot, PULSE + 0.05);
+    eq([hot.rain, hot.weather], [null, 0], 'на вулкане нет ни дождя, ни снега');
+    ok(hot.molten(6, 2) && !hot.free(6, 2), 'лава не стынет');
+    hot.remove(mage);
+  }
   const ice = mapWith({ lake: [[6, 2]] }, 'snow');
   no(ice.place(player(), 'frost', 6, 2, { runes: ['kraken'] }) && ice.swims(ice.towerAt(6, 2)), 'лёд — не вода');
 });
@@ -5330,17 +5328,13 @@ test('карта: с вышки бьют на 2,5 клетки дальше и �
   near(frost.range, radius, 'сошёл — как было');
 });
 
-test('карты Луг и Море: сердце не у края, а на клетку от него; на других картах — у края', () => {
+test('карты Луг и Море: сердце не у края, а на клетку от него', () => {
   const border = ([x, y]) => x === 0 || y === 0 || x === SIZE - 1 || y === SIZE - 1;
-  for (const biome of ['grass', 'sea', 'volcano']) {
+  for (const biome of ['grass', 'sea']) {
     const random = seeded(7);
     for (let n = 0; n < 10; n++) {
       const map = makeMap(random, biome), heart = map.path[map.path.length - 1], before = map.path[map.path.length - 2];
       const out = [2 * heart[0] - before[0], 2 * heart[1] - before[1]];
-      if (biome === 'volcano') {
-        ok(border(heart), 'вулкан: сердце у края');
-        continue;
-      }
       no(border(heart), biome + ': сердце не на крайней клетке ' + heart);
       ok(border(out), biome + ': за сердцем — крайняя клетка');
     }
@@ -5555,23 +5549,100 @@ test('карта: с холма бьют дальше', () => {
   ok(Math.abs(high.range - flat.range) < 1e-9, 'сошёл с холма — как все');
 });
 
-test('биомы: в огненных недрах лёд и вода вдвое слабее, в арктике — огонь', () => {
+test('биомы: на вулкане лёд и вода на 30% слабее, а огонь на 20% сильнее, в арктике огонь вдвое слабее', () => {
   const blow = (biome, cls) => {
     const battle = mapWith({}, biome), t = battle.place(player(), cls, 3, 4), mob = walker(battle, 4, 1e6);
     battle._hurt(mob, 100, t, cls === 'frost' ? 'ice' : t.cls.element);
     return hit(mob);
   };
-  near(blow('volcano', 'frost'), 100 * TERRAIN.cut);
-  near(blow('volcano', 'pyro'), 100);
+  near(blow('volcano', 'frost'), 70);
+  near(blow('volcano', 'pyro'), 120);
   near(blow('snow', 'pyro'), 100 * TERRAIN.cut);
   near(blow('grass', 'frost'), 100);
   eq(TERRAIN.cut, 0.5);
   const hot = mapWith({}, 'volcano'), drop = walker(hot, 4, 1e6);
   hot._hurt(drop, 100, hot.place(player(), 'frost', 3, 4), 'water');
-  near(hit(drop), 50, 'вода тоже вдвое слабее');
+  near(hit(drop), 70, 'вода тоже слабее');
   const battle = mapWith({}, 'volcano'), mob = walker(battle, 4, 1e6);
   battle._slow(mob, 0.5, 2, 'ice');
-  eq(mob.slow, 0.5 * TERRAIN.cut, 'и замедляет слабее');
+  near(mob.slow, 0.5 * 0.7, 'и замедляет слабее');
+});
+
+const volcano = (rolls) => {
+  const battle = new Battle(makeMap(seeded(4), 'volcano'), { random: seeded(7) }), dice = rolls.slice(), chance = battle.random;
+  battle.random = () => (dice.length ? dice.shift() : chance());
+  return battle;
+};
+
+test('вулкан: на каждую волну отдельно — 25% на камни и 25% на бурю; на других картах извержений нет', () => {
+  const erupts = (rocks, storm) => {
+    const battle = volcano([rocks, storm]);
+    battle.startWave(1, 1);
+    return battle.eruption && [battle.eruption.rocks, battle.eruption.storm];
+  };
+  eq(erupts(0.24, 0.24), [true, true]);
+  eq(erupts(0.24, 0.26), [true, false]);
+  eq(erupts(0.26, 0.24), [false, true]);
+  eq(erupts(0.26, 0.26), null);
+  const calm = makeBattle();
+  calm.random = () => 0;
+  calm.startWave(1, 1);
+  eq(calm.eruption, null);
+});
+
+test('вулкан: буря 10–15 секунд замедляет атаки на 20%', () => {
+  const battle = volcano([0.9, 0]), t = battle.place(player(), 'mechanic', ...Object.values(battle.randomCell(1)));
+  const usual = battle._intervalOf(t, battle.time);
+  battle.startWave(1, 1);
+  battle.spawns = [];
+  const { impact, end } = battle.eruption;
+  ok(end - impact >= 10 && end - impact <= 15, 'длится ' + (end - impact));
+  battle._volcanoStep(impact - 0.1);
+  near(battle._intervalOf(t, battle.time), usual, 'ещё не началась');
+  battle._volcanoStep(impact);
+  near(battle._intervalOf(t, battle.time), usual / ERUPTION.haste, 'на 20% медленнее');
+  battle._volcanoStep(end);
+  near(battle._intervalOf(t, battle.time), usual, 'кончилась');
+  eq(battle.eruption, null);
+});
+
+test('вулкан: камни убивают мобов, у Диабло отнимают 5%, защитников оглушают до конца волны; Благодать спасает', () => {
+  const battle = volcano([]), cell = battle.randomCell(1), t = battle.place(player(), 'mechanic', cell.x, cell.y);
+  const mob = walker(battle, 20, 1e6), boss = battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e6 }, 25), away = walker(battle, 30, 1e6);
+  still(mob, boss, away);
+  for (const target of [mob, boss]) Object.assign(target, { x: t.cx, y: t.cy });
+  Object.assign(away, { x: t.cx + 3, y: t.cy });
+  const spot = { x: t.cx, y: t.cy };
+  battle._rockfall([spot]);
+  ok(mob.dead, 'моб погиб');
+  near(boss.hp, boss.max * 0.95, 'Диабло потерял 5%');
+  no(away.dead, 'дальше — цел');
+  ok(t.rockStun, 'защитник оглушён');
+  battle.mobs = [away];
+  let fired = 0;
+  battle._fire = () => {
+    fired += 1;
+    return false;
+  };
+  t.cooldown = 0;
+  battle._shoot(TICK, battle.time + 100);
+  eq(fired, 0, 'и через 100 секунд не стреляет');
+  battle.endWave();
+  no(t.rockStun, 'волна кончилась — очнулся');
+  battle.sanctifier = t;
+  battle._rockfall([spot]);
+  no(t.rockStun, 'Благодать защищает');
+});
+
+test('вулкан: камней 4–8, не вплотную и не в пещеры', () => {
+  for (let n = 0; n < 30; n++) {
+    const battle = volcano([]);
+    battle.random = seeded(n + 1);
+    const spots = battle._rockSpots();
+    ok(spots.length >= 3 && spots.length <= 8, 'камней ' + spots.length);
+    spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => ok(Math.hypot(a.x - b.x, a.y - b.y) > ERUPTION.gap, 'не вплотную')));
+    for (const { x, y } of spots) ok(battle.tiles[Math.floor(y) * SIZE + Math.floor(x)] !== 'tunnel', 'не в пещеру');
+  }
 });
 
 test('биомы: в болоте все медленнее и мобов больше, в пустыне столько же, в джунглях летучих меньше', () => {
@@ -5711,11 +5782,11 @@ test('пустыня: ракетчик и возгорание не достаю
   }
 });
 
-test('огненный дождь мага огня — не дождь: погоды нет, лава не стынет', () => {
+test('огненный дождь мага огня — не дождь: погоды нет', () => {
   const battle = mapWith({ lake: [[6, 2], [7, 2]] }, 'volcano');
   battle.place(player(), 'pyro', 3, 2, { runes: ['fireball', 'rain'] });
   runFor(battle, 1);
-  eq([battle.rain, battle.weather, battle.cooled], [null, 0, false]);
+  eq([battle.rain, battle.weather], [null, 0]);
   ok(battle.molten(6, 2), 'лава горит');
 });
 

@@ -963,7 +963,7 @@ export class Game {
 
   _poolOf(member, cls) {
     const battle = this.battle, shut = new Set();
-    if (battle && battle.rules.sandstorm && cls === 'frost') ['rain', 'snow'].forEach((id) => shut.add(id));
+    if (battle && battle.rules.calm && cls === 'frost') ['rain', 'snow'].forEach((id) => shut.add(id));
     return choiceOf(cls, member.skills).filter(({ skill }) => !shut.has(skill.id));
   }
 

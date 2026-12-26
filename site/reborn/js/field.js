@@ -20,7 +20,6 @@ const NONE = [0, 0, 0, 0];
 const SHAPES = {
   grass: { exits: 3, tunnel: 0, mountains: NONE, ridges: 0, foothills: [0, 0, 0], ruins: [0, 0, 0], craters: [0, 0, 0],
     relics: 0, watches: [0, 0], lakes: [0, 3, 3, 7], rivers: [0, 2], cross: true, hills: [3, 6, 2, 5], inset: true },
-  volcano: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   swamp: { lakes: [3, 5, 4, 9], rivers: [1, 2], wet: 0.25 },
   snow: { lakes: [0, 2, 3, 6], rivers: 0 },
   desert: { exits: 2, inset: true },
@@ -34,10 +33,10 @@ const SHAPES = {
   sky: { islands: [9, 13, 4, 10], mountains: NONE, lakes: NONE, rivers: 0, ridges: 0, foothills: [0, 0, 0],
     ruins: [0, 0, 0], craters: [0, 0, 0], relics: 0, hills: [1, 3, 2, 4], spots: 60 },
 };
-const RELICS = { volcano: ['bones'], graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
+const RELICS = { graveyard: ['crypt'], ruins: ['well', 'house', 'house', 'stones'] };
 export const BIOMES = ['grass', 'volcano', 'swamp', 'snow', 'desert', 'graveyard', 'jungle', 'canyon', 'cave', 'ruins',
   'sea', 'sky'];
-export const OPEN_BIOMES = ['grass', 'graveyard', 'sea', 'desert'];
+export const OPEN_BIOMES = ['grass', 'graveyard', 'sea', 'desert', 'volcano'];
 const LOWER = LETTERS.toLowerCase();
 
 export const cellName = (x, y) => LETTERS[x] + (y + 1);
@@ -551,6 +550,7 @@ function twinned(path, branch) {
 
 export function makeMap(random = Math.random, wanted = null) {
   const biome = BIOMES.includes(wanted) ? wanted : BIOMES[Math.floor(random() * BIOMES.length)];
+  if (biome === 'volcano') return volcanoPlan(random);
   if (biome === 'graveyard') return cemeteryPlan(random);
   for (;;) {
     const nodes = walk(random);
@@ -856,4 +856,80 @@ function desertTerrain(routes,random){
  }
  if(dunes.length<4)return null;
  return {tiles,rivers:[],sand:{dunes,water,seed:Math.floor(random()*2147483646)}};
+}
+
+function volcanoPlan(r){
+ const pick=(a,b)=>a+Math.floor(r()*(b-a+1)),flip=r()<.5,fx=r()<.5,fy=r()<.5;
+ function turn([x,y]){if(flip)[x,y]=[y,x];return [fx?19-x:x,fy?19-y:y]}
+ const id=([x,y])=>x+y*20;
+ function trace(...nodes){
+  const out=[nodes[0]];
+  let [x,y]=nodes[0];
+  for(const [u,v] of nodes.slice(1))while(x!==u||y!==v){
+   if(x!==u)x+=Math.sign(u-x);else y+=Math.sign(v-y);
+   out.push([x,y]);
+  }
+  return out.map(turn);
+ }
+ const valid=([x,y])=>x>=1&&y>=1&&x<=18&&y<=18&&Math.hypot(x-.5,y-.5)>7.1;
+ const key=([x,y])=>x+20*y,last=a=>a[a.length-1];
+ function choices([x,y],used){
+  return [[x+2,y],[x-2,y],[x,y+2],[x,y-2]].filter(p=>valid(p)&&!used.has(key(p)));
+ }
+ let path,branch,merge;
+ for(let trial=0;trial<150&&!path;trial++){
+  const spine=[[6,2],[8,2]],used=new Set([46,48,122]);
+  const target=pick(13,23);
+  while(spine.length<30){
+   const end=last(spine);
+   if(key(end)===162)break;
+   const opts=choices(end,used).map(p=>{
+    const d=Math.abs(p[0]-2)+Math.abs(p[1]-8);
+    return [p,r()*6+(spine.length<target-5?-.45:1.2)*d];
+   }).sort((a,b)=>a[1]-b[1]);
+   if(!opts.length)break;
+   spine.push(opts[0][0]);used.add(key(last(spine)));
+  }
+  if(key(last(spine))!==162||spine.length<12)continue;
+  spine.push([2,6]);
+  for(let n=0;n<36;n++){
+   const at=pick(Math.ceil(spine.length*.31),Math.floor(spine.length*.69));
+   const tail=[spine[at]],taken=new Set(used),goal=pick(12,23);
+   while(tail.length<=goal){
+    const opts=choices(last(tail),taken);
+    if(!opts.length)break;
+    const next=opts[pick(0,opts.length-1)];taken.add(key(next));tail.push(next);
+   }
+   if(tail.length<12||Math.min(at,spine.length-at-1)+tail.length<22)continue;
+   if(Math.hypot(...last(tail))<13)continue;
+   path=trace(...spine.slice(0,at),...tail);
+   branch=trace(...spine.slice(at).reverse());branch.pop();merge=2*at;break;
+  }
+ }
+ if(!path){
+  path=trace([6,2],[16,2],[16,6],[10,6],[10,10],[18,10],[18,14],[2,14],[2,18],[18,18]);
+  merge=22;branch=trace([2,6],[2,12],[6,12],[6,8],[8,8],[8,10],[9,10]);
+ }
+ const tiles=Array(400).fill(''),road=new Set([...path,...branch].map(id));
+ for(let x=0;x<7;x++)for(let y=0;y<7;y++)if(Math.hypot(x-.5,y-.5)<6.15)tiles[id(turn([x,y]))]='mountain';
+ for(const p of [path[0],branch[0]])tiles[id(p)]='tunnel';
+ const flows=[],pools=[];
+ for(let k=0;k<2;k++){
+  const phase=r()*6,drift=r()*.45;
+  let prev;
+  for(let i=0;i<=160;i++){
+   const a=3+i/10,h=3+(a-3)*drift+1.55*Math.sin(a*.69+phase)+.6*Math.sin(a*1.55);
+   const p=turn(k?[h,a]:[a,h]);
+   if(!prev||id(prev)!==id(p.map(Math.round))){prev=p.map(Math.round);flows.push(prev)}
+  }
+ }
+ const free=p=>!road.has(id(p))&&!tiles[id(p)];
+ for(const p of flows)if(free(p))tiles[id(p)]='river';
+ for(let n=0;n<500&&pools.length<4;n++){
+  const x=pick(1,18),y=pick(1,18),lake=[];
+  for(let a=x-1;a<=x+1;a++)for(let b=y-1;b<=y+1;b++)if(free([a,b]))lake.push([a,b]);
+  if(lake.length<6||pools.some(([u,v])=>Math.hypot(x-u,y-v)<5))continue;
+  pools.push([x,y]);for(const p of lake)tiles[id(p)]='lake';
+ }
+ return {path,branch,merge,branches:[{cells:branch,merge}],tiles,biome:'volcano',rivers:[],volcano:{center:turn([.5,.5]),flows,seed:pick(1,999999)}};
 }
