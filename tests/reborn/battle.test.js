@@ -1790,7 +1790,7 @@ test('ангел, бросок меча с карой: раненых добив
   near(t.nextSword - battle.time, 16, 'с Карой — раз в 16 с, вдвое реже');
   runFor(battle, HOLY.sword.flight + TICK);
   ok(weak.dead, 'раненого добил');
-  near(hit(strong), t.damage * HOLY.smite.mul, 'здоровому — урон Кары');
+  near(hit(strong), t.damage * HOLY.sword.punish, 'здоровому — урон броска с Карой');
   const diablo = put(battle, battle._spawn({ type: 'boss', kind: DIABLO, hp: 1e15 }, 0), 14);
   still(diablo);
   diablo.hp = diablo.max * 0.01;

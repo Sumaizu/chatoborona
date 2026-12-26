@@ -103,7 +103,7 @@ export const HOLY = { angel: { reach: 1, interval: 1, mul: 3.4 }, monk: { reach:
   inquisitor: { reach: 4, interval: 1.45, mul: 3, flight: FIREBALL_FLIGHT },
   smite: { every: 5, mul: 11, below: 0.3, boss: 0.1, cap: 0.6 },
   mercy: { reach: 1, lives: 1 }, second: { charge: 1, awe: 10, lives: 10, most: 5 },
-  holyGround: { every: 6, radius: 4, mul: 2, flight: 0.8 }, sword: { every: 8, smiting: 16, radius: 1.5, mul: 6, flight: 0.6 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
+  holyGround: { every: 6, radius: 4, mul: 0.8, flight: 0.8 }, sword: { every: 8, smiting: 16, radius: 1.5, mul: 3.5, punish: 6, flight: 0.6 }, staff: { every: 6, mul: 6, stun: 2, width: 0.8, leap: 0.35 },
   mantra: { radius: 2, grow: 0.6, rise: 0.5, haste: 0.1, damage: 0.1, range: 0.1, might: 0.15 }, burst: { radius: 2, share: 0.5 },
   repose: 3, chain: { jumps: 2, reach: 2 }, rebuke: { mul: 3, stun: 2, ring: 1 }, chains: { chance: 0.3, time: 1.5, wicked: 2 }, aegis: 0.2, blessing: 0.1, beacon: { radius: 4, clarity: 0.1 } };
 export const SPELL = { wisp: 0.45, minstrel: { reach: 3.5, interval: 1.6, mul: 1.3, wide: 0.5, speed: 7 },
@@ -4158,8 +4158,8 @@ function doomed(t, mob) {
   return !mob.fatal && mob.hp <= mob.max * Math.min(s.cap, (mob.info.boss ? s.boss : s.below) * t.knack);
 }
 
-function punish(b, t, mob) {
-  b._hurt(mob, doomed(t, mob) ? mob.hp * 1e3 + 1e6 : t.damage * HOLY.smite.mul, t, 'holy', false, SHIELDS, true);
+function punish(b, t, mob, mul = HOLY.smite.mul) {
+  b._hurt(mob, doomed(t, mob) ? mob.hp * 1e3 + 1e6 : t.damage * mul, t, 'holy', false, SHIELDS, true);
 }
 
 function smite(b, t, target) {
@@ -4184,7 +4184,7 @@ function throwSword(b, t, now) {
     const x = prey.x, y = prey.y, crit = !smiting && rollCrit(b, t);
     b._event({ kind: 'holyRing', tower: t, x, y, radius: s.radius });
     for (const mob of b._around(x, y, s.radius)) {
-      if (smiting) punish(b, t, mob);
+      if (smiting) punish(b, t, mob, s.punish);
       else b._hurt(mob, t.damage * s.mul * (crit ? t.critMul : 1), t);
     }
   }, t);
