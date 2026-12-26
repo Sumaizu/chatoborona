@@ -1175,33 +1175,38 @@ test('друид, стена корней: второй друид рядом п
   ok(inside.slowUntil > battle.time, 'вторая стена работает');
 });
 
-test('друид, стена корней: у слияния — вся на общей дороге; не достаёт до неё — понемногу на каждую дорогу', () => {
+test('друид, стена корней: середина — на ближайшей клетке, по две в обе стороны; на слиянии заходит на каждую дорогу', () => {
   const at = (x, y) => {
     const battle = mapWith(), t = forester(battle, x, y, ['druid', 'roots']);
     return battle.rootsOf(t).cells.map((cell) => [cell.x - 0.5, cell.y - 0.5].join(':')).sort();
   };
-  eq(at(10, 6), ['10:5', '11:5', '12:5', '13:5', '14:5'], 'ближе к сердцу, до слияния не заходит');
-  const split = at(8, 4);
-  eq(split.filter((cell) => ['10:5', '11:5', '12:5'].includes(cell)).length, 3, 'после слияния');
-  ok(split.includes('9:5') && split.includes(FORK[FORK.length - 1].join(':')), 'и по клетке на обеих дорогах: ' + split);
-  eq(split.length, 5);
-  eq(at(4, 4), ['2:5', '3:5', '4:5', '5:5', '6:5'], 'далеко от слияния — как раньше');
+  const branch = FORK[FORK.length - 1].join(':');
+  eq(at(10, 6), ['10:5', '11:5', '12:5', '9:5', branch].sort(), 'середина на слиянии — по клетке на обе дороги');
+  eq(at(8, 4), ['10:5', '6:5', '7:5', '8:5', '9:5'], 'до слияния — прямо у друида');
+  eq(at(4, 4), ['2:5', '3:5', '4:5', '5:5', '6:5'], 'далеко от слияния');
 });
 
-test('друид, стена корней: на всех картах 5 разных клеток дороги; кто достаёт до общей дороги — весь на ней', () => {
+test('друид, стена корней: на всех картах 5 разных клеток подряд, ближайшая к друиду — середина', () => {
   for (const biome of ['grass', 'desert', 'graveyard', 'sea', 'lava']) for (let seed = 1; seed < 6; seed++) {
     const random = seeded(seed), battle = new Battle(makeMap(random, biome), { random });
-    const { lanes } = battle.ways, all = Math.max(...lanes.values());
+    const { lanes } = battle.ways, road = Array.from(lanes.keys(), (cell) => cell.split(',').map(Number));
     for (let i = 0; i < 25; i++) {
       const spot = battle.randomCell(1.5);
       if (!spot) break;
       const t = forester(battle, spot.x, spot.y, ['druid', 'roots']);
       if (!t) continue;
-      const cells = battle.rootsOf(t).cells.map((cell) => [cell.x - 0.5, cell.y - 0.5]);
-      eq(new Set(cells.map(String)).size, WOOD.roots.cells, biome + seed);
+      const cells = battle.rootsOf(t).cells.map((cell) => [cell.x - 0.5, cell.y - 0.5]), name = biome + seed + ' ' + t.x + ',' + t.y;
+      const far = ([x, y]) => (x - t.x) ** 2 + (y - t.y) ** 2, low = Math.min(...road.map(far));
+      eq(new Set(cells.map(String)).size, WOOD.roots.cells, name);
       ok(cells.every((cell) => lanes.has(String(cell))), 'на дороге');
-      const touch = battle.path.findIndex(([x, y]) => Math.abs(x - t.x) <= 1 && Math.abs(y - t.y) <= 1 && lanes.get(x + ',' + y) === all);
-      if (touch >= 0 && battle.path.length - touch > 8) ok(cells.every((cell) => lanes.get(String(cell)) === all), biome + seed + ' ' + t.x + ',' + t.y);
+      const { line, k } = battle._rootSpot(t);
+      eq(far(line[k]), low, 'ближе клетки нет: ' + name);
+      ok(cells.some((cell) => String(cell) === String(line[k])), name);
+      if (k >= 2 && line.length - k > 2) {
+        for (const step of [1, 2]) ok(cells.some((cell) => String(cell) === String(line[k + step])), 'вперёд: ' + name);
+        const back = cells.filter((cell) => ![0, 1, 2].some((step) => String(line[k + step]) === String(cell)));
+        eq(back.length, 2, 'и две назад: ' + name);
+      }
       battle.remove(t);
     }
   }

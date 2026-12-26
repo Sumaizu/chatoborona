@@ -2527,31 +2527,33 @@ export class Battle {
     return this._ways;
   }
 
-  _rootSpot(t, size) {
-    const { lines, lanes } = this.ways, share = (line, k) => lanes.get(String(line[k]));
+  _rootSpot(t) {
+    const { lines, lanes } = this.ways;
     let line = null, k = 0, low = Infinity;
     for (const way of lines) {
-      way.forEach(([x, y], i) => {
-        const far = (x - t.x) ** 2 + (y - t.y) ** 2, close = Math.max(Math.abs(x - t.x), Math.abs(y - t.y)) <= 1;
-        const rank = close ? far - share(way, i) * 10 : 1000 + far;
+      way.forEach((cell, i) => {
+        const rank = (cell[0] - t.x) ** 2 + (cell[1] - t.y) ** 2 - lanes.get(String(cell)) * 0.01;
         if (rank < low) [line, k, low] = [way, i, rank];
       });
     }
-    const last = Math.max(0, line.length - size), from = Math.max(0, Math.min(k - Math.floor(size / 2), last));
-    let join = 0;
-    for (let i = from + 1; i < Math.min(line.length, from + size); i++) if (share(line, i) > share(line, i - 1)) join = i;
-    if (!join) return { line, from, join: 0 };
-    return join <= k && join <= last ? { line, from: join, join: 0 } : { line, from, join };
+    return { line, k };
   }
 
-  _rootFork(line, join, size) {
+  _rootSpans(t, line, k, size) {
+    const { lines, lanes } = this.ways, share = (i) => lanes.get(String(line[i])), last = line.length - 1;
+    const down = Math.min(last - k, size - 1 - Math.min(k, Math.floor(size / 2))), up = Math.min(k, size - 1 - down);
+    const main = { line, from: k - up, size: up + down + 1 };
+    let join = k;
+    while (join > k - up && share(join) <= share(join - 1)) join -= 1;
+    if (join === k - up) return [main];
     const arms = new Map(), target = String(line[join]);
-    for (const way of this.ways.lines) {
+    for (const way of [line].concat(lines)) {
       const at = way.findIndex((cell) => String(cell) === target);
       if (at > 0 && !arms.has(String(way[at - 1]))) arms.set(String(way[at - 1]), { line: way, at, size: 0 });
     }
-    const list = Array.from(arms.values()), trunk = Math.min(line.length - join, Math.max(1, size - list.length));
-    for (let left = size - trunk, grown = true; left > 0 && grown;) {
+    const far = ({ line: way, at }) => (way[at - 1][0] - t.x) ** 2 + (way[at - 1][1] - t.y) ** 2;
+    const list = Array.from(arms.values()).sort((a, b) => far(a) - far(b));
+    for (let left = up - (k - join), grown = true; left > 0 && grown;) {
       grown = false;
       for (const arm of list) {
         if (!left || arm.size >= arm.at) continue;
@@ -2560,11 +2562,10 @@ export class Battle {
         grown = true;
       }
     }
-    const spans = list.filter((arm) => arm.size).map((arm) => ({ line: arm.line, from: arm.at - arm.size, size: arm.size + 1 }));
-    const main = spans.find((span) => span.line === line);
-    if (main) main.size += trunk - 1;
-    else spans.push({ line, from: join, size: trunk });
-    return spans;
+    const own = list.find((arm) => arm.line === line).size;
+    Object.assign(main, { from: join - own, size: k + down - join + own + 1 });
+    return [main].concat(list.filter((arm) => arm.line !== line && arm.size)
+      .map((arm) => ({ line: arm.line, from: arm.at - arm.size, size: arm.size + 1 })));
   }
 
   _rootPlan() {
@@ -2578,10 +2579,10 @@ export class Battle {
       return cells;
     };
     for (const t of druids) {
-      const spot = this._rootSpot(t, size), { line } = spot;
-      let mine = spot.join ? this._rootFork(line, spot.join, size) : [{ line, from: spot.from, size: Math.min(size, line.length) }];
+      const { line, k } = this._rootSpot(t);
+      let mine = this._rootSpans(t, line, k, size);
       if (Array.from(cellsOf(mine).keys()).some((cell) => used.has(cell))) {
-        const start = spot.join || spot.from, most = lanes.get(String(line[start]));
+        const start = mine[0].from, most = lanes.get(String(line[k]));
         let from = start, low = Infinity;
         for (let f = Math.max(0, line.length - size); f >= 0; f--) {
           let score = Math.abs(f - start);

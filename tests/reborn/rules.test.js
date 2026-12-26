@@ -410,7 +410,7 @@ test('гача: горстка — остальное, мешок 10%, сунд�
   no(OUTCOMES.some((item) => item.id === 'void'), 'пустоты нет');
   const color = (id) => OUTCOMES.find((item) => item.id === id).color;
   eq([color('handful'), color('bag'), color('chest'), color('particle')], ['#ffffff', '#60a5fa', '#facc15', '#ff2e4d']);
-  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('particle')], [0.1, 0.03, 0.003]);
+  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('particle')], [0.1, 0.03, 0.005]);
 });
 
 const chanceOf = (id) => OUTCOMES.find((item) => item.id === id).chance;
@@ -469,9 +469,9 @@ test('свойство оранжевого: одно из пяти, случа�
   for (const rarity of RARITIES.slice(0, -1)) no(makeWeapon(random, 'sniper', rarity).boon, rarity.id);
 });
 
-test('гача: частица бога — 0,3%, у кого она есть, тому не выпадает', () => {
+test('гача: частица бога — 0,5%, у кого она есть, тому не выпадает', () => {
   const particle = OUTCOMES.find((outcome) => outcome.id === 'particle');
-  eq(particle.chance, 0.003);
+  eq(particle.chance, 0.005);
   const total = OUTCOMES.reduce((sum, item) => sum + item.chance, 0);
   let seen = 0;
   for (let i = 0; i < 2000; i++) {
