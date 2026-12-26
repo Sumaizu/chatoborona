@@ -72,6 +72,7 @@ export const TWIN_QUEUE = 3;
 export const REROLL_PRICE = 100;
 export const REROLL_CHOICES = 3;
 export const SKILL_TIME = 5;
+export const LOGGED = new Set(['skill', 'divine', 'upgrade', 'legend']);
 export const SKILLS_TIME = 10;
 export const HOLD_SHOW = 5;
 
@@ -565,7 +566,7 @@ export class Game {
 
   _note(kind, member, time = NOTE_TIME, detail = null) {
     if (this.quiet) return;
-    this.notes = this.notes.filter((note) => note.login !== member.login || note.kind !== kind);
+    if (!LOGGED.has(kind)) this.notes = this.notes.filter((note) => note.login !== member.login || note.kind !== kind);
     this.notes.push({ kind, login: member.login, left: time, detail, id: ++this._noteNo });
   }
 

@@ -534,6 +534,11 @@ test('страницы: божественное оружие — плашка �
   const note = w.document.querySelector('#notes .log.divine');
   ok(note.textContent.includes('божественное оружие') && note.textContent.includes('Аня'), note.textContent);
   ok(w.document.querySelector('#notes .log.upgrade'), 'прокачка до этого — тоже осталась');
+  const anna = game.members.get('аня');
+  Object.assign(anna, { cls: 'earth', skills: ['geo'] });
+  for (const id of [901, 902]) game.choices.push({ id, login: 'аня', cls: 'earth', left: 30, span: 30 });
+  game.feed('Аня', 'выбор 1 2', { login: 'аня' });
+  await until(() => w.document.querySelectorAll('#notes .log.skill').length === 2, 'два навыка одной командой — две строки');
   ok(element(w, 'cheer').hidden, 'посреди поля ничего');
   game.feed('Аня', 'профиль', { login: 'аня' });
   await until(() => w.document.querySelector('#cards .profile'), 'профиль');

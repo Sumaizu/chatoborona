@@ -4,7 +4,7 @@ import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, weaponUrl, WEAPON_TONE
   prizeUrl } from './sprites.js';
 import { OUTCOMES, SPIN_TIME, boonOf,
   outcomeOf, rarityOf } from './gacha.js';
-import { ASCEND_TIME, REROLL_PRICE, SUMMIT_EVERY } from './engine.js';
+import { ASCEND_TIME, LOGGED, REROLL_PRICE, SUMMIT_EVERY } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LIVES, MIGHT, resistOf } from './balance.js';
 import { BIOMES, OPEN_BIOMES, cellName } from './field.js';
@@ -57,7 +57,6 @@ const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build'
 const GOOD_EVENTS = new Set(['buff', 'blessing']);
 const COIN_FINDS = { handful: ' находит горстку монет', bag: ' находит мешок монет!',
   chest: ' открывает сундук монет!' };
-const LOG_KINDS = new Set(['skill', 'divine', 'upgrade', 'legend']);
 const LOG_SIZE = 30;
 const NICK_COLORS = ['#ff8f85', '#ffb547', '#f2dd6e', '#8fe3ae', '#7fd4ff', '#b7a6ff', '#ff9ad5', '#8fe0d2'];
 const STATUS = {
@@ -1232,7 +1231,7 @@ export class View {
     const known = new Set(this._log.map((entry) => entry.id));
     for (const note of game.notes) {
       const member = game.members.get(note.login);
-      if (!LOG_KINDS.has(note.kind) || known.has(note.id) || !member) continue;
+      if (!LOGGED.has(note.kind) || known.has(note.id) || !member) continue;
       const weapon = member.weapon ? Object.assign({}, member.weapon) : null;
       this._log.unshift({ id: note.id, kind: note.kind, login: note.login, detail: note.detail || {}, weapon, fresh: !still });
     }

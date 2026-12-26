@@ -930,7 +930,7 @@ test('улучшить с числом или «все» — нужное чис
     eq(member.weapon.power - power, times * 10, text + ': сколько мощи');
     eq(member.coins, left, text + ': сколько монет осталось');
   }
-  const note = game.notes.find((n) => n.kind === 'upgrade');
+  const note = game.notes.filter((n) => n.kind === 'upgrade').pop();
   eq([note.detail.times, note.detail.amount], [2, 20], 'в плашке — сколько раз и сколько мощи');
 });
 
@@ -1341,6 +1341,23 @@ test('камни навыков: два камня одного игрока —
   const wanted = game.optionsOf(game.choice)[0].skill.id;
   eq(say(game, 'Аня', 'выбор 1 2'), 'skill');
   eq([ann.skills.length, ann.skills[0], ann.wishes], [2, wanted, []]);
+});
+
+test('камни навыков: выбор ушёл на второй круг, оба взяты одной командой — в событиях оба, а не последний', () => {
+  const { game } = makeGame({ settings: { webcam: 'none' } });
+  game.open();
+  earth(game, 'Рина');
+  toWave(game);
+  const rina = game.members.get('рина');
+  rina.skills = ['geo'];
+  stone(game, 'рина');
+  stone(game, 'рина');
+  game.step(0.1);
+  runFor(game, PICK_TIME + 1);
+  ok(game.choices.some((choice) => choice.late), 'первый не успели взять — второй круг');
+  eq(say(game, 'Рина', 'выбор 1 2'), 'skill');
+  eq(rina.skills.length, 3);
+  eq(game.notes.filter((note) => note.kind === 'skill').map((note) => note.detail.skill), rina.skills.slice(1));
 });
 
 test('камни навыка: всем сразу доступны шесть — камень класса и пять навыков', () => {
