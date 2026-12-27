@@ -275,6 +275,7 @@ export const FAMILIES = [
 
 export const FAMILY_BY_ID = new Map(FAMILIES.map((family) => [family.id, family]));
 
+export const PARAGON_KILLS = 5;
 export const FINALE = { id: 'finale', name: 'Диабло', of: 'Диабло', every: 100, hp: 1, looks: [], elites: [],
   bosses: [DIABLO.id] };
 

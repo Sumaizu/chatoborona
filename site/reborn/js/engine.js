@@ -2,7 +2,7 @@ import { Battle, flier } from './battle.js';
 import { readWord, trimJunk } from './typing.js';
 import { BIOMES, OPEN_BIOMES, makeMap, parseCell, parseMove } from './field.js';
 import { CLASSES, CLASS_BY_ID, STONES, STONE_CHANCE, choiceOf, roleOf, skillOf, skinOf } from './classes.js';
-import { FINALE, SLEEP_AFTER, SLEEP_IDLE, TICK, rollTempo, waveReward } from './balance.js';
+import { FINALE, PARAGON_KILLS, SLEEP_AFTER, SLEEP_IDLE, TICK, rollTempo, waveReward } from './balance.js';
 import { DIVINE, PRICE, QUEUE_CAP, RUSH, SHOW_FAST, SHOW_TIME, SLOTS, SPIN_TIME, UPGRADE_PRICE, boonMods,
   makeWeapon, spin, upgrade } from './gacha.js';
 import { LASTING, effectOf, rollEvent } from './events.js';
@@ -110,6 +110,7 @@ export class Profiles {
           assists: Math.max(0, Math.trunc(Number(entry.assists) || 0)),
           paragon: Math.max(0, Math.trunc(Number(entry.paragon) || 0)),
           particle: entry.particle === true,
+          slain: Math.max(0, Math.trunc(Number(entry.slain) || 0)),
         });
       }
       const best = saved.best || {};
@@ -132,7 +133,7 @@ export class Profiles {
   update(member) {
     const known = this.data.get(member.login);
     this.data.set(member.login, { name: member.name, xp: known ? known.xp : 0, kills: member.kills, assists: member.assists,
-      paragon: member.paragon || 0, particle: Boolean(member.particle) });
+      paragon: member.paragon || 0, particle: Boolean(member.particle), slain: member.slain || 0 });
   }
 
   record(waves, players, at) {
@@ -163,6 +164,7 @@ export class Profiles {
         if (entry.xp) players[login].xp = entry.xp;
         if (entry.paragon) players[login].paragon = entry.paragon;
         if (entry.particle) players[login].particle = true;
+        if (entry.slain) players[login].slain = entry.slain;
       }
       this.storage.setItem(this.key, JSON.stringify({ players, best: this.best }));
     } catch (error) {
@@ -289,6 +291,7 @@ export class Game {
       member.assists = 0;
       member.paragon = 0;
       member.particle = false;
+      member.slain = 0;
       if (member.tower && this.battle) this.battle.refresh(member.tower);
     }
     this._emit('reset');
@@ -330,7 +333,8 @@ export class Game {
       login, name, color: COLOR_RE.test(String(color || '')) ? color : null,
       star: STARS.has(login) ? STARS.get(login) : null,
       kills: saved ? saved.kills : 0, assists: saved ? saved.assists : 0,
-      paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false, coins: 0,
+      paragon: saved ? saved.paragon : 0, particle: saved ? saved.particle : false,
+      slain: saved && saved.slain || 0, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
       quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, wishes: [], seat: null, held: null, left: null,
       extra: 0, unlocked: 0,
@@ -766,11 +770,17 @@ export class Game {
   _crown(slayers) {
     for (const member of this.members.values()) {
       const weapon = member.weapon;
-      if (!slayers.includes(member.tower) || !member.particle || !weapon || weapon.rarity !== DIVINE.id) continue;
+      if (!slayers.includes(member.tower) || !weapon || weapon.rarity !== DIVINE.id) continue;
+      member.slain += 1;
+      if (!member.particle && member.slain < PARAGON_KILLS) {
+        this.profiles.update(member);
+        continue;
+      }
       this.ascents.push({ login: member.login, name: member.name, star: member.star, color: member.color, cls: member.cls,
         skin: skinOf(member.cls, member.skills), from: member.paragon, to: member.paragon + 1 });
       member.paragon += 1;
       member.particle = false;
+      member.slain = 0;
       this._refresh(member);
       this.profiles.update(member);
     }

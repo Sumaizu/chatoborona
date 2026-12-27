@@ -1808,6 +1808,32 @@ test('Диабло пал: всем, кто на карте, — ещё один
   eq(hero(game, 'Вера').extra, 0, 'новая игра — заново');
 });
 
+test('парагон: пятый Диабло с божественным оружием — без частицы; счёт копится между играми и обнуляется парагоном', () => {
+  const storage = memoryStorage(), { game } = makeGame({ storage });
+  const kill = (options) => {
+    game.open();
+    const vera = hero(game, 'Вера', options);
+    const devil = finale(game);
+    game.battle._hurt(devil, 1e9, vera.tower);
+    game.step(TICK);
+    const state = [vera.slain, vera.paragon, game.ascents.length];
+    game._saveAll();
+    game.stop();
+    return state;
+  };
+  const bare = { particle: false };
+  eq(kill({ particle: false, divine: false }), [0, 0, 0], 'без божественного оружия не в счёт');
+  for (let n = 1; n < 5; n++) eq(kill(bare), [n, 0, 0]);
+  eq(new Profiles(storage, 'reborn.players.test').get('вера').slain, 4, 'счёт записан');
+  eq(kill(bare), [0, 1, 1], 'пятый — парагон и церемония');
+  eq(kill(bare), [1, 1, 0], 'счёт заново');
+  eq(kill({}), [0, 2, 1], 'с частицей — сразу, счёт снова с нуля');
+  kill(bare);
+  game.open();
+  game.resetScores();
+  eq(hero(game, 'Вера', bare).slain, 0, 'сброс обнуляет и его');
+});
+
 test('парагон: без победы над Диабло его нет, частица остаётся', () => {
   const { game } = makeGame();
   game.open();

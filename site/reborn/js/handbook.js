@@ -1,4 +1,4 @@
-import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, POWERS,
+import { AFFIXES, BIOME_RULES, BOSSES, DIABLO, ELITES, FAMILIES, FINALE, LIVES, LOOKS, MIGHT, MIMIC, MOBS, PARAGON_KILLS, POWERS,
   SILVER, SLEEP_AFTER, SLEEP_IDLE, TERRAIN } from './balance.js';
 import { REACTIONS, REACT_GAP } from './battle.js';
 import { CLASSES, STONES, STONE_CHANCE, choiceOf, skinOf } from './classes.js';
@@ -271,7 +271,8 @@ function paragon() {
       [b('Парагон.'), ' Нужны божественное оружие, частица бога из гачи и победа над Диабло: он выходит на каждой '
         + FINALE.every + '-й волне, и в миг его гибели игрок должен быть на карте. Тогда мощь навсегда выше на '
         + pct(MIGHT.paragon) + ', а у ника — лицо Диабло с номером парагона. Частица при этом сгорает: для следующего '
-        + 'парагона её надо выбить снова.'],
+        + 'парагона её надо выбить снова. Не везёт с частицей — ' + PARAGON_KILLS + '-й Диабло, убитый с божественным оружием, '
+        + 'даёт парагон и без неё; счёт копится между играми и после каждого парагона начинается заново.'],
     ]));
 }
 
