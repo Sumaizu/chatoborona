@@ -364,8 +364,27 @@ test('гача: команда без восклицательного знак�
   game.step(TICK);
   const slot = game.slots[0];
   eq(slot.login, 'нина');
-  ok(['handful', 'bag', 'chest', 'particle', 'stone'].includes(slot.outcome.kind), slot.outcome.kind);
+  ok(['handful', 'bag', 'chest', 'gift', 'particle', 'stone'].includes(slot.outcome.kind), slot.outcome.kind);
   eq(member.weapon.cls, member.cls, 'своё оружие — под класс игрока');
+});
+
+test('гача: новогодний подарок прибавляет мощь до конца игры, подарки складываются, оружие не меняется', () => {
+  const { game } = makeGame();
+  game.open();
+  say(game, 'Нина', 'привет');
+  toWave(game);
+  const member = game.members.get('нина'), before = member.tower.mods.power, might = member.tower.might;
+  for (const power of [30, 7]) {
+    const slot = { id: 97, login: 'нина', outcome: { kind: 'gift', power }, phase: 'spin', left: 0 };
+    game._apply(slot);
+    ok(slot.took);
+  }
+  eq([member.gift, member.weapon.power, member.tower.mods.power], [37, 0, before + 37]);
+  ok(member.tower.might > might, 'мощь выросла сразу');
+  ok(game.events.some((e) => e.kind === 'gift' && e.power === 30));
+  game._lobby();
+  say(game, 'Нина', 'привет');
+  eq(game.members.get('нина').gift, 0, 'в новой игре — заново');
 });
 
 test('гача: «!гача» тоже работает, старых команд больше нет', () => {

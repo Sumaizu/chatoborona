@@ -438,6 +438,9 @@ body {
 }
 .cell img { width: 20px; height: 20px; image-rendering: pixelated; }
 .cell.won { box-shadow: inset 0 0 0 2px var(--tone), 0 0 12px var(--tone); background: #221d3a; }
+.cell.gift, .cell.gift.won { background: none; box-shadow: none; }
+.cell.gift img { width: 28px; height: 28px; margin: -2px; image-rendering: auto; }
+.cell.gift.won { filter: drop-shadow(0 0 4px #ff5a5a); }
 .reel .mark {
   position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff;
   box-shadow: 0 0 8px #fff;
@@ -455,6 +458,7 @@ body {
   box-shadow: inset 0 0 0 2px var(--tone), 0 0 8px var(--tone); background: #221d3a;
 }
 .result > .cell img { width: 20px; height: 20px; }
+.result > .cell.gift img { width: 30px; height: 30px; }
 .result .prize {
   display: block; font-size: 12px; line-height: 14px; font-weight: 900; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis;

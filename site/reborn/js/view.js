@@ -4,7 +4,7 @@ import { coinUrl, effectUrl, emblemUrl, heroUrl, markUrl, weaponUrl, WEAPON_TONE
   prizeUrl } from './sprites.js';
 import { OUTCOMES, SPIN_TIME, boonOf,
   outcomeOf, rarityOf } from './gacha.js';
-import { ASCEND_TIME, LOGGED, REROLL_PRICE, SUMMIT_EVERY } from './engine.js';
+import { ASCEND_TIME, LOGGED, REROLL_PRICE, SUMMIT_EVERY, powerOf } from './engine.js';
 import { effectOf } from './events.js';
 import { BIOME_RULES, LIVES, MIGHT, resistOf } from './balance.js';
 import { BIOMES, OPEN_BIOMES, cellName } from './field.js';
@@ -55,7 +55,7 @@ const BATTLE_SOUNDS = { dash: 'zap', chord: 'lute', drum: 'drum', totem: 'build'
   trophy: 'clink', cauldron: 'splash',
   heal: 'heal', lastStand: 'rise', judgement: 'divine', holyRing: 'holy', warded: 'block', aegis: 'block' };
 const GOOD_EVENTS = new Set(['buff', 'blessing']);
-const COIN_FINDS = { handful: ' находит горстку монет', bag: ' находит мешок монет!',
+const COIN_FINDS = { handful: ' находит горстку монет', bag: ' находит мешок монет!', gift: ' получает подарок!',
   chest: ' открывает сундук монет!' };
 const LOG_SIZE = 30;
 const NICK_COLORS = ['#ff8f85', '#ffb547', '#f2dd6e', '#8fe3ae', '#7fd4ff', '#b7a6ff', '#ff9ad5', '#8fe0d2'];
@@ -146,7 +146,7 @@ function luminance(red, green, blue) {
 }
 
 function mightOfMember(member) {
-  return member.tower ? Math.round(member.tower.might) : mightOf(member.weapon ? member.weapon.power : 0, member.paragon || 0);
+  return member.tower ? Math.round(member.tower.might) : mightOf(powerOf(member), member.paragon || 0);
 }
 
 function shortNumber(value) {
@@ -209,7 +209,7 @@ const easeBack = (value) => {
 };
 
 function prizeCell(prize) {
-  const cell = el('div', 'cell');
+  const cell = el('div', 'cell ' + prize.id);
   cell.style.setProperty('--tone', prize.color);
   cell.append(image(prizeUrl(prize.id, prize.color)));
   return cell;
@@ -432,6 +432,7 @@ export class View {
         this._names.set(event.login, NAME_TIME);
         this._cue('card');
       }
+      if (event.kind === 'gift') this._cue('jackpot');
       if (event.kind === 'jackpot') this._cue(event.prize === 'chest' ? 'win' : event.prize === 'bag' ? 'jackpot' : 'prize');
       if (event.kind === 'particle' || event.kind === 'stone') {
         this._cue('relic');
@@ -1019,10 +1020,10 @@ export class View {
       view.box.classList.toggle('shown', slot.phase !== 'spin');
       if (slot.phase === 'spin') return;
       view.result.append(prizeCell(prizeOf(slot.outcome)));
-      const prize = outcomeOf(kind), title = el('b', 'prize', slot.outcome.first ? prize.first : prize.name);
+      const prize = outcomeOf(kind), title = el('b', 'prize', slot.outcome.first ? prize.first : prize.short || prize.name);
       title.style.color = prize.color;
       const what = kind === 'particle' ? 'навсегда, для парагона' : kind === 'stone' ? (slot.took ? 'выбор навыка — ниже'
-        : 'все навыки класса уже есть') : '+' + slot.coins + ' ' + plural(slot.coins, 'монета', 'монеты', 'монет');
+        : 'все навыки класса уже есть') : kind === 'gift' ? '+' + slot.outcome.power + ' мощи' : '+' + slot.coins + ' ' + plural(slot.coins, 'монета', 'монеты', 'монет');
       view.result.append(title, el('div', 'now', what));
     });
   }

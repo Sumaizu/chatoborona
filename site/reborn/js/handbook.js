@@ -135,7 +135,8 @@ function coins() {
     table(['Выпадение', 'Шанс', 'Что даёт'], OUTCOMES.filter((item) => item.chance).map((item) => [
       tag(item.name, item.color),
       pct(item.chance),
-      item.coins ? item.coins[0] + '–' + item.coins[1] + ' монет' : 'нужна для парагона']).concat([[
+      item.coins ? item.coins[0] + '–' + item.coins[1] + ' монет'
+        : item.power ? 'мощь +' + item.power[0] + '–' + item.power[1] + ' до конца игры' : 'нужна для парагона']).concat([[
       tag('Камень навыка', DIVINE.color),
       pct(STONE_CHANCE.first) + ' / ' + pct(STONE_CHANCE.second) + ' / ' + pct(STONE_CHANCE.next),
       'навык — пока взято меньше ' + STONES + ' камней, после каждого Диабло — на один больше (см. «Камни навыков»)']])),

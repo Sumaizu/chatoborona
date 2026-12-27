@@ -304,6 +304,9 @@ const lab = {
     if (COIN_PRIZES.has(prize)) {
       const [low, high] = OUTCOMES.find((item) => item.id === prize).coins;
       outcome = { kind: prize, coins: low + Math.floor(Math.random() * (high - low + 1)) };
+    } else if (prize === 'gift') {
+      const [low, high] = OUTCOMES.find((item) => item.id === prize).power;
+      outcome = { kind: prize, power: low + Math.floor(Math.random() * (high - low + 1)) };
     } else if (prize.startsWith('weapon:')) {
       outcome = { kind: 'weapon', weapon: weaponOf(m, prize.slice(7)) };
     }

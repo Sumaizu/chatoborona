@@ -1090,7 +1090,7 @@ test('спрайты: герои, мобы, оружие и монета рис�
   }
   for (const kind of ELITES.concat(BOSSES)) ok(MOB_KINDS.includes(kind.id), kind.id);
   ok(coinUrl().startsWith('data:image/png'));
-  for (const kind of ['handful', 'bag', 'chest', 'particle', 'stone']) {
+  for (const kind of ['handful', 'bag', 'chest', 'gift', 'particle', 'stone']) {
     ok(prizeUrl(kind, '#facc15').startsWith('data:image/png'), kind);
   }
 });

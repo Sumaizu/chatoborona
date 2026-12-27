@@ -1,3 +1,4 @@
+import { drawGift } from './gift.js';
 import { HERO, HERO_IDS, drawHero, drawPhoenix, drawSeaArm } from './models.js';
 import { MOB_IDS, drawMelt, drawMob, drawSplit, gooColor } from './monsters.js';
 import { LAVA_POOL_FRAMES, ORB_FRAMES, PUDDLE_FRAMES, SPRING_FRAMES, drawIceWall, drawIcicle, drawLavaPool, drawPuddle, drawSpring, drawWaterOrb, drawCauldron, drawClod, drawBird, drawHawk, drawSnare, drawTrap, drawDrone, drawMiniTurret, drawEmblem, drawFireball, drawGrenade, drawHeart,
@@ -515,7 +516,7 @@ export function heroUrl(id, size = 48) {
 }
 
 export const prizeUrl = (kind, color, size = 40) => remember('prizeUrl:' + kind + ':' + color + ':' + size,
-  () => prizeIcon(kind, color, size).toDataURL());
+  () => (kind === 'gift' ? drawGift(size * 3) : prizeIcon(kind, color, size)).toDataURL());
 
 export const coinUrl = (red = false) => remember('coinUrl:' + red, () => {
   const canvas = document.createElement('canvas');

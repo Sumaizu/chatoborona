@@ -13,8 +13,9 @@ export const ASCEND_AT = 30;
 export const TIER_STEPS = 5;
 
 export const OUTCOMES = [
-  { id: 'handful', name: 'Горстка монет', color: '#ffffff', chance: 0.867, coins: [1, 50] },
+  { id: 'handful', name: 'Горстка монет', color: '#ffffff', chance: 0.767, coins: [1, 50] },
   { id: 'bag', name: 'Мешок монет', color: '#60a5fa', chance: 0.1, coins: [51, 200] },
+  { id: 'gift', name: 'Новогодний подарок', short: 'Подарок', color: '#ff5a5a', chance: 0.1, power: [1, 30] },
   { id: 'chest', name: 'Сундук монет', color: '#facc15', chance: 0.03, coins: [201, 1000] },
   { id: 'particle', name: 'Частица бога', color: '#ff2e4d', chance: 0.003 },
   { id: 'stone', name: 'Камень навыка', first: 'Камень класса', color: '#ff2e4d', chance: 0 },
@@ -101,6 +102,10 @@ export function spin(random, cls, { particle = false, stone = 0, first = false }
   if (roll.coins) {
     const [low, high] = roll.coins;
     return { kind: roll.id, coins: low + Math.floor(random() * (high - low + 1)) };
+  }
+  if (roll.power) {
+    const [low, high] = roll.power;
+    return { kind: roll.id, power: low + Math.floor(random() * (high - low + 1)) };
   }
   return { kind: roll.id };
 }

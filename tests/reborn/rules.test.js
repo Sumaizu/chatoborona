@@ -426,16 +426,18 @@ test('мощь: 100 без оружия, оружие прибавляет св�
   eq(MIGHT.paragon, 0.05);
 });
 
-test('гача: горстка — остальное, мешок 10%, сундук 3%, частица бога 0,5%; цвета редкости', () => {
-  const random = seeded(11), counts = new Map(), money = { handful: [1, 50], bag: [51, 200], chest: [201, 1000] };
+test('гача: горстка — остальное, мешок 10%, сундук 3%, подарок 10%, частица бога 0,3%; цвета редкости', () => {
+  const random = seeded(11), counts = new Map(), powers = new Set(), money = { handful: [1, 50], bag: [51, 200], chest: [201, 1000] };
   for (let i = 0; i < 20000; i++) {
     const outcome = spin(random, 'sniper');
     counts.set(outcome.kind, (counts.get(outcome.kind) || 0) + 1);
+    if (outcome.kind === 'gift') powers.add(outcome.power);
     if (money[outcome.kind]) {
       ok(outcome.coins >= money[outcome.kind][0] && outcome.coins <= money[outcome.kind][1], outcome.kind + ' ' + outcome.coins);
     }
   }
-  eq([...counts.keys()].sort(), ['bag', 'chest', 'handful', 'particle'], 'только монеты и частица');
+  eq([...powers].sort((a, b) => a - b), Array.from({ length: 30 }, (_, i) => i + 1), 'подарок — от 1 до 30 мощи');
+  eq([...counts.keys()].sort(), ['bag', 'chest', 'gift', 'handful', 'particle'], 'монеты, подарок и частица');
   eq(OUTCOMES.reduce((sum, item) => sum + item.chance, 0).toFixed(6), '1.000000');
   for (const item of OUTCOMES) {
     const share = (counts.get(item.id) || 0) / 20000;
@@ -444,7 +446,7 @@ test('гача: горстка — остальное, мешок 10%, сунд�
   no(OUTCOMES.some((item) => item.id === 'void'), 'пустоты нет');
   const color = (id) => OUTCOMES.find((item) => item.id === id).color;
   eq([color('handful'), color('bag'), color('chest'), color('particle')], ['#ffffff', '#60a5fa', '#facc15', '#ff2e4d']);
-  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('particle')], [0.1, 0.03, 0.003]);
+  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('gift'), chanceOf('particle')], [0.1, 0.03, 0.1, 0.003]);
 });
 
 const chanceOf = (id) => OUTCOMES.find((item) => item.id === id).chance;

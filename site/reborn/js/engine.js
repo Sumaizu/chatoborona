@@ -173,6 +173,8 @@ export class Profiles {
   }
 }
 
+export const powerOf = (member) => (member.weapon ? member.weapon.power : 0) + (member.gift || 0);
+
 const anchored = (member) => member.cls === 'mechanic' && member.skills.includes('turret')
   && member.skills.includes('giant');
 
@@ -337,7 +339,7 @@ export class Game {
       slain: saved && saved.slain || 0, coins: 0,
       cls: this._randomClass(), weapon: null, skills: [], tower: null,
       quiet: 0, activeAt: this.clock(), asleep: false, rest: 0, wishes: [], seat: null, held: null, left: null,
-      extra: 0, unlocked: 0,
+      extra: 0, unlocked: 0, gift: 0,
     };
     member.weapon = makeWeapon(this.random, member.cls);
     this.members.set(login, member);
@@ -531,7 +533,7 @@ export class Game {
       for (const effect of this.run.now) addMods(total, effect.mods);
       addMods(total, this.run.mods);
     }
-    total.power = member.weapon ? member.weapon.power : 0;
+    total.power = powerOf(member);
     addMods(total, boonMods(member.weapon));
     const chosen = (member.skills || []).map((id) => skillOf(member.cls, id)).filter(Boolean);
     total.perks = chosen.filter((skill) => skill.perk !== null).map((skill) => skill.perk);
@@ -892,6 +894,13 @@ export class Game {
       this.choices.push(choice);
       this._emit('stone', { login: member.login });
       this._grant(member, choice);
+      return;
+    }
+    if (outcome.power) {
+      slot.took = true;
+      member.gift += outcome.power;
+      this._refresh(member);
+      this._emit('gift', { login: member.login, power: outcome.power });
       return;
     }
     if (outcome.coins) {
