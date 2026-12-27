@@ -426,7 +426,7 @@ test('мощь: 100 без оружия, оружие прибавляет св�
   eq(MIGHT.paragon, 0.05);
 });
 
-test('гача: горстка — остальное, мешок 10%, сундук 3%, подарок 10%, частица бога 0,3%; цвета редкости', () => {
+test('гача: горстка — остальное, мешок 10%, сундук 3%, подарок 20%, частица бога 0,3%; цвета редкости', () => {
   const random = seeded(11), counts = new Map(), powers = new Set(), money = { handful: [1, 50], bag: [51, 200], chest: [201, 1000] };
   for (let i = 0; i < 20000; i++) {
     const outcome = spin(random, 'sniper');
@@ -446,7 +446,7 @@ test('гача: горстка — остальное, мешок 10%, сунд�
   no(OUTCOMES.some((item) => item.id === 'void'), 'пустоты нет');
   const color = (id) => OUTCOMES.find((item) => item.id === id).color;
   eq([color('handful'), color('bag'), color('chest'), color('particle')], ['#ffffff', '#60a5fa', '#facc15', '#ff2e4d']);
-  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('gift'), chanceOf('particle')], [0.1, 0.03, 0.1, 0.003]);
+  eq([chanceOf('bag'), chanceOf('chest'), chanceOf('gift'), chanceOf('particle')], [0.1, 0.03, 0.2, 0.003]);
 });
 
 const chanceOf = (id) => OUTCOMES.find((item) => item.id === id).chance;
