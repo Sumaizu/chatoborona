@@ -3308,6 +3308,10 @@ test('Диабло: на 100-й волне выходит один, без мо�
   eq([spawn.type, spawn.kind], ['boss', DIABLO]);
   near(spawn.hp, waveHp(100, 'boss', 10) * DIABLO.hp);
   eq(DIABLO.hp, 5);
+  const second = makeBattle();
+  second.planFamily(200);
+  second.startWave(200, 10);
+  near(second.spawns[0].hp, waveHp(200, 'boss', 10) * 2, 'на 200-й — вдвое крепче обычного босса');
   const before = makeBattle();
   before.startWave(99, 10);
   const wave99 = before.spawns.reduce((sum, s) => sum + s.hp, 0);

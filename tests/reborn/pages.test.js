@@ -640,7 +640,10 @@ test('страницы: «навыки» — панель «Навыки игр�
   eq(w.document.querySelectorAll('#pick-options li').length, 7, 'все навыки, кроме стиля');
   const list = element(w, 'pick-options');
   ok(list.offsetHeight > element(w, 'pick-window').clientHeight, 'целиком не влезает');
-  await until(() => /translateY\(-[1-9]/.test(list.style.transform), 'листается', 20000);
+  await until(() => {
+    if (element(w, 'pick').hidden) game.feed('Аня', 'навыки', { login: 'аня' });
+    return /translateY\(-[1-9]/.test(list.style.transform);
+  }, 'листается', 20000);
   game.feed('Аня', 'профиль', { login: 'аня' });
   await until(() => w.document.querySelector('#cards .profile .skill-count'), 'в профиле — только счёт');
   ok(/^7\/\d+$/.test(w.document.querySelector('#cards .profile .skill-count').textContent), 'камень подкласса не считается: 7/N');
@@ -729,6 +732,27 @@ test('страницы: ядерный взрыв трясёт карту, но 
   ok(element(w, 'board').classList.contains('shake'), 'тряска');
   no(w.document.getElementById('blackout'), 'затемнения нет');
   frame.remove();
+});
+
+test('профили: с вебкой помещаются две карточки сразу, даже с парагоном, частицей и божественным оружием', async () => {
+  fresh();
+  const frame = await overlay('lobby=10&first_wave=60&webcam=cam');
+  const w = frame.contentWindow, game = w.chatoborona.game;
+  await until(() => game.state === 'lobby', 'набор');
+  const names = ['Аня', 'Боря', 'Вика'];
+  for (const name of names) join(game, name);
+  game.next();
+  await until(() => game.state === 'placing', 'расстановка');
+  for (const name of names) {
+    const member = game.members.get(name.toLowerCase());
+    Object.assign(member, { paragon: 12, particle: true,
+      weapon: ascend(makeWeapon(Math.random, member.cls, RARITIES[RARITIES.length - 1])) });
+    game.feed(name, 'профиль', { login: name.toLowerCase() });
+  }
+  await until(() => w.document.querySelectorAll('#cards .profile').length === 2, 'две карточки');
+  eq([game.cardRoom, game.cards.length], [2, 1], 'третья ждёт');
+  const cards = [...w.document.querySelectorAll('#cards .profile')];
+  ok(cards[0].offsetHeight + cards[1].offsetHeight + 6 <= element(w, 'cards').clientHeight, 'обе целиком');
 });
 
 test('страницы: парагон — Диабло пал — церемония, потом победа; у ника лицо Диабло с номером', async () => {

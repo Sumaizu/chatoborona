@@ -199,7 +199,7 @@ export const BOSSES = [
 ];
 
 export const DIABLO = { id: 'diablo', name: 'Диабло', title: 'Последний босс', power: 'doom', glow: '#dc2626',
-  hp: 5, fatal: true, pace: 2 / 3, smash: 5 };
+  hp: 5, later: 2, fatal: true, pace: 2 / 3, smash: 5 };
 
 export const LOOKS = {
   normal: [{ id: 'zombie', name: 'Зомби', undead: true },
@@ -310,6 +310,8 @@ export const WAVE = {
   wallGrowth: 0.0015,
   calm: 90,
   calmGrowth: 1.1,
+  far: [130, 200],
+  farGrowth: 1.06,
   solo: 0.6,
   least: 5,
   speed: 1.4,
@@ -347,10 +349,10 @@ export function rollTempo(random) {
 export function waveHp(wave, type, players, tempo = 1) {
   const calm = Math.max(0, wave - WAVE.calm), n = wave - 1 - calm;
   const paced = Math.min(n, TEMPO.from) + Math.max(0, n - TEMPO.from) * tempo;
-  const late = Math.max(0, n - WAVE.wall);
+  const late = Math.max(0, n - WAVE.wall), far = Math.max(0, Math.min(wave, WAVE.far[1]) - WAVE.far[0]);
   return WAVE.hp * MOBS[type].hp * Math.pow(WAVE.growth, paced)
-    * Math.exp(WAVE.accel * paced * paced + WAVE.wallGrowth * late * late) * Math.pow(WAVE.calmGrowth, calm)
-    * crowdFactor(players);
+    * Math.exp(WAVE.accel * paced * paced + WAVE.wallGrowth * late * late) * Math.pow(WAVE.calmGrowth, calm - far)
+    * Math.pow(WAVE.farGrowth, far) * crowdFactor(players);
 }
 
 export function crowdFactor(players) {

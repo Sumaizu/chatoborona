@@ -997,7 +997,7 @@ export class Battle {
       spawn.hp *= family.hp;
       if (s.type === 'boss') {
         spawn.kind = boss;
-        spawn.hp *= boss.hp || 1;
+        spawn.hp *= finale && wave > FINALE.every ? boss.later : boss.hp || 1;
       }
       else if (s.type === 'elite') spawn.kind = pick(elites);
       else {

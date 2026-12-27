@@ -335,6 +335,14 @@ test('с 91-й волны мобы крепчают спокойно — на 10
   }
 });
 
+test('со 131-й по 200-ю мобы крепчают на 6% за волну, а дальше снова на 10%', () => {
+  eq([WAVE.far, WAVE.farGrowth], [[130, 200], 1.06]);
+  const step = (wave) => waveHp(wave + 1, 'normal', 10) / waveHp(wave, 'normal', 10);
+  for (const [wave, growth] of [[129, 1.1], [130, 1.06], [165, 1.06], [199, 1.06], [200, 1.1], [230, 1.1]]) {
+    ok(Math.abs(step(wave) - growth) < 1e-9, wave + 1 + '-я: ' + step(wave));
+  }
+});
+
 test('классы: девять, у каждого свой склад и набор навыков; у стрелков — по плану Реборна', () => {
   eq(CLASSES.length, 9);
   eq(new Set(CLASSES.map((c) => c.id)).size, 9);
