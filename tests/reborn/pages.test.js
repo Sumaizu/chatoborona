@@ -1220,8 +1220,9 @@ test('страницы: пока выбирают карту, справа вм�
     await until(() => box.hidden, 'через три дня патч убран');
     w.Date.now = () => newest + 1000;
     await until(() => !box.hidden, 'снова виден');
-    w.Date.now = () => Date.parse(PATCHES[1].at) + 1000;
-    await until(() => box.textContent.includes(PATCHES[1].lines[0]), 'видно несколько патчей');
+    const crowded = '2026-12-27T10:16:00+09:00';
+    w.Date.now = () => Date.parse(crowded) + 1000;
+    await until(() => box.textContent.includes(PATCHES.find((patch) => patch.at === crowded).lines[0]), 'видно несколько патчей');
     const { view, game } = w.chatoborona, pass = (seconds) => {
       for (let i = 0; i < seconds * 5; i++) {
         view._newsRoll.at = view.clock - 0.2;

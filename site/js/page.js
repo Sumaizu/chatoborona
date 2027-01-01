@@ -1,4 +1,5 @@
 import { clean, fromQuery, toQuery } from './config.js';
+import { NOTICE, noticeActive } from './notice.js';
 import { RULES_TITLE, renderRules } from './rules.js';
 
 const STORAGE_KEY = 'chatoborona.settings';
@@ -241,6 +242,8 @@ fillForm();
 showLink();
 $('rules-title').textContent = RULES_TITLE;
 renderRules($('rules-body'));
+$('news-notice').textContent = NOTICE;
+$('news-notice').parentNode.hidden = !noticeActive();
 $('news').showModal();
 frame.src = overlayLink(['embed=1', toQuery(settings)].filter(Boolean).join('&'));
 sync();

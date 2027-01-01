@@ -2,6 +2,7 @@ import { TwitchChat } from './chat.js';
 import { clean, fromQuery } from './config.js';
 import { demoGame } from './demo.js';
 import { Game, Profiles } from './engine.js';
+import { showNotice } from './notice.js';
 import { playAll } from './sound.js';
 import {
   PlayTracker, chatEvent, chatNote, loadLeaders, onSite, playNote, reportChat, reportPlay, reportRun, runNote,
@@ -101,6 +102,7 @@ function run(view) {
     },
   });
   game.listeners.push((event) => {
+    if (event.kind === 'lobby' && !EMBEDDED) showNotice(document.getElementById('stage'));
     reportChat(chatNote('reborn', settings, chat.status.roomId, chatEvent(event, game)));
   });
   view.use(settings);

@@ -722,3 +722,14 @@ body {
 .might b { color: #fca5a5; font-weight: 800; font-variant-numeric: tabular-nums; }
 .might-icon, .gear img.might-icon, .cell img.might-icon { display: inline-block; flex: none; width: 14px; height: 14px;
   margin: 0 2px 0 0; vertical-align: -3px; image-rendering: pixelated; }
+.notice {
+  position: absolute; left: 50%; bottom: 28px; z-index: 50; box-sizing: border-box; width: max-content;
+  max-width: calc(100% - 32px); padding: 14px 26px; border: 2px solid var(--accent); border-radius: 16px;
+  background: #1a172c; color: #f4f0e8; font-size: 24px; font-weight: 800; line-height: 1.3; text-align: center;
+  text-wrap: balance; box-shadow: 0 12px 32px rgba(0, 0, 0, .55); transform: translateX(-50%);
+  animation: notice var(--notice, 10s) ease both;
+}
+@keyframes notice {
+  0%, 100% { opacity: 0; transform: translate(-50%, 24px); }
+  4%, 96% { opacity: 1; transform: translate(-50%, 0); }
+}
