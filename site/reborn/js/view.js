@@ -160,7 +160,8 @@ const streamerName = (row) => typeof row.name === 'string' && row.name.toLowerCa
   : row.channel.charAt(0).toUpperCase() + row.channel.slice(1);
 
 const DIABLO_FACE = 'images/diablo.webp';
-const LEGENDS = { noika__: { wave: 199, art: 'angels' }, sumaizu: { wave: 154, art: 'krakens' } };
+const LEGENDS = { noika__: { wave: 199, art: 'angels' }, sumaizu: { wave: 154, art: 'krakens' },
+  renozis: { wave: 153, art: 'dragon' } };
 
 const PATCH_DAY = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 

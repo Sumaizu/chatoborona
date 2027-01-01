@@ -1220,6 +1220,8 @@ test('страницы: пока выбирают карту, справа вм�
     await until(() => box.hidden, 'через три дня патч убран');
     w.Date.now = () => newest + 1000;
     await until(() => !box.hidden, 'снова виден');
+    w.Date.now = () => Date.parse(PATCHES[1].at) + 1000;
+    await until(() => box.textContent.includes(PATCHES[1].lines[0]), 'видно несколько патчей');
     const { view, game } = w.chatoborona, pass = (seconds) => {
       for (let i = 0; i < seconds * 5; i++) {
         view._newsRoll.at = view.clock - 0.2;
@@ -1285,6 +1287,8 @@ test('страницы: на экране итогов — пять лучших
   eq(legends([{ channel: 'noika__', wave: 100, players: 42 }]), [false]);
   eq(legends([{ channel: 'sumaizu', wave: 154, players: 23 }, { channel: 'constructor', wave: 154, players: 1 }]), [true, false], 'кракены, райдзю и птицы');
   ok(box.querySelector('li.krakens'));
+  eq(legends([{ channel: 'renozis', wave: 153, players: 22 }, { channel: 'aaa', wave: 153, players: 1 }]), [true, false], 'огненный дракон');
+  ok(box.querySelector('li.dragon'));
   view.showLeaders([{ channel: 'noika__', wave: 199, players: 42 }, { channel: 'sumaizu', wave: 154, players: 23 }, { channel: 'aaa', wave: 9, players: 1 }], '');
   await new Promise((done) => w.requestAnimationFrame(() => w.requestAnimationFrame(done)));
   eq(new Set(Array.from(box.querySelectorAll('.lb-name'), (name) => Math.round(name.getBoundingClientRect().bottom))).size, 1, 'ники у всех на одной высоте');

@@ -390,6 +390,7 @@ body {
 .leader-strip ol li.legend { position: relative; text-shadow: 0 1px 2px #000, 0 0 5px #000, 0 0 9px #000; }
 .leader-strip li.angels { --art: url("../images/angels-199.webp"); }
 .leader-strip li.krakens { --art: url("../images/krakens-154.webp"); --edge: 5%; }
+.leader-strip li.dragon { --art: url("../images/dragon-153.webp"); --edge: 5%; }
 .leader-strip li.legend > * { position: relative; }
 .leader-strip li.legend .lb-wave { color: var(--ink); }
 .leader-strip li.legend::before { content: ""; position: absolute; inset: 0;
@@ -399,7 +400,7 @@ body {
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 86%, transparent), linear-gradient(to right, transparent, #000 var(--edge, 16%), #000 calc(100% - var(--edge, 16%)), transparent);
   -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 86%, transparent), linear-gradient(to right, transparent, #000 var(--edge, 16%), #000 calc(100% - var(--edge, 16%)), transparent);
   mask-composite: intersect; }
-.leader-strip li.krakens::before { background: var(--art) center / cover; }
+.leader-strip li.krakens::before, .leader-strip li.dragon::before { background: var(--art) center / cover; }
 .leader-strip li.own .lb-name, .leader-strip li.own .lb-wave b { color: var(--accent); }
 .boards ol li { height: 26px; font-size: 15.5px; }
 
